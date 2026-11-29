@@ -125,3 +125,34 @@ A local Xray client using the same parameters was tested directly against public
 TCP 443 (without an SSH tunnel). HTTPS requests to `api.ipify.org` and
 `cache.nixos.org/nix-cache-info` succeeded; the observed exit IP was
 `130.162.149.210`. The v2rayN graphical client itself was not exercised.
+
+## Cloudflare entrance
+
+`oracle-relay.buzhengjingquanlun.com` publishes an independent Cloudflare
+Tunnel to the loopback VLESS WebSocket listener on port 10000. The Oracle
+instance remains the exit. The existing REALITY listener on public port 443
+continues to serve the original node as a fallback.
+
+Both entrances reuse the existing Oracle UUID. Vision flow applies to the
+REALITY entrance; the WebSocket entrance has no flow. The WebSocket path is
+read from `cloudflare.json`. Client TLS SNI and WebSocket Host must both equal
+`oracle-relay.buzhengjingquanlun.com`. The generated local import artifact
+uses the workstation's previously tested Cloudflare entrance IP
+`172.67.150.190`; the address can also be the entrance domain.
+
+`secrets/tunnel-token.age` is encrypted for the retained Oracle host key and
+the owner key. Agenix decrypts it, and systemd credentials pass it to the
+DynamicUser `cf-relay-tunnel` service. The ordinary Cloudflare API token stays
+on the operator's computer. Reconcile the existing Tunnel and DNS with:
+
+```sh
+python3 hosts/racknerd-vps/sync-cloudflare.py \
+  --config hosts/oracle-vps/cloudflare.json \
+  --token-file ~/.config/cloudflare/tunnel-api-token
+```
+
+Build and deploy this host using the commands above. Inspect `xray` and
+`cf-relay-tunnel` after deployment. Port 10000 is loopback-only and requires
+no additional OCI ingress rule. The two entrances share proxy routing rules
+that deny private and reserved destinations, including metadata services.
+Client import text and QR files contain credentials and stay outside Git.

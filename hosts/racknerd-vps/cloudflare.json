@@ -1,0 +1,12 @@
+{
+  "account_id": "42b5bf8b29775974f0d86e84cc77ae30",
+  "zone_id": "d36f38a2f1c2963326b0d6224c7a2c3c",
+  "tunnel_id": "6682c96b-dbc5-4074-b4a0-a5cc9dcf1b9b",
+  "hostname": "relay.buzhengjingquanlun.com",
+  "config": {
+    "ingress": [
+      { "hostname": "relay.buzhengjingquanlun.com", "service": "http://127.0.0.1:10000" },
+      { "service": "http_status:404" }
+    ]
+  }
+}

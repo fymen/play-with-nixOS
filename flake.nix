@@ -78,6 +78,13 @@
           useStylix = false;
           useAgenix = true;
         };
+        racknerd-vps = {
+          system = "x86_64-linux";
+          username = "oscar";
+          useHomeManager = false;
+          useStylix = false;
+          useAgenix = true;
+        };
         vm = {
           system = "x86_64-linux";
           username = "oscar";
