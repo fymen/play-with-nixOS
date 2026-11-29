@@ -176,11 +176,12 @@ Keep recovery snapshots independently of saves to the original file.
 (use-package emacs
   :config
   ;; Face heights are in tenths of a point. PGTK handles the monitor scale.
-  ;; The desktop uses native 4K with 150% scaling: 12pt code, 13pt prose.
+  ;; Both NixOS desktops use 150% scaling: 12pt code, 13pt prose.
   (defvar my/default-font-size
-    (if (string= (car (split-string (system-name) "\\.")) "desktop") 120 145))
+    (if (member (car (split-string (system-name) "\\.")) '("desktop" "laptop"))
+        120 145))
   (defvar my/default-variable-font-size
-    (if (string= (car (split-string (system-name) "\\.")) "desktop")
+    (if (member (car (split-string (system-name) "\\.")) '("desktop" "laptop"))
         130 (+ 20 my/default-font-size)))
 
   (defun my/apply-fonts (&optional frame)

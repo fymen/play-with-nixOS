@@ -224,6 +224,7 @@ in
       "${pkgs.networkmanagerapplet}/bin/nm-applet --indicator";
     desktop-polkit-agent = sessionService "Desktop PolicyKit authentication agent"
       "${pkgs.lxqt.lxqt-policykit}/bin/lxqt-policykit-agent";
+    v2rayn = sessionService "v2rayN" "${pkgs.v2rayn}/bin/v2rayN";
     clipboard-text = lib.mkIf (!laptop) (sessionService "Clipboard text history"
       "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store");
     clipboard-image = sessionService "Clipboard image history"
