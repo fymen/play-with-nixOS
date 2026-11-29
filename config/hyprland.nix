@@ -1,6 +1,7 @@
 {
   pkgs,
   lib,
+  config,
   username,
   host,
   ...
@@ -14,6 +15,15 @@ let
     keyboardLayout
     wallpaper
   ;
+  laptop = host == "laptop";
+  cliphist = "${pkgs.cliphist}/bin/cliphist"
+    + lib.optionalString laptop " -db-path ${lib.escapeShellArg "${config.xdg.cacheHome}/cliphist-images/db"}";
+  clipboardMenu = pkgs.writeShellScript "hyprland-clipboard-menu" ''
+    selection=$(${cliphist} list | ${config.programs.rofi.finalPackage}/bin/rofi -dmenu -no-custom) || exit 0
+    [ -n "$selection" ] || exit 0
+    printf '%s\n' "$selection" | ${cliphist} decode | ${pkgs.wl-clipboard}/bin/wl-copy
+  '';
+  playerctl = lib.getExe pkgs.playerctl;
   sessionService = description: command: {
     Unit = {
       Description = description;
@@ -137,7 +147,7 @@ in
       hl.bind("SUPER + Return", hl.dsp.exec_cmd("${terminal}"))
       hl.bind("SUPER + SHIFT + Return", hl.dsp.exec_cmd("/run/current-system/sw/bin/zsh -c rofi-launcher"))
       hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("rofi-pass"))
-      hl.bind("SUPER + Y", hl.dsp.exec_cmd("cliphist list | rofi -dmenu | cliphist decode | wl-copy"))
+      hl.bind("SUPER + Y", hl.dsp.exec_cmd("${clipboardMenu}"))
       hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("swaync-client -rs"))
       hl.bind("SUPER + W", hl.dsp.exec_cmd("${browser}"))
       hl.bind("SUPER + S", hl.dsp.exec_cmd("screenshootin"))
@@ -198,10 +208,10 @@ in
       hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"))
       hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"))
       hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { repeating = true })
-      hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"))
-      hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"))
-      hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"))
-      hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"))
+      hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("${playerctl} play-pause"))
+      hl.bind("XF86AudioPause", hl.dsp.exec_cmd("${playerctl} play-pause"))
+      hl.bind("XF86AudioNext", hl.dsp.exec_cmd("${playerctl} next"))
+      hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("${playerctl} previous"))
       hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"))
       hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set +5%"))
     '';
@@ -214,10 +224,10 @@ in
       "${pkgs.networkmanagerapplet}/bin/nm-applet --indicator";
     desktop-polkit-agent = sessionService "Desktop PolicyKit authentication agent"
       "${pkgs.lxqt.lxqt-policykit}/bin/lxqt-policykit-agent";
-    clipboard-text = sessionService "Clipboard text history"
-      "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store";
+    clipboard-text = lib.mkIf (!laptop) (sessionService "Clipboard text history"
+      "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store");
     clipboard-image = sessionService "Clipboard image history"
-      "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${pkgs.cliphist}/bin/cliphist store";
+      "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${cliphist} store";
   };
 
   # Scripts
@@ -318,6 +328,13 @@ in
           timeout = 300;
           on-timeout = "${pkgs.systemd}/bin/loginctl lock-session";
         }
+      ] ++ lib.optionals laptop [
+        {
+          timeout = 420;
+          on-timeout = ''test "$(${pkgs.coreutils}/bin/cat /sys/class/power_supply/AC0/online)" = 0 && hyprctl dispatch dpms off'';
+          on-resume = "hyprctl dispatch dpms on";
+        }
+      ] ++ [
         {
           timeout = 900;
           on-timeout = "hyprctl dispatch dpms off";

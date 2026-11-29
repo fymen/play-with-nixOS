@@ -20,7 +20,11 @@ pkgs.writeShellScriptBin "list-hypr-bindings" ''
   " + SHIFT + ENTER" "App Launcher" "rofi" \
   " + Q" "Kill Focused Window" "killactive" \
   " + SHIFT + N" "Reload SwayNC Styling" "swaync-client -rs" \
-  " + W" "Launch Web Browser" "${browser}" \
+  " + Y" "${if host == "laptop" then "Image Clipboard History" else "Clipboard History"}" "cliphist" \
+  ${pkgs.lib.optionalString (host == "laptop") ''
+    " + CTRL + F11" "Set Internal Display to 60 Hz" "eDP-1" \
+    " + CTRL + F12" "Set Internal Display to 120 Hz" "eDP-1" \
+  ''}" + W" "Launch Web Browser" "${browser}" \
   " + S" "Take Screenshot" "screenshootin" \
   " + G" "Launch GIMP" "gimp" \
   " + T" "Launch File Browser" "nautilus" \

@@ -91,7 +91,7 @@ in
     dust # Modernized "du"
     bat # Alternative to "cat"
     btop # Alternative to "top"
-    nvtopPackages.nvidia # Monitor GPU process
+    nvtopPackages.amd # Monitor GPU processes
     starship
     fd # Alternative to "find"
     lazygit # Magit alternative

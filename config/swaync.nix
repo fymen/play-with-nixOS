@@ -73,6 +73,7 @@
           "label": "󰕾"
         },
         "backlight": {
+          ${lib.optionalString (host == "laptop") ''"device": "amdgpu_bl1",''}
           "label": "󰃟"
         }
       }

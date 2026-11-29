@@ -33,7 +33,7 @@ in
       ../../modules/nvidia-drivers.nix
       ../../modules/nvidia-prime-drivers.nix
 
-      # ./secrets
+      ./secrets
     ];
 
   boot.loader = {
@@ -114,11 +114,15 @@ in
   security = {
     sudo.wheelNeedsPassword = true;
 
-    pam.services.swaylock = {};
+    pam.services.hyprlock = {};
   };
 
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
+  '';
 
   services.v2raya.enable = true;
+  systemd.services.v2raya.environment.V2RAYA_ADDRESS = "127.0.0.1:2017";
   services.cloudflare-warp.enable = true;
 
   # Extra Module Options
