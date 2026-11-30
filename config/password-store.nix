@@ -4,6 +4,22 @@
   lib,
   ...
 }: let
+  rofi = lib.getExe config.programs.rofi.finalPackage;
+  wofiPass = pkgs.wofi-pass.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      # Use the session's Rofi theme for both menus. Wofi hotkey flags are
+      # incompatible with Rofi, so leave selection to the menu's default keys.
+      substituteInPlace wofi-pass \
+        --replace-fail 'wofi "''${@}"' '${rofi} -no-custom "''${@}"' \
+        --replace-fail 'FLAG_HOTKEYS_SUPPORTED=1' 'FLAG_HOTKEYS_SUPPORTED=0' \
+        --replace-fail 'wofi_args+=("--dmenu")' 'wofi_args+=("-dmenu")' \
+        --replace-fail 'wofi_args+=("--insensitive")' 'wofi_args+=("-i")' \
+        --replace-fail 'if [ ''${ret} -eq 0 ] || [ ''${ret} -ge 10 ] && [ ''${ret} -le 13 ]; then' \
+          'if [ "''${ret}" -eq 0 ]; then' \
+        --replace-fail 'printf "%s" "$(printf '"'%s\n'"' "''${field_list[@]}" | _wofi --dmenu)"' \
+          'printf '"'%s\n'"' "''${field_list[@]}" | _wofi -dmenu'
+    '';
+  });
   copyPassword = pkgs.writeShellScript "wofi-pass-copy" ''
     # Keep clipboard ownership for at most 45 seconds.
     ${pkgs.coreutils}/bin/timeout 45 ${pkgs.wl-clipboard}/bin/wl-copy --foreground
@@ -13,8 +29,7 @@
     fi
   '';
 in {
-  # rofi-pass was removed in 26.11; keep the Wayland password launcher.
-  home.packages = [pkgs.wofi-pass];
+  home.packages = [wofiPass];
   xdg.configFile."wofi-pass/config".text = ''
     PASS_FIELD_USERNAME="login"
     CMD_COPY="${copyPassword}"
