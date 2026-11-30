@@ -14,6 +14,8 @@ in
     # ../../config/dunst.nix
 
     ../../config/hyprland.nix
+    ../../config/v2rayn-autostart.nix
+    ../../config/clipboard-history.nix
     ../../config/waybar.nix
     ../../config/swaync.nix
     ../../config/rofi.nix
@@ -43,18 +45,6 @@ in
   stylix.targets.emacs.enable = false;
   stylix.targets.qt.platform = "qtct";
   stylix.targets.firefox.profileNames = [ "${username}" ];
-
-  # Home Manager owns the Hyprland portals; GTK supplies file chooser dialogs.
-  xdg.portal = {
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    config.common.default = [ "hyprland" "gtk" ];
-    config.hyprland = {
-      default = [ "hyprland" "gtk" ];
-      "org.freedesktop.impl.portal.Settings" = [ "gtk" ];
-      "org.freedesktop.impl.portal.Inhibit" = [ "gtk" ];
-      "org.freedesktop.impl.portal.FileChooser" = [ "gtk" ];
-    };
-  };
 
   # Home Manager needs a bit of information about you and the paths it should
   # manage.
@@ -137,6 +127,8 @@ in
     libreoffice
     # Sound volume control
     pavucontrol
+    guvcview
+    v4l-utils
 
     networkmanager
 
@@ -187,7 +179,11 @@ in
     v2rayn
   ];
 
+  modules.clipboardHistory.recordText = false;
+
   services.ssh-agent.enable = true;
+  programs.hyprlock.settings.auth."fingerprint:enabled" = true;
+
   services.udiskie = {
     enable = false;
     automount = true;

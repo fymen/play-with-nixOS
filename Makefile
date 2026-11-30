@@ -15,6 +15,7 @@ help:
 	  '  eval             Evaluate HOST without building or changing the lock' \
 	  '  build            Build HOST without activation or lock updates' \
 	  '  check            Run offline script checks and evaluate all hosts' \
+	  '  check-host       Run script tests, focused lint, and evaluate HOST' \
 	  '  debug            Build with tracing and nix-output-monitor' \
 	  '  test             Temporarily activate HOST (sudo)' \
 	  '  install          Switch to HOST permanently (sudo)' \
@@ -38,6 +39,10 @@ help:
 check:
 	nix flake check --no-update-lock-file
 	@for host in desktop laptop vps oracle-vps racknerd-vps vm; do $(MAKE) eval HOST=$$host; done
+
+check-host:
+	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint'
+	$(MAKE) eval HOST='$(HOST)'
 
 all: help
 
@@ -91,4 +96,4 @@ test_deploy:
 deploy:
 	nixos-rebuild switch --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) --verbose
 
-.PHONY: help all check eval build debug test install update update-secrets archive cleanup clean build-vm list-generations list-packages test_deploy deploy
+.PHONY: help all check check-host eval build debug test install update update-secrets archive cleanup clean build-vm list-generations list-packages test_deploy deploy

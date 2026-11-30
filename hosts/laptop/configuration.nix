@@ -59,6 +59,7 @@ in
   stylix = {
     enable = true;
     image = ../../config/wallpapers/${wallpaper};
+    base16Scheme = "${pkgs.base16-schemes}/share/themes/gruvbox-dark-medium.yaml";
 
     # base16Scheme = {
     #   base00 = "232136";
@@ -115,8 +116,15 @@ in
   security = {
     sudo.wheelNeedsPassword = true;
 
-    pam.services.hyprlock = {};
+    pam.services = {
+      # Hyprlock uses fprintd directly alongside password authentication.
+      hyprlock.fprintAuth = false;
+      greetd.fprintAuth = false;
+      sudo.fprintAuth = false;
+    };
   };
+
+  services.fprintd.enable = true;
 
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
@@ -151,8 +159,7 @@ in
   services.gnome.gnome-keyring.enable = true;
   security.pam.services.greetd.enableGnomeKeyring = true;
   security.polkit.enable = true;
-  # Expose Home Manager's portal definitions through the system profile.
-  environment.pathsToLink = [ "/share/applications" "/share/xdg-desktop-portal" ];
+  environment.pathsToLink = [ "/share/applications" ];
 
   # Enable CUPS to print documents.
   services.printing.enable = false;

@@ -161,10 +161,10 @@ These are informational, not errors:
 
 * Personal Repository Bootstrap
 
-=modules.misc.enable= is enabled on desktop and laptop. Activation clones missing
+=modules.misc.enable= is enabled on desktop and laptop. A graphical-session user service clones missing
 personal repositories only; existing paths (including symlinks) are preserved.
 SSH uses batch mode and existing known_hosts. Missing SSH keys, an unknown host,
-or network failures produce a warning and are retried on a later activation.
+or network failures produce a warning and are retried at the next graphical login.
 Private clones use umask 077. Override =modules.misc.forgeUrl= or individual
 =config*RepoUrl= options to use another forge or repository.
 

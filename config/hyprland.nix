@@ -1,7 +1,6 @@
 {
   pkgs,
   lib,
-  config,
   username,
   host,
   ...
@@ -16,27 +15,8 @@ let
     wallpaper
   ;
   laptop = host == "laptop";
-  cliphist = "${pkgs.cliphist}/bin/cliphist"
-    + lib.optionalString laptop " -db-path ${lib.escapeShellArg "${config.xdg.cacheHome}/cliphist-images/db"}";
-  clipboardMenu = pkgs.writeShellScript "hyprland-clipboard-menu" ''
-    selection=$(${cliphist} list | ${config.programs.rofi.finalPackage}/bin/rofi -dmenu -no-custom) || exit 0
-    [ -n "$selection" ] || exit 0
-    printf '%s\n' "$selection" | ${cliphist} decode | ${pkgs.wl-clipboard}/bin/wl-copy
-  '';
   playerctl = lib.getExe pkgs.playerctl;
-  sessionService = description: command: {
-    Unit = {
-      Description = description;
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session-pre.target" ];
-    };
-    Service = {
-      ExecStart = command;
-      Restart = "on-failure";
-      RestartSec = 2;
-    };
-    Install.WantedBy = [ "graphical-session.target" ];
-  };
+  sessionService = import ./session-service.nix;
 in
 {
   # The desktop launcher uses Kitty; let Stylix apply its fonts and colors too.
@@ -147,7 +127,6 @@ in
       hl.bind("SUPER + Return", hl.dsp.exec_cmd("${terminal}"))
       hl.bind("SUPER + SHIFT + Return", hl.dsp.exec_cmd("/run/current-system/sw/bin/zsh -c rofi-launcher"))
       hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("wofi-pass"))
-      hl.bind("SUPER + Y", hl.dsp.exec_cmd("${clipboardMenu}"))
       hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("swaync-client -rs"))
       hl.bind("SUPER + W", hl.dsp.exec_cmd("${browser}"))
       hl.bind("SUPER + S", hl.dsp.exec_cmd("screenshootin"))
@@ -224,11 +203,6 @@ in
       "${pkgs.networkmanagerapplet}/bin/nm-applet --indicator";
     desktop-polkit-agent = sessionService "Desktop PolicyKit authentication agent"
       "${pkgs.lxqt.lxqt-policykit}/bin/lxqt-policykit-agent";
-    v2rayn = sessionService "v2rayN" "${pkgs.v2rayn}/bin/v2rayN";
-    clipboard-text = lib.mkIf (!laptop) (sessionService "Clipboard text history"
-      "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store");
-    clipboard-image = sessionService "Clipboard image history"
-      "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${cliphist} store";
   };
 
   # Scripts
