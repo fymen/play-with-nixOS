@@ -25,6 +25,8 @@ in
     # ../../config/dunst.nix
 
     ../../config/hyprland.nix
+    ../../config/v2rayn-autostart.nix
+    ../../config/clipboard-history.nix
     ../../config/waybar.nix
     ../../config/swaync.nix
     ../../config/rofi.nix
@@ -73,11 +75,6 @@ in
   stylix.targets.fcitx5.enable = false;
   stylix.targets.firefox.profileNames = [ "${username}" ];
   stylix.targets.qt.platform = "qtct";
-  # NixOS owns the portal services and backend registration on this host.
-  xdg.portal.enable = lib.mkForce false;
-  home.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = "/run/current-system/sw/share/xdg-desktop-portal/portals";
-  systemd.user.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = "/run/current-system/sw/share/xdg-desktop-portal/portals";
-
   # Both local models use the same llama.cpp router.
   # Keep Pi's settings/auth files writable and preserve the default cloud model.
   # home.file.".pi/agent/models.json".text = builtins.toJSON {

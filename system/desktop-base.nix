@@ -1,4 +1,8 @@
 # Shared system settings for desktop and laptop, not VPS or VM.
+{ lib, pkgs, username, ... }:
+let
+  portalDir = "/run/current-system/sw/share/xdg-desktop-portal/portals";
+in
 {
   networking.networkmanager.enable = true;
   environment.localBinInPath = true;
@@ -38,6 +42,25 @@
         PasswordAuthentication = false;
       };
     };
+  };
+
+  xdg.portal = {
+    enable = true;
+    extraPortals = [ pkgs.xdg-desktop-portal-hyprland pkgs.xdg-desktop-portal-gtk ];
+    config.common.default = [ "hyprland" "gtk" ];
+    config.hyprland = {
+      default = [ "hyprland" "gtk" ];
+      "org.freedesktop.impl.portal.Settings" = [ "gtk" ];
+      "org.freedesktop.impl.portal.Inhibit" = [ "gtk" ];
+      "org.freedesktop.impl.portal.FileChooser" = [ "gtk" ];
+    };
+  };
+
+  # NixOS owns the portal services and backend registration.
+  home-manager.users.${username} = {
+    xdg.portal.enable = lib.mkForce false;
+    home.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = portalDir;
+    systemd.user.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = portalDir;
   };
 
   programs = {
