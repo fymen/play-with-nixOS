@@ -12,6 +12,7 @@ let
   inherit (import ./variables.nix) gitUsername gitEmail;
   zlibCli = pkgs.callPackage ../../packages/zlib-cli.nix { };
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
+  managedV2rayn = pkgs.callPackage ../../packages/v2rayn-managed.nix { };
 
 in
 {
@@ -59,6 +60,7 @@ in
   };
 
   programs.omp.enable = true;
+  modules.v2rayn.package = managedV2rayn;
 
   # Keep Codex's mutable settings (models, login and other MCP servers) intact.
   # Register the pinned Hyprland server again when its Nix store path changes.
@@ -230,13 +232,18 @@ in
     nodejs_24 # Node.js and npm for Remotion/TypeScript projects
     whisper-cpp # Provides whisper-cli for local speech transcription
     yt-dlp
+    tailcat
     ripgrep
 
     multimarkdown
     graphviz
 
     gimp
-    (blender.override { cudaSupport = true; })
+    (blender.override {
+      cudaSupport = true;
+      # RTX 4070 Ti SUPER: avoid building kernels for unrelated GPU generations.
+      cudaArches = [ "sm_89" ];
+    })
     imagemagick
     tesseract
 
@@ -273,7 +280,7 @@ in
 
     # tor-browser
     tsukimi
-    v2rayn
+    managedV2rayn
 
     # easyeffects
 

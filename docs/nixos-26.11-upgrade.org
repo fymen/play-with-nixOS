@@ -1,7 +1,7 @@
 #+TITLE: NixOS 26.11 升级记录
 #+DATE: 2026-11-30
 
-* 发布状态与暂停决定
+* 发布状态与上次暂停决定
 
 截至 2026-11-30，NixOS 26.11 尚未正式发布。发布经理已将计划发布日期推迟至 2026-12-03，详见 [[https://github.com/NixOS/nixpkgs/issues/567567][官方发布计划]]。此前使用的 =nixos-26.11= 渠道对应发布前快照，不能视为正式版。
 
@@ -63,4 +63,14 @@
 
 * 当前状态
 
-用户已要求暂停升级。本机 desktop 构建已中断，尚未完成；没有激活或部署任何生产主机。待正式发布并经用户恢复后，只继续 desktop 构建；笔记本和 VPS 留待其他机器处理。
+2026-11-30 用户明确恢复升级，仅处理本机 =desktop=，其他主机留待其他机器构建和部署。继续使用已锁定的发布前快照，不将其称为正式发布版。
+
+升级分支已合入 =master= 最近的系统维护和 Hermes GPT-6 Luna 设置；快捷键继续使用新版可用的 =wofi-pass=，剪贴板菜单沿用独立模块。桌面用户包增加该版本 Nixpkgs 收录的 =tailcat 0.7.0=，不自动启动监听或共享服务。
+
+桌面 Blender 保留 CUDA 与 OptiX，仅为本机 RTX 4070 Ti SUPER 编译 =sm_89= CUDA 内核，替代默认的十种 GPU 架构，减少构建量与磁盘占用。更换 GPU 时需要同步调整 =cudaArches=。
+
+本机求值、离线脚本测试、重点 Statix 检查已通过；合并后的 Hyprland 0.57.2 Lua 配置报告 =config ok=。系统与 Home Manager 的 =stateVersion= 均保持 =25.05=。Tailcat 已从官方缓存下载，=--version=（=v0.7.0=）和 =--help= 烟测通过。
+
+本机完整构建以 =--max-jobs 2 --cores 6= 完成，输出为 =/nix/store/y24yblshqpksswsjc686b38d3xq40zs8-nixos-system-desktop-26.11.20261129.113c616=，临时构建根 =/tmp/desktop-26.11-result= 保留。Blender =5.2.3 LTS= 和新系统用户环境中的 Tailcat =v0.7.0= 版本烟测通过；Home Manager =DRY_RUN= 通过，无文件冲突。后台构建进程已结束。
+
+新系统内核 =6.18.65=、NVIDIA =620.73.04=、Hyprland =0.57.2=。当前会话 =NoNewPrivs= 阻止 sudo，系统尚未激活，最终切换须从允许提权的普通终端执行。因内核与 NVIDIA 驱动同时更新，建议先 =nixos-rebuild boot= 再保存工作并重启，避免在当前图形会话混用新旧驱动。升级前本机内核 =6.18.35=、NVIDIA =595.80=，系统和用户服务均无失败项；原系统第 143 代保留用于回退。
