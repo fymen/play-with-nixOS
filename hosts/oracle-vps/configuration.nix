@@ -77,6 +77,18 @@
       ];
     };
   });
+  xrayStart = pkgs.writeShellScript "oracle-xray-start" ''
+    umask 077
+    ${pkgs.jq}/bin/jq --exit-status \
+      --slurpfile credentials "$CREDENTIALS_DIRECTORY/credentials.json" '
+        .inbounds[0].settings.clients = ($credentials[0].clients | map(. + {flow: "xtls-rprx-vision"})) |
+        .inbounds[1].settings.clients = ($credentials[0].clients | map(del(.flow))) |
+        .inbounds[0].streamSettings.realitySettings.privateKey = $credentials[0].privateKey |
+        .inbounds[0].streamSettings.realitySettings.shortIds = $credentials[0].shortIds
+      ' ${xrayTemplate} > "$RUNTIME_DIRECTORY/config.json"
+    ${config.services.xray.package}/bin/xray run -test -format json -config "$RUNTIME_DIRECTORY/config.json"
+    exec ${config.services.xray.package}/bin/xray run -config "$RUNTIME_DIRECTORY/config.json"
+  '';
 in {
   imports = [
     ./hardware-configuration.nix
@@ -127,19 +139,8 @@ in {
   systemd.services.xray = {
     restartTriggers = [xrayTemplate config.age.secrets.oracle-xray.file];
     # DynamicUser reads the decrypted secret through systemd credentials.
-    script = lib.mkForce ''
-      umask 077
-      ${pkgs.jq}/bin/jq --exit-status \
-        --slurpfile credentials "$CREDENTIALS_DIRECTORY/credentials.json" '
-          .inbounds[0].settings.clients = ($credentials[0].clients | map(. + {flow: "xtls-rprx-vision"})) |
-          .inbounds[1].settings.clients = ($credentials[0].clients | map(del(.flow))) |
-          .inbounds[0].streamSettings.realitySettings.privateKey = $credentials[0].privateKey |
-          .inbounds[0].streamSettings.realitySettings.shortIds = $credentials[0].shortIds
-        ' ${xrayTemplate} > "$RUNTIME_DIRECTORY/config.json"
-      ${config.services.xray.package}/bin/xray run -test -format json -config "$RUNTIME_DIRECTORY/config.json"
-      exec ${config.services.xray.package}/bin/xray run -config "$RUNTIME_DIRECTORY/config.json"
-    '';
     serviceConfig = {
+      ExecStart = lib.mkForce xrayStart;
       LoadCredential = lib.mkForce "credentials.json:${config.age.secrets.oracle-xray.path}";
       RuntimeDirectory = "xray";
       RuntimeDirectoryMode = "0700";

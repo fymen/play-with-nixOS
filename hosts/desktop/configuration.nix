@@ -50,12 +50,16 @@ in
   boot.initrd.kernelModules = [];
 
   networking.hostName = "desktop"; # Define your hostname.
-  # Keep native screenshot pixels and teach Flameshot's grim adapter their DPR.
+  # Keep native screenshot pixels and correct Portal DPR on fractional scaling.
   nixpkgs.overlays = [
     inputs.emacs-overlay.overlay
     (final: prev: {
       # Mainline b12662 supports both MiniCPM-V 4.7 and Inkling's mainline GGUF.
-      llama-cpp-minicpm = (prev.llama-cpp.override { cudaSupport = true; }).overrideAttrs (old: {
+      llama-cpp-minicpm = (prev.llama-cpp.override {
+        cudaSupport = true;
+        # Keep the pinned llama.cpp and NVML on the same CUDA toolchain.
+        cudaPackages = prev.cudaPackages_12;
+      }).overrideAttrs (old: {
         version = "12662";
         src = prev.fetchFromGitHub {
           owner = "ggml-org";
@@ -63,7 +67,10 @@ in
           rev = "b12662";
           hash = "sha256-mYD05rUpGnSJTO1r4YAop0TjaPAqo0CuTXG3vejWF78=";
         };
-        nativeBuildInputs = builtins.filter (input: (input.name or "") != "npm-config-hook") old.nativeBuildInputs;
+        # The web UI is disabled, so neither npm nor Node.js is needed.
+        nativeBuildInputs = builtins.filter
+          (input: !(builtins.elem (lib.getName input) ["npm-config-hook" "nodejs"]))
+          old.nativeBuildInputs;
         buildInputs = old.buildInputs ++ [ prev.cudaPackages_12.cuda_nvml_dev ];
         npmDeps = null;
         preConfigure = "";
@@ -75,16 +82,7 @@ in
         ];
       });
       flameshot = prev.flameshot.overrideAttrs (old: {
-        postPatch = (old.postPatch or "") + ''
-          # Backport the grim DPR correction without resampling the capture.
-          # QScreen's DPR may be rounded on fractionally scaled Wayland outputs.
-          substituteInPlace src/utils/screengrabber.cpp \
-            --replace-fail 'res.load(imgPath, "ppm");' 'res.load(imgPath, "ppm");
-        const QRect logicalGeo = logicalDesktopGeometry();
-        if (!res.isNull() && logicalGeo.height() > 0) {
-            res.setDevicePixelRatio(qreal(res.height()) / logicalGeo.height());
-        }'
-        '';
+        patches = (old.patches or []) ++ [../../packages/patches/flameshot-native-dpr.patch];
       });
     })
   ];

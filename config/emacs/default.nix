@@ -116,14 +116,14 @@ in {
       (pkgs.callPackage ../../packages/pi-coding-agent.nix {})
       inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
 
-      (texlive.combine {
-        inherit (texlive) scheme-small collection-xetex collection-latexextra
-          collection-langchinese collection-fontsrecommended latexmk;
-      })
+      (texliveSmall.withPackages (ps: with ps; [
+        collection-xetex collection-latexextra collection-langchinese
+        collection-fontsrecommended latexmk
+      ]))
 
       plantuml
 
-      (aspellWithDicts (dicts: with dicts; [en en-computers en-science es]))
+      (aspellWithDicts (dicts: with dicts; [en es]))
       emacs-all-the-icons-fonts
 
       # (pkgs.callPackage ../../../packages/flameshot.nix {})

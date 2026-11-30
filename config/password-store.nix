@@ -3,7 +3,23 @@
   config,
   lib,
   ...
-}: {
+}: let
+  copyPassword = pkgs.writeShellScript "wofi-pass-copy" ''
+    # Keep clipboard ownership for at most 45 seconds.
+    ${pkgs.coreutils}/bin/timeout 45 ${pkgs.wl-clipboard}/bin/wl-copy --foreground
+    status=$?
+    if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
+      exit "$status"
+    fi
+  '';
+in {
+  # rofi-pass was removed in 26.11; keep the Wayland password launcher.
+  home.packages = [pkgs.wofi-pass];
+  xdg.configFile."wofi-pass/config".text = ''
+    PASS_FIELD_USERNAME="login"
+    CMD_COPY="${copyPassword}"
+  '';
+
   programs.password-store = {
     enable = true;
     package = pkgs.pass.withExtensions (exts: [

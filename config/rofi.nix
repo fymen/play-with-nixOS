@@ -13,7 +13,7 @@ in
     rofi = {
       enable = true;
       package = pkgs.rofi;
-      extraConfig = {
+      settings = {
         modi = "drun,filebrowser,run";
         show-icons = true;
         icon-theme = "Papirus";
@@ -217,15 +217,6 @@ in
               text-color = mkLiteral "@bg";
             };
           };
-      pass = {
-        enable = true;
-        package = pkgs.rofi-pass-wayland;
-        extraConfig = ''
-        URL_field='url'
-        USERNAME_field='login'
-        AUTOTYPE_field='autotype'
-        '';
-      };
     };
   };
 }

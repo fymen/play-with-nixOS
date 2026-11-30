@@ -146,7 +146,7 @@ in
 
       hl.bind("SUPER + Return", hl.dsp.exec_cmd("${terminal}"))
       hl.bind("SUPER + SHIFT + Return", hl.dsp.exec_cmd("/run/current-system/sw/bin/zsh -c rofi-launcher"))
-      hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("rofi-pass"))
+      hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("wofi-pass"))
       hl.bind("SUPER + Y", hl.dsp.exec_cmd("${clipboardMenu}"))
       hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("swaync-client -rs"))
       hl.bind("SUPER + W", hl.dsp.exec_cmd("${browser}"))
@@ -251,7 +251,6 @@ in
     [General]
     savePath=/home/${username}/Pictures/Screenshots
     savePathFixed=true
-    useGrimAdapter=true
   '';
 
   # Swappy is also used by the Emacs screenshot command.

@@ -1,0 +1,56 @@
+#+TITLE: NixOS 26.11 升级记录
+#+DATE: 2026-11-30
+
+* 范围与依赖
+
+分支：=codex/nixos-26.11-upgrade=。
+
+- nixpkgs 改为 =nixos-26.11=，锁定 =113c61690ba6e41a3ad5d24e97c0e34f87667543=。
+- 同步 Home Manager、Stylix、Emacs overlay，并让 Stylix 使用主 nixpkgs。
+- Home Manager 与 Stylix 本次更新时尚无 =release-26.11= 分支，使用锁文件固定 master 提交。
+- 保持全部 =system.stateVersion= 和 =home.stateVersion= 不变。
+- 不修改节点地址、UUID、SNI、WebSocket 路径或 Cloudflare Tunnel 凭据。
+
+* 兼容性修正
+
+- Oracle Xray 改用显式 =ExecStart= 包装脚本，兼容新版原生模块，继续通过 systemd credentials 读取秘密。
+- 已移除的 =rofi-pass= 改用 =wofi-pass=，保留 =SUPER + SHIFT + P= 和 =login= 字段。剪贴板至多保持 45 秒。
+- Flameshot 15 改用 Portal 截图，移植原始像素 DPR 修正并移除过时的 grim 设置。
+- Rofi 的 =extraConfig= 迁移到 =settings=。
+- 移除已撤下的 Aspell =en-computers=、=en-science=；基础 =en=、=es= 保留。
+- TeX 环境迁移至 =texliveSmall.withPackages=，保留原有附加集合。
+- 固定 llama.cpp 的 CUDA 12 工具链，与额外 NVML 依赖保持一致；关闭 Web UI 时移除无用的 npm、Node.js 构建依赖。
+- 自动 GC 的无效参数 =1w= 修正为 =7d=。升级期间不主动执行删除历史代数的 GC。
+
+* 验证与部署顺序
+
+用户最新调整：此会话仅完成本机 =desktop= 构建，不激活系统。笔记本和 VPS 后续交由其他机器构建与部署。此前已通过的异机构建和验证结果保留为历史记录。
+
+| 主机         | 构建                         | 运行验证/部署                  |
+|--------------+------------------------------+--------------------------------|
+| vm           | 已通过，含可启动 VM           | 已通过，内核 6.18.65，零失败服务 |
+| racknerd-vps | 已通过                       | 尚未激活                       |
+| oracle-vps   | 已通过                       | 尚未激活                       |
+| vps          | 已通过                       | 用户确认本次忽略部署，后续考虑清理     |
+| laptop       | 已通过                       | SSH 已验证，激活需要本机 sudo 密码                   |
+| desktop      | 已暂停，按新指令仅恢复本机构建 | 本次不激活                     |
+
+已完成的检查（完整桌面构建仍在进行）：
+
+- =nix flake check --no-update-lock-file=，包括现有离线脚本测试。
+- Hyprland 0.57.2 对 desktop、laptop 的生成 Lua 配置执行 =--verify-config=，均报告 =config ok=。
+- Flameshot 15 原始像素补丁已单独构建通过。
+- llama.cpp b12662（commit =1f3ea67=）完成 CUDA 12 / GCC 14 构建及构建内测试；=--list-devices= 能识别 RTX 4070 Ti SUPER。上游 CLI 构建号继承打包基线 12359，源码以固定 commit 为准。
+- Oracle 新版 Xray 使用临时测试凭据，验证现有 REALITY 与 WebSocket 配置格式通过。
+- VM 经 KVM 启动，SSH 与显示管理器均 active，=systemctl --failed= 为零；验证后已关机。
+- 两台生产代理服务器升级前 SSH、Xray、Tunnel 均正常；原有 GC 失败已经定位至 =1w= 参数。
+
+* 回滚
+
+起初仅清理没有 GC root 引用的 Store 内容。构建空间仍不足后，用户已授权清理旧回滚代数，保留当前运行系统作为回退点；已删除用户 profile 82、83 及 Home Manager 296，保留各自当前代数。用户已在普通终端清理系统旧代数，保留当前第 143 代。
+
+为降低 Store 峰值占用，改为先单独构建 llama.cpp，回收编译依赖后，再依次构建 laptop、desktop。旧 Oracle 临时部署归档从 =/tmp/oracle-vps-store.tar.gz= 移到 =/home/oscar/.cache/nixos-upgrade/oracle-vps-store.tar.gz= 保留。
+
+远程激活应先使用 =test=，验证 SSH、代理出口及 Tunnel 后再切换系统 profile；失败时使用上一代 =switch-to-configuration= 恢复。内核验证需在可重连的前提下重启。
+
+本地桌面需要从允许 sudo 的普通终端执行最终激活。桌面重启前保存当前工作。
