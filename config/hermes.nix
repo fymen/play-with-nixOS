@@ -78,15 +78,15 @@ in
 
     # Deep-merge stable preferences; leave onboarding, OAuth and session state alone.
     settings = {
-      # Keep local-content conversations and their summaries on the local server.
+      # Use Hermes' native Codex OAuth provider; credentials stay in its auth store.
       model = {
-        default = "inkling";
-        provider = "custom";
-        base_url = "http://${localLlama.host}:${toString localLlama.port}/v1";
-        api_mode = "chat_completions";
-        api_key = localLlama.api-key;
-        # The server retains 64K capacity; normal agent sessions compact earlier.
-        context_length = 32768;
+        default = "gpt-6-luna";
+        provider = "openai-codex";
+        api_mode = "codex_responses";
+        # Clear the previous local-provider values during the settings deep merge.
+        base_url = null;
+        api_key = null;
+        context_length = null;
         streaming = true;
       };
 
@@ -163,18 +163,19 @@ in
       compression = {
         enabled = true;
         threshold = 0.5;
-        threshold_tokens = 12000;
+        # Explicit defaults clear earlier overrides retained by the deep merge.
+        threshold_tokens = null;
         target_ratio = 0.2;
-        proactive_prune_tokens = 4096;
-        # idle_compact_after_seconds = 600;
+        proactive_prune_tokens = 0;
+        idle_compact_after_seconds = 0;
       };
 
       auxiliary.compression = {
-        provider = "custom";
-        model = "inkling";
-        base_url = "http://${localLlama.host}:${toString localLlama.port}/v1";
-        api_key = localLlama.api-key;
-        timeout = 300;
+        provider = "openai-codex";
+        model = "gpt-6-luna";
+        base_url = null;
+        api_key = null;
+        timeout = 120;
       };
 
       display = {
