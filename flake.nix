@@ -86,6 +86,13 @@
           useStylix = false;
           useAgenix = true;
         };
+        "104-vps" = {
+          system = "x86_64-linux";
+          username = "root";
+          useHomeManager = false;
+          useStylix = false;
+          useAgenix = true;
+        };
         vm = {
           system = "x86_64-linux";
           username = "oscar";

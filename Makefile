@@ -3,14 +3,17 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 HOST ?= $(shell hostname)
-DEPLOY_HOST ?= $(if $(filter racknerd-vps,$(HOST)),root@23.238.90.9,$(if $(filter oracle-vps,$(HOST)),root@130.162.149.210,root@$(HOST)))
+DEPLOY_HOST ?= $(or $(DEPLOY_HOST_$(HOST)),root@$(HOST))
+DEPLOY_HOST_oracle-vps := root@130.162.149.210
+DEPLOY_HOST_racknerd-vps := root@23.238.90.9
+DEPLOY_HOST_104-vps := root@104.233.232.14
 BUILD_HOST ?=
 # nixos-rebuild treats --build-host localhost as SSH, not a local build.
 BUILD_HOST_FLAGS = $(if $(filter-out localhost,$(strip $(BUILD_HOST))),--build-host '$(BUILD_HOST)')
 
 help:
 	@printf '%s\n' \
-	  'Usage: make <target> [HOST=desktop|laptop|vps|oracle-vps|racknerd-vps|vm]' \
+	  'Usage: make <target> [HOST=desktop|laptop|vps|oracle-vps|racknerd-vps|104-vps|vm]' \
 	  '  help / all       Show this help (default; no system changes)' \
 	  '  eval             Evaluate HOST without building or changing the lock' \
 	  '  build            Build HOST without activation or lock updates' \
@@ -38,7 +41,7 @@ help:
 
 check:
 	nix flake check --no-update-lock-file
-	@for host in desktop laptop vps oracle-vps racknerd-vps vm; do $(MAKE) eval HOST=$$host; done
+	@for host in desktop laptop vps oracle-vps racknerd-vps 104-vps vm; do $(MAKE) eval HOST=$$host; done
 
 check-host:
 	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint'
