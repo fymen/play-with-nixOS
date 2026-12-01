@@ -20,6 +20,5 @@
 
   # Program Options
   browser = "firefox"; # Set Default Browser (google-chrome-stable for google-chrome)
-  terminal = "kitty -e tmux"; # Set Default System Terminal
   keyboardLayout = "us";
 }

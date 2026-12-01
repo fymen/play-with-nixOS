@@ -9,11 +9,11 @@
 let
   inherit (import ../hosts/${host}/variables.nix)
     browser
-    terminal
     extraMonitorSettings
     keyboardLayout
     wallpaper
   ;
+  terminal = "kitty -o remember_window_size=no -e tmux";
   laptop = host == "laptop";
   playerctl = lib.getExe pkgs.playerctl;
   sessionService = import ./session-service.nix;
@@ -211,9 +211,7 @@ in
     (import ../scripts/rofi-launcher.nix { inherit pkgs; })
     (import ../scripts/screenshootin.nix { inherit pkgs; })
     (import ../scripts/task-waybar.nix { inherit pkgs; })
-    (import ../scripts/list-hypr-bindings.nix {inherit pkgs;
-                                               inherit host;
-                                                 })
+    (import ../scripts/list-hypr-bindings.nix { inherit pkgs host terminal; })
   ];
 
   home.file."Pictures/Wallpapers" = {

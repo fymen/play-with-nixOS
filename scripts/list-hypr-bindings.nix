@@ -1,7 +1,7 @@
-{ pkgs, host, ... }:
+{ pkgs, host, terminal, ... }:
 
 let
-  inherit (import ../hosts/${host}/variables.nix) terminal browser;
+  inherit (import ../hosts/${host}/variables.nix) browser;
 in
 pkgs.writeShellScriptBin "list-hypr-bindings" ''
   yad --width=800 --height=650 \
