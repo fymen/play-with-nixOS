@@ -2,9 +2,14 @@
   pkgs,
   config,
   lib,
+  host,
   ...
 }: let
   rofi = lib.getExe config.programs.rofi.finalPackage;
+  autoMenuItem =
+    if host == "laptop"
+    then ''field_list=("auto" "''${field_list[@]}")''
+    else ''field_list+=("auto")'';
   wofiPass = pkgs.wofi-pass.overrideAttrs (old: {
     postPatch = (old.postPatch or "") + ''
       # Use the session's Rofi theme for both menus. Wofi hotkey flags are
@@ -17,7 +22,30 @@
         --replace-fail 'if [ ''${ret} -eq 0 ] || [ ''${ret} -ge 10 ] && [ ''${ret} -le 13 ]; then' \
           'if [ "''${ret}" -eq 0 ]; then' \
         --replace-fail 'printf "%s" "$(printf '"'%s\n'"' "''${field_list[@]}" | _wofi --dmenu)"' \
-          'printf '"'%s\n'"' "''${field_list[@]}" | _wofi -dmenu'
+          'printf '"'%s\n'"' "''${field_list[@]}" | _wofi -dmenu' \
+        --replace-fail 'printf "%s\n" "''${field_list[@]}"' \
+          'if [ "''${has_username}" -eq 1 ]; then
+        ${autoMenuItem}
+    fi
+
+    printf "%s\n" "''${field_list[@]}"' \
+        --replace-fail 'cmd_output="$(get_output_cmd)"' \
+          'if [ "''${field}" = "auto" ]; then
+        local username password
+        username="$(pass_get "''${passname}" "''${PASS_FIELD_USERNAME}")"
+        password="$(pass_get "''${passname}" "password")"
+        if [ -z "''${username}" ] || [ -z "''${password}" ]; then
+            notify-send "wofi-pass" "Auto-fill requires a username and password."
+            return 1
+        fi
+
+        printf "%s" "''${username}" | wtype -
+        press_key Tab
+        printf "%s" "''${password}" | wtype -
+        return
+    fi
+
+    cmd_output="$(get_output_cmd)"'
     '';
   });
   copyPassword = pkgs.writeShellScript "wofi-pass-copy" ''
