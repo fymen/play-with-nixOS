@@ -1,61 +1,30 @@
 {
   pkgs,
   username,
-  host,
   ...
 }:
-let
-  inherit (import ./variables.nix) gitUsername gitEmail;
-  managedV2rayn = pkgs.callPackage ../../packages/v2rayn-managed.nix { };
-in
 {
   imports = [
-    # ../../config/i3
-    # ../../config/gtk.nix
-    # ../../config/dunst.nix
-
-    ../../config/hyprland.nix
+    ../../config/desktop-home.nix
     ../../config/v2rayn-autostart.nix
     ../../config/clipboard-history.nix
-    ../../config/waybar.nix
-    ../../config/swaync.nix
-    ../../config/rofi.nix
-    ../../config/wlogout.nix
-
-    ../../config/emacs
-
-    ../../config/tmux.nix
-    ../../config/zsh.nix
-    ../../config/git.nix
-    #    ../../config/terminals
-
-    ../../config/firefox.nix
-    ../../config/chromium.nix
-    ../../config/mpv.nix
-    # ../../config/zathura.nix
-    ../../config/gnupg.nix
-    # ../../config/bitwarden.nix
-    ../../config/password-store.nix
-    ../../config/fcitx.nix
-    ../../config/misc.nix
   ];
 
+  modules.desktop = {
+    hyprland = {
+      inherit (import ./variables.nix) extraMonitorSettings;
+      batteryDisplayTimeout = true;
+      internalDisplay = "eDP-1";
+    };
+    backlightDevice = "amdgpu_bl1";
+    rofi = { inherit (import ./variables.nix) wallpaper; };
+  };
 
-  stylix.targets.rofi.enable = false;
-  stylix.targets.swaync.enable = false;
-  stylix.targets.emacs.enable = false;
   stylix.targets.gnome.enable = false;
-  stylix.targets.qt.platform = "qtct";
-  stylix.targets.firefox.profileNames = [ "${username}" ];
 
   # Reach the Xianyu admin panel over the local Tailnet route.
   programs.firefox.profiles.${username}.settings."network.proxy.no_proxies_on" =
     "xianyu-ubuntu.taila41d9.ts.net:9443";
-
-  # Home Manager needs a bit of information about you and the paths it should
-  # manage.
-  home.username = "${username}";
-  home.homeDirectory = "/home/${username}";
 
   # This value determines the Home Manager release that your configuration is
   # compatible with. This helps avoid breakage when a new Home Manager release
@@ -93,8 +62,6 @@ in
     lazygit # Magit alternative
     glow # Markdown viewer in command line
 
-    xdg-utils
-
     grc # Colorize command output
 
     ydotool # Desktop automation tool, move mouse or something
@@ -115,7 +82,6 @@ in
 
     # Data visualization
     gnuplot
-    mpv
     yt-dlp
     ripgrep
 
@@ -128,15 +94,12 @@ in
     gdb
 
     evince
-    zathura
 
     libreoffice
     # Sound volume control
     pavucontrol
     guvcview
     v4l-utils
-
-    networkmanager
 
     # nix-alien
     gcc
@@ -164,7 +127,7 @@ in
     tailcat
     tsukimi
     # tor-browser
-
+    herdr
     # easyeffects
 
     alejandra
@@ -181,13 +144,10 @@ in
     opencc
 
     kitty
-    managedV2rayn
   ];
 
-  modules.v2rayn.package = managedV2rayn;
   modules.clipboardHistory.recordText = false;
 
-  services.ssh-agent.enable = true;
   programs.hyprlock.settings.auth."fingerprint:enabled" = true;
 
   services.udiskie = {
@@ -196,51 +156,15 @@ in
     tray = "always";
   };
 
-  modules = {
-    editors = {
-      emacs.enable = true;
-      emacs.personal.enable = false;
-      emacs.service.enable = false;
+  programs.ssh.settings = {
+    "111.229.80.181" = {
+      user = "ubuntu";
+      proxyCommand = "none";
+      proxyJump = "none";
     };
-
-    misc.enable = true;
-  };
-
-  programs = {
-    # Easy shell environments
-    direnv = {
-      enable = true;
-      enableZshIntegration = true;
-      enableBashIntegration = true;
-      nix-direnv.enable = true;
-    };
-
-    # Replacement for ls
-    eza = {
-      enable = true;
-      enableZshIntegration = true;
-    };
-
-    # Fuzzy finder
-    fzf = {
-      enable = true;
-      enableZshIntegration = true;
-    };
-
-    ssh = {
-      enable = true;
-      enableDefaultConfig = false;
-      settings = {
-        "111.229.80.181" = {
-          user = "ubuntu";
-          proxyCommand = "none";
-          proxyJump = "none";
-        };
-        "vps" = {
-          hostname = "23.95.85.103";
-          port = 22;
-        };
-      };
+    "vps" = {
+      hostname = "23.95.85.103";
+      port = 22;
     };
   };
 
@@ -275,27 +199,4 @@ in
       "x-scheme-handler/tg" = "userapp-Telegram Desktop-FHZGI2.desktop";
     };
   };
-
-  # Home Manager can also manage your environment variables through
-  # 'home.sessionVariables'. If you don't want to manage your shell through Home
-  # Manager then you have to manually source 'hm-session-vars.sh' located at
-  # either
-  #
-  #  ~/.nix-profile/etc/profile.d/hm-session-vars.sh
-  #
-  # or
-  #
-  #  ~/.local/state/nix/profiles/profile/etc/profile.d/hm-session-vars.sh
-  #
-  # or
-  #
-  #  /etc/profiles/per-user/oscar/etc/profile.d/hm-session-vars.sh
-  #
-  home.sessionVariables = {
-    EDITOR = "${pkgs.vim}/bin/vim";
-    DEFAULT_BROWSER = "${pkgs.firefox}/bin/firefox";
-  };
-
-  # Let Home Manager install and manage itself.
-  programs.home-manager.enable = true;
 }

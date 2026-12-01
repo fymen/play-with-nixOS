@@ -126,11 +126,6 @@ in {
       (aspellWithDicts (dicts: with dicts; [en es]))
       emacs-all-the-icons-fonts
 
-      # (pkgs.callPackage ../../../packages/flameshot.nix {})
-      grim
-      slurp
-      swappy
-
       (pkgs.writeShellScriptBin "espad" ''
         emacsclient --alternate-editor='false' --no-wait --create-frame --frame-parameters='(quote (name . "scratchpad"))'
       '')

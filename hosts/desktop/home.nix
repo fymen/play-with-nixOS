@@ -1,18 +1,14 @@
 {
   config,
   lib,
-  osConfig,
   pkgs,
   inputs,
   username,
-  host,
   ...
 }:
 let
-  inherit (import ./variables.nix) gitUsername gitEmail;
   zlibCli = pkgs.callPackage ../../packages/zlib-cli.nix { };
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
-  managedV2rayn = pkgs.callPackage ../../packages/v2rayn-managed.nix { };
 
 in
 {
@@ -21,35 +17,26 @@ in
     ../../config/daily-report.nix
     ../../config/voxtype.nix
     inputs.omp.homeManagerModules.default
-    # ../../config/i3
-    # ../../config/gtk.nix
-    # ../../config/dunst.nix
-
-    ../../config/hyprland.nix
+    ../../config/desktop-home.nix
     ../../config/v2rayn-autostart.nix
     ../../config/clipboard-history.nix
-    ../../config/waybar.nix
-    ../../config/swaync.nix
-    ../../config/rofi.nix
-    ../../config/wlogout.nix
-
-    ../../config/emacs
-
-    ../../config/tmux.nix
-    ../../config/zsh.nix
-    ../../config/git.nix
-    #    ../../config/terminals
-
-    ../../config/firefox.nix
-    ../../config/chromium.nix
-    ../../config/mpv.nix
-    # ../../config/zathura.nix
-    ../../config/gnupg.nix
-    # ../../config/bitwarden.nix
-    ../../config/password-store.nix
-    ../../config/fcitx.nix
-    ../../config/misc.nix
   ];
+
+  modules.desktop = {
+    hyprland = {
+      inherit (import ./variables.nix) extraMonitorSettings;
+      compactAnimations = true;
+      showVoxtypeBinding = true;
+    };
+    waybar.compact = true;
+    rofi = { inherit (import ./variables.nix) wallpaper; };
+  };
+
+  # The desktop launcher uses Kitty; let Stylix apply its fonts and colors too.
+  programs.kitty = {
+    enable = true;
+    settings.window_padding_width = 8;
+  };
 
   dconf.enable = true;
 
@@ -60,7 +47,6 @@ in
   };
 
   programs.omp.enable = true;
-  modules.v2rayn.package = managedV2rayn;
 
   # Keep Codex's mutable settings (models, login and other MCP servers) intact.
   # Register the pinned Hyprland server again when its Nix store path changes.
@@ -71,12 +57,26 @@ in
       -- ${lib.getExe config.programs.hypruse.package}
   '';
 
-  stylix.targets.rofi.enable = false;
-  stylix.targets.swaync.enable = false;
-  stylix.targets.emacs.enable = false;
   stylix.targets.fcitx5.enable = false;
-  stylix.targets.firefox.profileNames = [ "${username}" ];
-  stylix.targets.qt.platform = "qtct";
+
+  programs.firefox.profiles.${username}.settings = {
+    # Follow Wayland's 150% display scale instead of forcing a 1.2 pixel ratio.
+    "layout.css.devPixelsPerPx" = "-1.0";
+    # CSS pixels; override Stylix's terminal-sized monospace default here.
+    "font.size.variable.x-western" = lib.mkForce 16;
+    "font.size.monospace.x-western" = lib.mkForce 14;
+    "font.minimum-size.x-western" = 12;
+    "font.size.variable.zh-CN" = 16;
+    "font.size.monospace.zh-CN" = 14;
+    "font.minimum-size.zh-CN" = 12;
+    "font.size.variable.zh-TW" = 16;
+    "font.size.monospace.zh-TW" = 14;
+    "font.minimum-size.zh-TW" = 12;
+    "font.size.variable.zh-HK" = 16;
+    "font.size.monospace.zh-HK" = 14;
+    "font.minimum-size.zh-HK" = 12;
+  };
+
   # Both local models use the same llama.cpp router.
   # Keep Pi's settings/auth files writable and preserve the default cloud model.
   # home.file.".pi/agent/models.json".text = builtins.toJSON {
@@ -132,11 +132,6 @@ in
     name = "Papirus-Dark";
     package = pkgs.papirus-icon-theme;
   };
-
-  # Home Manager needs a bit of information about you and the paths it should
-  # manage.
-  home.username = "${username}";
-  home.homeDirectory = "/home/${username}";
 
   # This value determines the Home Manager release that your configuration is
   # compatible with. This helps avoid breakage when a new Home Manager release
@@ -195,8 +190,6 @@ in
     lazygit # Magit alternative
     glow # Markdown viewer in command line
 
-    xdg-utils
-
     grc # Colorize command output
 
     ydotool # Desktop automation tool, move mouse or something
@@ -227,7 +220,6 @@ in
 
     # Data visualization
     gnuplot
-    mpv
     ffmpeg
     nodejs_24 # Node.js and npm for Remotion/TypeScript projects
     whisper-cpp # Provides whisper-cli for local speech transcription
@@ -255,8 +247,6 @@ in
     # Sound volume control
     pavucontrol
 
-    networkmanager
-
     # nix-alien
     gcc
     cmake
@@ -280,7 +270,6 @@ in
 
     # tor-browser
     tsukimi
-    managedV2rayn
 
     # easyeffects
 
@@ -297,12 +286,9 @@ in
 
     opencc
 
-    kitty
-
     wl-clipboard
     cliphist
     pinta
-    flameshot
 
     hugo
     localsend
@@ -310,53 +296,16 @@ in
     inkscape
   ];
 
-  services.ssh-agent.enable = true;
   services.udiskie = {
     enable = true;
     automount = true;
     tray = "always";
   };
 
-  modules = {
-    editors = {
-      emacs.enable = true;
-      emacs.personal.enable = false;
-      emacs.service.enable = false;
-    };
-
-    misc.enable = true;
-  };
-
-  programs = {
-    # Easy shell environments
-    direnv = {
-      enable = true;
-      enableZshIntegration = true;
-      enableBashIntegration = true;
-      nix-direnv.enable = true;
-    };
-
-    # Replacement for ls
-    eza = {
-      enable = true;
-      enableZshIntegration = true;
-    };
-
-    # Fuzzy finder
-    fzf = {
-      enable = true;
-      enableZshIntegration = true;
-    };
-
-    ssh = {
-      enable = true;
-      enableDefaultConfig = false;
-      settings = {
-        "vps" = {
-          hostname = "47.79.20.252";
-          port = 22;
-        };
-      };
+  programs.ssh.settings = {
+    "vps" = {
+      hostname = "47.79.20.252";
+      port = 22;
     };
   };
 
@@ -391,29 +340,4 @@ in
   #     "x-scheme-handler/tg" = "userapp-Telegram Desktop-FHZGI2.desktop";
   #   };
   # };
-
-
-  # Home Manager can also manage your environment variables through
-  # 'home.sessionVariables'. If you don't want to manage your shell through Home
-  # Manager then you have to manually source 'hm-session-vars.sh' located at
-  # either
-  #
-  #  ~/.nix-profile/etc/profile.d/hm-session-vars.sh
-  #
-  # or
-  #
-  #  ~/.local/state/nix/profiles/profile/etc/profile.d/hm-session-vars.sh
-  #
-  # or
-  #
-  #  /etc/profiles/per-user/oscar/etc/profile.d/hm-session-vars.sh
-  #
-  home.sessionVariables = {
-    EDITOR = "${pkgs.vim}/bin/vim";
-    DEFAULT_BROWSER = "${pkgs.firefox}/bin/firefox";
-  };
-
-
-  # Let Home Manager install and manage itself.
-  programs.home-manager.enable = true;
 }

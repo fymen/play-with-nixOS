@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }: {
@@ -66,23 +67,10 @@
       PrivateTmp = true;
     };
   };
-  systemd.services.cf-relay-tunnel = {
+  systemd.services.cf-relay-tunnel = import ../../system/cloudflare-tunnel.nix {
+    inherit lib pkgs;
+    credential = config.age.secrets.cf-relay-token;
     description = "Cloudflare relay tunnel";
-    wantedBy = ["multi-user.target"];
-    wants = ["network-online.target"];
-    after = ["network-online.target"];
-    restartTriggers = [config.age.secrets.cf-relay-token.file];
-    serviceConfig = {
-      DynamicUser = true;
-      LoadCredential = "token:${config.age.secrets.cf-relay-token.path}";
-      ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate --protocol auto run --token-file \${CREDENTIALS_DIRECTORY}/token";
-      Restart = "on-failure";
-      RestartSec = 5;
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      PrivateTmp = true;
-    };
   };
   environment.systemPackages = with pkgs; [curl jq vim];
   nix.settings.max-jobs = 1;

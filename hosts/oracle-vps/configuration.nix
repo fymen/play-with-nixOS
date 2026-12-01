@@ -150,23 +150,10 @@ in {
   };
 
   age.secrets.oracle-cloudflare-token.file = ./secrets/tunnel-token.age;
-  systemd.services.cf-relay-tunnel = {
+  systemd.services.cf-relay-tunnel = import ../../system/cloudflare-tunnel.nix {
+    inherit lib pkgs;
+    credential = config.age.secrets.oracle-cloudflare-token;
     description = "Oracle Cloudflare relay tunnel";
-    wantedBy = ["multi-user.target"];
-    wants = ["network-online.target"];
-    after = ["network-online.target"];
-    restartTriggers = [config.age.secrets.oracle-cloudflare-token.file];
-    serviceConfig = {
-      DynamicUser = true;
-      LoadCredential = "token:${config.age.secrets.oracle-cloudflare-token.path}";
-      ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate --protocol auto run --token-file \${CREDENTIALS_DIRECTORY}/token";
-      Restart = "on-failure";
-      RestartSec = 5;
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      PrivateTmp = true;
-    };
   };
 
   system.stateVersion = "26.05";

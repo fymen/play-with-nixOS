@@ -1,0 +1,92 @@
+{ lib, username, pkgs, ... }:
+{
+  imports = [
+    ./hyprland.nix
+    ./waybar.nix
+    ./swaync.nix
+    ./rofi.nix
+    ./wlogout.nix
+    ./emacs
+    ./tmux.nix
+    ./zsh.nix
+    ./git.nix
+    ./firefox.nix
+    ./chromium.nix
+    ./mpv.nix
+    ./gnupg.nix
+    ./password-store.nix
+    ./fcitx.nix
+    ./misc.nix
+  ];
+
+  options.modules.desktop = {
+    hyprland = {
+      extraMonitorSettings = lib.mkOption {
+        type = lib.types.lines;
+        default = "";
+        description = "Lua configuration for displays attached to this host.";
+      };
+      compactAnimations = lib.mkEnableOption "shorter Hyprland animations";
+      batteryDisplayTimeout = lib.mkEnableOption "the shorter display timeout when running on battery";
+      internalDisplay = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Output listed in the keybinding help for refresh-rate shortcuts.";
+      };
+      showVoxtypeBinding = lib.mkEnableOption "the Voxtype entry in the keybinding help";
+    };
+    waybar.compact = lib.mkEnableOption "the compact Waybar layout";
+    rofi.wallpaper = lib.mkOption {
+      type = lib.types.str;
+      description = "Wallpaper filename shown by the app launcher.";
+    };
+    backlightDevice = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Backlight device used by the notification center.";
+    };
+  };
+
+  config = {
+    home = {
+      inherit username;
+      homeDirectory = "/home/${username}";
+      sessionVariables.EDITOR = "${pkgs.vim}/bin/vim";
+    };
+
+    stylix.targets = {
+      rofi.enable = false;
+      swaync.enable = false;
+      emacs.enable = false;
+      firefox.profileNames = [ username ];
+      qt.platform = "qtct";
+    };
+
+    modules.editors.emacs.enable = true;
+    modules.misc.enable = true;
+    services.ssh-agent.enable = true;
+
+    programs = {
+      home-manager.enable = true;
+
+      direnv = {
+        enable = true;
+        enableZshIntegration = true;
+        enableBashIntegration = true;
+        nix-direnv.enable = true;
+      };
+      eza = {
+        enable = true;
+        enableZshIntegration = true;
+      };
+      fzf = {
+        enable = true;
+        enableZshIntegration = true;
+      };
+      ssh = {
+        enable = true;
+        enableDefaultConfig = false;
+      };
+    };
+  };
+}

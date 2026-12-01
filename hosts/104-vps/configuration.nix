@@ -76,19 +76,13 @@ in {
         RestartSec = 5;
       };
     };
-    new-vps-cloudflared = {
+    new-vps-cloudflared = import ../../system/cloudflare-tunnel.nix {
+      inherit lib pkgs;
+      credential = tunnelCredential;
       description = "Cloudflare relay tunnel";
-      wantedBy = ["multi-user.target"];
-      wants = ["network-online.target"];
-      after = ["network-online.target" "new-vps-xray.service"];
-      restartTriggers = [tunnelCredential.file];
-      serviceConfig = {
-        DynamicUser = true;
-        LoadCredential = "token:${tunnelCredential.path}";
-        ExecStart = "${lib.getExe pkgs.cloudflared} tunnel --no-autoupdate --protocol auto --metrics 127.0.0.1:19191 run --token-file \${CREDENTIALS_DIRECTORY}/token";
-        Restart = "on-failure";
-        RestartSec = 5;
-      };
+      after = [ "new-vps-xray.service" ];
+      metricsAddress = "127.0.0.1:19191";
+      hardening = false;
     };
   };
 

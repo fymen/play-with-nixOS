@@ -1,12 +1,9 @@
 { pkgs,
   config,
-  host,
   ...
 }:
 let
-  inherit (import ../hosts/${host}/variables.nix)
-    wallpaper
-  ;
+  inherit (config.modules.desktop.rofi) wallpaper;
 in
 {
   programs = {

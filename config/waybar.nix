@@ -1,14 +1,13 @@
 {
   pkgs,
   lib,
-  host,
   config,
   ...
 }:
 
 let
   betterTransition = "all 0.3s cubic-bezier(.55,-0.68,.48,1.682)";
-  inherit (import ../hosts/${host}/variables.nix) clock24h;
+  inherit (config.modules.desktop.waybar) compact;
 in
 with lib;
 {
@@ -23,7 +22,7 @@ with lib;
     settings = [
       {
         layer = "top";
-        height = if host == "desktop" then 28 else 0;
+        height = if compact then 28 else 0;
         position = "top";
         modules-center = [ "hyprland/window" ];
         modules-left = [
@@ -63,7 +62,7 @@ with lib;
           on-scroll-down = "hyprctl dispatch workspace e-1";
         };
         "clock" = {
-          format = if clock24h == true then '' {:L%H:%M}'' else '' {:L%I:%M %p}'';
+          format = '' {:L%H:%M}'';
           tooltip = true;
           tooltip-format = "<big>{:%A, %d.%B %Y }</big>\n<tt><small>{calendar}</small></tt>";
         };
@@ -102,8 +101,8 @@ with lib;
           tooltip = false;
         };
         "tray" = {
-          spacing = if host == "desktop" then 8 else 12;
-          icon-size = if host == "desktop" then 16 else 20;
+          spacing = if compact then 8 else 12;
+          icon-size = if compact then 16 else 20;
         };
         "pulseaudio" = {
           format = "{icon} {volume}% {format_source}";
@@ -296,7 +295,7 @@ with lib;
           border-radius: 0px 0px 0px 40px;
           }
       ''
-      (optionalString (host == "desktop") ''
+      (optionalString compact ''
         /* Compact logical-pixel sizing for the desktop's 150% scale. */
         * { font-size: 13px; }
         #workspaces { margin: 1px 4px; padding: 1px 4px; }

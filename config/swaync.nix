@@ -1,5 +1,7 @@
-{ pkgs, config, lib, host, ... }:
-
+{ pkgs, config, lib, ... }:
+let
+  backlightDevice = config.modules.desktop.backlightDevice;
+in
 {
   home.packages = [ pkgs.swaynotificationcenter ];
 
@@ -18,67 +20,60 @@
     Install.WantedBy = [ "hyprland-session.target" ];
   };
 
-  home.file.".config/swaync/config.json".text = ''
-    {
-      "$schema": "/etc/xdg/swaync/configSchema.json",
-      "positionX": "right",
-      "positionY": "top",
-      "control-center-margin-top": 10,
-      "control-center-margin-bottom": 10,
-      "control-center-margin-right": 10,
-      "control-center-margin-left": 10,
-      "notification-icon-size": 64,
-      "notification-body-image-height": 100,
-      "notification-body-image-width": 200,
-      "timeout": 10,
-      "timeout-low": 5,
-      "timeout-critical": 0,
-      "fit-to-screen": false,
-      "control-center-width": 500,
-      "control-center-height": 1025,
-      "notification-window-width": 500,
-      "keyboard-shortcuts": true,
-      "image-visibility": "when-available",
-      "transition-time": 200,
-      "hide-on-clear": false,
-      "hide-on-action": true,
-      "script-fail-notify": true,
-      "widgets": [
-        "title",
-        "mpris",
-        "volume",
-        ${lib.optionalString (host != "desktop") ''"backlight",''}
-        "dnd",
-        "notifications"
-      ],
-      "widget-config": {
-        "notifications": {},
-        "title": {
-          "text": "Notification Center",
-          "clear-all-button": true,
-          "button-text": "󰆴 Clear All"
-        },
-        "dnd": {
-          "text": "Do Not Disturb"
-        },
-        "label": {
-          "max-lines": 1,
-          "text": "Notification Center"
-        },
-        "mpris": {
-          "image-size": 96,
-          "image-radius": 7
-        },
-        "volume": {
-          "label": "󰕾"
-        },
-        "backlight": {
-          ${lib.optionalString (host == "laptop") ''"device": "amdgpu_bl1",''}
-          "label": "󰃟"
-        }
-      }
-    }
-  '';
+  xdg.configFile."swaync/config.json".text = builtins.toJSON {
+    "$schema" = "/etc/xdg/swaync/configSchema.json";
+    positionX = "right";
+    positionY = "top";
+    control-center-margin-top = 10;
+    control-center-margin-bottom = 10;
+    control-center-margin-right = 10;
+    control-center-margin-left = 10;
+    notification-icon-size = 64;
+    notification-body-image-height = 100;
+    notification-body-image-width = 200;
+    timeout = 10;
+    timeout-low = 5;
+    timeout-critical = 0;
+    fit-to-screen = false;
+    control-center-width = 500;
+    control-center-height = 1025;
+    notification-window-width = 500;
+    keyboard-shortcuts = true;
+    image-visibility = "when-available";
+    transition-time = 200;
+    hide-on-clear = false;
+    hide-on-action = true;
+    script-fail-notify = true;
+    widgets = [ "title" "mpris" "volume" ]
+      ++ lib.optional (backlightDevice != null) "backlight"
+      ++ [ "dnd" "notifications" ];
+    widget-config = {
+      notifications = { };
+      title = {
+        text = "Notification Center";
+        clear-all-button = true;
+        button-text = "󰆴 Clear All";
+      };
+      dnd = {
+        text = "Do Not Disturb";
+      };
+      label = {
+        max-lines = 1;
+        text = "Notification Center";
+      };
+      mpris = {
+        image-size = 96;
+        image-radius = 7;
+      };
+      volume = {
+        label = "󰕾";
+      };
+      backlight = {
+        label = "󰃟";
+      } // lib.optionalAttrs (backlightDevice != null) { device = backlightDevice; };
+    };
+  };
+
   home.file.".config/swaync/style.css".text = ''
     * {
       font-family: JetBrainsMono Nerd Font Mono;

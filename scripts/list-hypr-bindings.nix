@@ -1,8 +1,5 @@
-{ pkgs, host, terminal, ... }:
+{ pkgs, terminal, browser, internalDisplay, showVoxtypeBinding, clipboardText }:
 
-let
-  inherit (import ../hosts/${host}/variables.nix) browser;
-in
 pkgs.writeShellScriptBin "list-hypr-bindings" ''
   yad --width=800 --height=650 \
   --center \
@@ -20,10 +17,10 @@ pkgs.writeShellScriptBin "list-hypr-bindings" ''
   " + SHIFT + ENTER" "App Launcher" "rofi" \
   " + Q" "Kill Focused Window" "killactive" \
   " + SHIFT + N" "Reload SwayNC Styling" "swaync-client -rs" \
-  " + Y" "${if host == "laptop" then "Image Clipboard History" else "Clipboard History"}" "cliphist" \
-  ${pkgs.lib.optionalString (host == "laptop") ''
-    " + CTRL + F11" "Set Internal Display to 60 Hz" "eDP-1" \
-    " + CTRL + F12" "Set Internal Display to 120 Hz" "eDP-1" \
+  " + Y" "${if clipboardText then "Clipboard History" else "Image Clipboard History"}" "cliphist" \
+  ${pkgs.lib.optionalString (internalDisplay != null) ''
+    " + CTRL + F11" "Set Internal Display to 60 Hz" "${internalDisplay}" \
+    " + CTRL + F12" "Set Internal Display to 120 Hz" "${internalDisplay}" \
   ''}" + W" "Launch Web Browser" "${browser}" \
   " + S" "Take Screenshot" "screenshootin" \
   " + G" "Launch GIMP" "gimp" \
@@ -54,7 +51,7 @@ pkgs.writeShellScriptBin "list-hypr-bindings" ''
   " + SHIFT + 1-0" "Move Focused Window To Workspace 1 - 10" "movetoworkspace,X" \
   " + MOUSE_LEFT" "Move/Drag Window" "movewindow" \
   " + MOUSE_RIGHT" "Resize Window" "resizewindow" \
-  ${pkgs.lib.optionalString (host == "desktop") ''
+  ${pkgs.lib.optionalString showVoxtypeBinding ''
     "RIGHT ALT (hold)" "Voxtype: hold to record, release to transcribe and paste" "Voxtype native push-to-talk" \
   ''}"ALT + TAB" "Cycle Window Focus + Bring To Front" "cyclenext & bringactivetotop" \
   ""

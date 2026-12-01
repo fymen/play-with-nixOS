@@ -25,7 +25,7 @@ in
         "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${cliphist} store";
     };
 
-    wayland.windowManager.hyprland.extraConfig = ''
+    wayland.windowManager.hyprland.extraConfig = lib.mkBefore ''
       hl.bind("SUPER + Y", hl.dsp.exec_cmd("${clipboardMenu}"))
     '';
   };

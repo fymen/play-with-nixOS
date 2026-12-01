@@ -2,29 +2,18 @@
   pkgs,
   lib,
   username,
-  host,
+  config,
   ...
 }:
 
 let
-  inherit (import ../hosts/${host}/variables.nix)
-    browser
-    extraMonitorSettings
-    keyboardLayout
-    wallpaper
-  ;
+  cfg = config.modules.desktop.hyprland;
   terminal = "kitty -o remember_window_size=no -e tmux";
-  laptop = host == "laptop";
+  browser = "firefox";
   playerctl = lib.getExe pkgs.playerctl;
   sessionService = import ./session-service.nix;
 in
 {
-  # The desktop launcher uses Kitty; let Stylix apply its fonts and colors too.
-  programs.kitty = lib.mkIf (host == "desktop") {
-    enable = true;
-    settings.window_padding_width = 8;
-  };
-
   wayland.windowManager.hyprland = {
     enable = true;
     xwayland.enable = true;
@@ -50,7 +39,7 @@ in
 
 
       hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
-      ${extraMonitorSettings}
+      ${cfg.extraMonitorSettings}
 
       -- Screenshot overlays must cover the monitor without entering the layout.
       hl.window_rule({
@@ -69,7 +58,7 @@ in
           resize_on_border = true,
         },
         input = {
-          kb_layout = "${keyboardLayout}",
+          kb_layout = "us",
           kb_options = "caps:super",
           follow_mouse = 1,
           touchpad = {
@@ -113,7 +102,7 @@ in
       hl.animation({ leaf = "fade", enabled = true, speed = 10, bezier = "default" })
       hl.animation({ leaf = "workspaces", enabled = true, speed = 5, bezier = "wind" })
 
-      ${lib.optionalString (host == "desktop") ''
+      ${lib.optionalString cfg.compactAnimations ''
         -- Short, restrained transitions suit the desktop's 165 Hz display.
         hl.curve("desktopEase", { type = "bezier", points = { {0.16, 1}, {0.3, 1} } })
         hl.animation({ leaf = "windows", enabled = true, speed = 3, bezier = "desktopEase", style = "popin 97%" })
@@ -211,7 +200,11 @@ in
     (import ../scripts/rofi-launcher.nix { inherit pkgs; })
     (import ../scripts/screenshootin.nix { inherit pkgs; })
     (import ../scripts/task-waybar.nix { inherit pkgs; })
-    (import ../scripts/list-hypr-bindings.nix { inherit pkgs host terminal; })
+    (import ../scripts/list-hypr-bindings.nix {
+      inherit pkgs terminal browser;
+      inherit (cfg) internalDisplay showVoxtypeBinding;
+      clipboardText = config.modules.clipboardHistory.recordText or true;
+    })
   ];
 
   home.file."Pictures/Wallpapers" = {
@@ -300,7 +293,7 @@ in
           timeout = 300;
           on-timeout = "${pkgs.systemd}/bin/loginctl lock-session";
         }
-      ] ++ lib.optionals laptop [
+      ] ++ lib.optionals cfg.batteryDisplayTimeout [
         {
           timeout = 420;
           on-timeout = ''test "$(${pkgs.coreutils}/bin/cat /sys/class/power_supply/AC0/online)" = 0 && hyprctl dispatch dpms off'';

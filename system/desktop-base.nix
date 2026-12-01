@@ -1,9 +1,16 @@
 # Shared system settings for desktop and laptop, not VPS or VM.
-{ lib, pkgs, username, ... }:
+{ config, lib, pkgs, username, ... }:
 let
   portalDir = "/run/current-system/sw/share/xdg-desktop-portal/portals";
 in
 {
+  imports = [ ./v2raya.nix ];
+
+  # Expose the Home Manager Firefox package system-wide with the same policies.
+  environment.systemPackages = [
+    config.home-manager.users.${username}.programs.firefox.finalPackage
+  ];
+
   networking.networkmanager.enable = true;
   environment.localBinInPath = true;
 
@@ -56,8 +63,10 @@ in
     };
   };
 
-  # NixOS owns the portal services and backend registration.
   home-manager.users.${username} = {
+    home.packages = [ pkgs.herdr-desktop ];
+
+    # NixOS owns the portal services and backend registration.
     xdg.portal.enable = lib.mkForce false;
     home.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = portalDir;
     systemd.user.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = portalDir;

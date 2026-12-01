@@ -14,8 +14,8 @@ powered by [[https://github.com/maralorn/nix-output-monitor][nix-output-monitor]
 =make update= updates all inputs only. =make update-secrets= updates only =mysecrets=.
 Neither command builds or activates the system.
 
-=make clean= removes old system/user generations and runs garbage collection.
-=make cleanup= removes system history older than seven days and runs store GC.
+=make clean= removes system generations older than seven days and runs store GC.
+=make cleanup= removes old system and user generations and runs store GC.
 Both remove rollback history; neither activates the system.
 
 =make deploy= switches the VPS remotely; =make test_deploy= temporarily activates it.
@@ -27,7 +27,7 @@ Some modules that I used in this profile.
 |----------------------+------------------------+------------------|
 | Window manager       | hyprland               | i3               |
 | Display manager      | greetd+tuigreet        | gdm              |
-| Emulator             | foot + tmux            | alacritty + tmux |
+| Emulator             | Kitty + tmux           |                  |
 | Bar                  | waybar                 | i3bar + i3blocks |
 | Application launcher | tofi                   | j4-dmenu-desktop |
 | Screenshot           | grim + slurp + wl-copy | flameshot        |
@@ -52,7 +52,6 @@ Other useful tools:
 | [[https://github.com/charmbracelet/glow][glow]]         | Markdown viewer in command line                      |
 | grc          | Colorize command output                              |
 | font-manager | As name                                              |
-| zathura      | PDF reader can be deeply customized                  |
 | distrobox    | Run bunch of Linux distributions on your host        |
 | [[https://github.com/gokcehan/lf][lf]]           | File manager in command line, recommended for server |
 | [[https://github.com/sxyazi/yazi][yazi]]         | Some as lf, but with richer feature and prettier.    |

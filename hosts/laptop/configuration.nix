@@ -130,23 +130,6 @@ in
     ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
   '';
 
-  services.v2raya = {
-    enable = true;
-    # The existing SQLite state requires the newer server and matching core.
-    package = pkgs.callPackage ../../packages/v2raya.nix { };
-  };
-  systemd.services.v2raya = {
-    environment = {
-      V2RAYA_ADDRESS = "127.0.0.1:2017";
-      V2RAYA_CONFIG = "/etc/v2raya";
-      V2RAYA_NFTABLES_SUPPORT = "off";
-    };
-    # Do not let the root proxy service inherit a proxy pointing at itself.
-    serviceConfig.UnsetEnvironment = [
-      "http_proxy" "https_proxy" "all_proxy" "ftp_proxy"
-      "HTTP_PROXY" "HTTPS_PROXY" "ALL_PROXY" "FTP_PROXY"
-    ];
-  };
   services.cloudflare-warp.enable = true;
 
   # Extra Module Options
@@ -193,8 +176,6 @@ in
     shell = pkgs.zsh;
   };
 
-  # Install firefox.
-  programs.firefox.enable = true;
   programs.codexDesktopLinux.enable = true;
 
   # Allow unfree packages

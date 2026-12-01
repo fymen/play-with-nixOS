@@ -1,12 +1,11 @@
 {
   programs.mpv = {
-    # enable = true;
+    enable = true;
     config = {
       vo = "gpu";
-      profile = "gpu-hq";
+      profile = "high-quality";
       hwdec = "auto-safe";
       gpu-context = "wayland";
-      # force-window = true;
       ytdl-format = "bestvideo+bestaudio";
       volume-max = 200;
       fs = true;
@@ -22,15 +21,4 @@
     };
   };
 
-  # xdg.configFile."mpv/mpv.conf".text = ''
-  #   vo=gpu
-  #   hwdec=auto
-  #   profile=gpu-hq
-
-  #   scale=ewa_lanczossharp
-  #   cscale=ewa_lanczossharp
-  #   video-sync=display-resample
-  #   interpolation
-  #   tscale=oversample
-  #   '';
 }
