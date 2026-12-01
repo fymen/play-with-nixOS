@@ -48,6 +48,10 @@ in
   stylix.targets.qt.platform = "qtct";
   stylix.targets.firefox.profileNames = [ "${username}" ];
 
+  # Reach the Xianyu admin panel over the local Tailnet route.
+  programs.firefox.profiles.${username}.settings."network.proxy.no_proxies_on" =
+    "xianyu-ubuntu.taila41d9.ts.net:9443";
+
   # Home Manager needs a bit of information about you and the paths it should
   # manage.
   home.username = "${username}";
@@ -227,6 +231,11 @@ in
       enable = true;
       enableDefaultConfig = false;
       settings = {
+        "111.229.80.181" = {
+          user = "ubuntu";
+          proxyCommand = "none";
+          proxyJump = "none";
+        };
         "vps" = {
           hostname = "23.95.85.103";
           port = 22;
