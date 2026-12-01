@@ -6,10 +6,9 @@
   ...
 }: let
   rofi = lib.getExe config.programs.rofi.finalPackage;
-  autoMenuItem =
-    if host == "laptop"
-    then ''field_list=("auto" "''${field_list[@]}")''
-    else ''field_list+=("auto")'';
+
+  autoMenuItem = ''field_list=("auto" "''${field_list[@]}")'';
+
   wofiPass = pkgs.wofi-pass.overrideAttrs (old: {
     postPatch = (old.postPatch or "") + ''
       # Use the session's Rofi theme for both menus. Wofi hotkey flags are
