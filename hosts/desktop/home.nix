@@ -302,10 +302,68 @@ in
     tray = "always";
   };
 
-  programs.ssh.settings = {
-    "vps" = {
-      hostname = "47.79.20.252";
-      port = 22;
+  modules = {
+    editors = {
+      emacs.enable = true;
+      emacs.personal.enable = false;
+      emacs.service.enable = false;
+    };
+
+    misc.enable = true;
+  };
+
+  programs = {
+    # Easy shell environments
+    direnv = {
+      enable = true;
+      enableZshIntegration = true;
+      enableBashIntegration = true;
+      nix-direnv.enable = true;
+    };
+
+    # Replacement for ls
+    eza = {
+      enable = true;
+      enableZshIntegration = true;
+    };
+
+    # Fuzzy finder
+    fzf = {
+      enable = true;
+      enableZshIntegration = true;
+    };
+
+    ssh = {
+      enable = true;
+      enableDefaultConfig = false;
+      settings = {
+        "mylaptop" = {
+          hostname = "100.85.105.99";
+          user = "oscar";
+        };
+        "oracle-vps" = {
+          hostname = "130.162.149.210";
+          user = "oscar";
+        };
+        "racknerd-vps" = {
+          hostname = "23.238.90.9";
+          user = "root";
+          identityFile = "~/.ssh/id_ed25519";
+          proxyCommand = "${lib.getExe' pkgs.netcat-openbsd "nc"} -X connect -x 127.0.0.1:20171 %h %p";
+        };
+        "raksmart-vps" = {
+          hostname = "104.233.232.14";
+          user = "root";
+        };
+        "tencent-vps" = {
+          hostname = "111.229.80.181";
+          user = "ubuntu";
+        };
+        "vps" = {
+          hostname = "47.79.20.252";
+          port = 22;
+        };
+      };
     };
   };
 
