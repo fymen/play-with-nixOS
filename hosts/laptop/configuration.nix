@@ -27,7 +27,7 @@ in
       # ../../system/window-systems
       ../../system/fonts.nix
       ../../system/steam.nix
-      # ../../system/tailscale.nix
+      ../../system/tailscale.nix
       # ../../system/virtualisation.nix
       ../../modules/amd-drivers.nix
       ../../modules/intel-drivers.nix
@@ -130,8 +130,23 @@ in
     ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
   '';
 
-  services.v2raya.enable = true;
-  systemd.services.v2raya.environment.V2RAYA_ADDRESS = "127.0.0.1:2017";
+  services.v2raya = {
+    enable = true;
+    # The existing SQLite state requires the newer server and matching core.
+    package = pkgs.callPackage ../../packages/v2raya.nix { };
+  };
+  systemd.services.v2raya = {
+    environment = {
+      V2RAYA_ADDRESS = "127.0.0.1:2017";
+      V2RAYA_CONFIG = "/etc/v2raya";
+      V2RAYA_NFTABLES_SUPPORT = "off";
+    };
+    # Do not let the root proxy service inherit a proxy pointing at itself.
+    serviceConfig.UnsetEnvironment = [
+      "http_proxy" "https_proxy" "all_proxy" "ftp_proxy"
+      "HTTP_PROXY" "HTTPS_PROXY" "ALL_PROXY" "FTP_PROXY"
+    ];
+  };
   services.cloudflare-warp.enable = true;
 
   # Extra Module Options
@@ -220,8 +235,7 @@ in
   ];
 
   #modules.windowSystem.wayland.enable = true;
-  # To use Tailscale, import ../../system/tailscale.nix above and log in with
-  # `sudo tailscale up`. Client routing can then be configured declaratively:
+  # Client routing can be configured declaratively:
   # services.tailscale.useRoutingFeatures = "client";
   # services.tailscale.extraSetFlags = [ "--exit-node-allow-lan-access" "--exit-node=<node>" ];
 

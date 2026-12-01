@@ -6,6 +6,7 @@
 }:
 let
   inherit (import ./variables.nix) gitUsername gitEmail;
+  managedV2rayn = pkgs.callPackage ../../packages/v2rayn-managed.nix { };
 in
 {
   imports = [
@@ -43,6 +44,7 @@ in
   stylix.targets.rofi.enable = false;
   stylix.targets.swaync.enable = false;
   stylix.targets.emacs.enable = false;
+  stylix.targets.gnome.enable = false;
   stylix.targets.qt.platform = "qtct";
   stylix.targets.firefox.profileNames = [ "${username}" ];
 
@@ -155,8 +157,7 @@ in
     nautilus
 
     appimage-run
-
-    cloudflare-warp             # https://developers.cloudflare.com/warp-client/get-started/linux/
+    tailcat
     tsukimi
     # tor-browser
 
@@ -176,9 +177,10 @@ in
     opencc
 
     kitty
-    v2rayn
+    managedV2rayn
   ];
 
+  modules.v2rayn.package = managedV2rayn;
   modules.clipboardHistory.recordText = false;
 
   services.ssh-agent.enable = true;
