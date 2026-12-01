@@ -31,6 +31,7 @@
       settings = {
         "browser.startup.homepage" = "https://search.nixos.org/packages";
         "browser.urlbar.placeholderName" = "Google";
+        "media.peerconnection.enabled" = false;
 
         #   "browser.send_pings" = false;
         #   "browser.urlbar.speculativeConnect.enabled" = false;
