@@ -8,6 +8,10 @@ Read [agents.org](agents.org) for detailed guidance and the matching guide under
 `skills/{nixos-config,emacs-config,hyprland-desktop}/SKILL.md`. Current code and
 `Makefile` take precedence over historical documentation.
 
+## File Links in TRAMP Sessions
+
+当我在会话中注明 TRAMP 时，把仓库文件引用写成 Markdown 链接，目标使用相对于仓库根目录的路径，例如 [Emacs 配置](config/emacs/emacs.org#L2026)。
+
 ## Architecture & Data Flow
 
 - `flake.nix` maps the `hosts` capability records through `mkHost` into
