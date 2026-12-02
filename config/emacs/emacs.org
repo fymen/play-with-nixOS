@@ -1994,14 +1994,43 @@ or Qwen; llama.cpp loads one model at a time.
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
 在项目目录的 buffer 中按 =C-c x o= 或执行 =M-x agent-shell=。
 =C-u M-x agent-shell= 新建独立会话。
+TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
+=user-emacs-directory/agent-shell/transcripts/= 下的项目子目录。
 
 #+begin_src emacs-lisp :tangle yes :lexical no
+(defun my/agent-shell-transcript-file-path ()
+  "Keep transcripts for remote projects on the Emacs host."
+  (let ((cwd (agent-shell-cwd)))
+    (if (file-remote-p cwd)
+        (let* ((default-directory "/")
+               (project (secure-hash 'sha256 (directory-file-name cwd)))
+               (dir (expand-file-name
+                     (file-name-concat "agent-shell" "transcripts" project)
+                     user-emacs-directory))
+               (prefix (expand-file-name (format-time-string "%F-%H-%M-%S-") dir)))
+          ;; agent-shell writes the transcript header when creating the file.
+          (concat (make-temp-name prefix) ".md"))
+      (agent-shell--default-transcript-file-path))))
+
+(defun my/agent-shell-local-cache-dir (original &rest components)
+  "Resolve the cache locally and accept a directory created concurrently."
+  (let ((default-directory "/"))
+    (condition-case err
+        (apply original components)
+      (file-already-exists
+       (let ((path (nth 2 err)))
+         (if (and (stringp path) (file-directory-p path))
+             (apply original components)
+           (signal (car err) (cdr err))))))))
+
 (use-package agent-shell
   :commands (agent-shell agent-shell-omp-start)
   :bind ("C-c x o" . agent-shell)
   :custom
   (agent-shell-preferred-agent-config 'codex)
+  (agent-shell-transcript-file-path-function #'my/agent-shell-transcript-file-path)
   :config
+  (advice-add 'agent-shell-cache-dir :around #'my/agent-shell-local-cache-dir)
   (when (and (getenv "WAYLAND_DISPLAY")
              (executable-find "flameshot"))
     (setopt agent-shell-screenshot-command
