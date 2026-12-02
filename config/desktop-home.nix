@@ -64,7 +64,10 @@
       qt.platform = "qtct";
     };
 
-    modules.editors.emacs.enable = true;
+    modules.editors.emacs = {
+      enable = true;
+      service.enable = true;
+    };
     modules.misc.enable = true;
     services.ssh-agent.enable = true;
 
