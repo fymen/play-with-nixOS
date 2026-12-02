@@ -938,6 +938,9 @@ point reaches the beginning or end of the buffer, stop there."
         completion-category-overrides '((file (styles partial-completion orderless)))))
 #+end_src
 ** Consult
+=C-x b= 将打开的缓冲区分为本机与 TRAMP 两组。按 =< l= 只看本机缓冲区，
+=< t= 只看 TRAMP 缓冲区，=< b= 查看两组。
+
 #+begin_src emacs-lisp :tangle yes :lexical no
 ;; Example configuration for Consult
 (use-package consult
@@ -1037,6 +1040,36 @@ point reaches the beginning or end of the buffer, stop there."
 
   (add-to-list 'consult-preview-excluded-files "\\.age\\'")
 
+  (defun my/consult-tramp-buffer-p (buffer)
+    "Return non-nil when BUFFER visits a remote file or directory."
+    (when-let* ((path (or (buffer-file-name buffer)
+                         (buffer-local-value 'default-directory buffer))))
+      (file-remote-p path)))
+
+  (defun my/consult-buffer-source (name key predicate)
+    "Derive a buffer source named NAME with narrowing KEY and PREDICATE."
+    (let ((source (copy-sequence consult-source-buffer)))
+      (setf (plist-get source :name) name
+            (plist-get source :narrow) (list '(?b . "Buffer") (cons key name))
+            (plist-get source :items)
+            (apply-partially #'consult--buffer-query
+                             :sort 'visibility :as #'consult--buffer-pair
+                             :predicate predicate))
+      source))
+
+  (defvar my/consult-source-local-buffer
+    (my/consult-buffer-source "Local Buffer" ?l
+                              (lambda (buffer)
+                                (not (my/consult-tramp-buffer-p buffer)))))
+  (defvar my/consult-source-tramp-buffer
+    (my/consult-buffer-source "TRAMP Buffer" ?t #'my/consult-tramp-buffer-p))
+
+  (setq consult-buffer-sources
+        (seq-mapcat (lambda (source)
+                      (if (eq source 'consult-source-buffer)
+                          '(my/consult-source-local-buffer my/consult-source-tramp-buffer)
+                        (list source)))
+                    consult-buffer-sources))
 
   ;; Optionally configure the narrowing key.
   ;; Both < and C-+ work reasonably well.
