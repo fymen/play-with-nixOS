@@ -182,6 +182,14 @@ in
       hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("${playerctl} previous"))
       hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"))
       hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set +5%"))
+      ${lib.optionalString (cfg.internalDisplay != null) ''
+        -- On the ASUS Vivobook, Fn+F12 is the MyASUS hotkey.
+        hl.bind("XF86Launch1", function()
+          hl.timer(function()
+            hl.dispatch(hl.dsp.dpms({ monitor = ${builtins.toJSON cfg.internalDisplay}, action = "off" }))
+          end, { timeout = 500, type = "oneshot" })
+        end, { description = "Turn off the internal display" })
+      ''}
     '';
 
   };

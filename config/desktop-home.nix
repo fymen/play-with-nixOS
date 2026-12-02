@@ -33,7 +33,7 @@
       internalDisplay = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
-        description = "Output listed in the keybinding help for refresh-rate shortcuts.";
+        description = "Internal output used by the display power shortcut and keybinding help.";
       };
       showVoxtypeBinding = lib.mkEnableOption "the Voxtype entry in the keybinding help";
     };

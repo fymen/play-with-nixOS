@@ -19,6 +19,7 @@ pkgs.writeShellScriptBin "list-hypr-bindings" ''
   " + SHIFT + N" "Reload SwayNC Styling" "swaync-client -rs" \
   " + Y" "${if clipboardText then "Clipboard History" else "Image Clipboard History"}" "cliphist" \
   ${pkgs.lib.optionalString (internalDisplay != null) ''
+    "Fn + F12" "Turn Off Internal Display" "${internalDisplay}" \
     " + CTRL + F11" "Set Internal Display to 60 Hz" "${internalDisplay}" \
     " + CTRL + F12" "Set Internal Display to 120 Hz" "${internalDisplay}" \
   ''}" + W" "Launch Web Browser" "${browser}" \
