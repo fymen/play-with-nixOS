@@ -334,9 +334,27 @@ Keep recovery snapshots independently of saves to the original file.
 #+end_src
 ** Mode line
 #+begin_src emacs-lisp :tangle yes :lexical no
-(use-package mini-echo
-  :config
-  (mini-echo-mode))
+(defun my/compact-mode-line ()
+  "Show this window's host, buffer, and any details that fit."
+  (let* ((path (or buffer-file-name default-directory))
+         (host (and path (file-remote-p path 'host)))
+         (width (window-total-width))
+         (location (truncate-string-to-width (if host (concat "@" host) "local")
+                                             (max 1 (/ width 2)) nil nil t))
+         (name (buffer-name))
+         (modified (if (and buffer-file-name (buffer-modified-p)) " *" ""))
+         (name-width (max 1 (- width (string-width location) (length modified) 4)))
+         (short-name (truncate-string-to-width name name-width nil nil t))
+         (space-left (- name-width (string-width name))))
+    ;; Escape literal percent signs before returning mode-line strings.
+    `("%e " ,(replace-regexp-in-string "%" "%%" location t t)
+      "  " (:propertize ,(replace-regexp-in-string "%" "%%" short-name t t)
+                        face mode-line-buffer-id)
+      ,modified
+      ,(when (>= space-left 5) `("  " (,(- (min 14 space-left)) ("" mode-name))))
+      ,(when (and buffer-file-name (>= width 48) (>= space-left 24)) "  %l:%c"))))
+
+(setq-default mode-line-format '((:eval (my/compact-mode-line))))
 #+end_src
 
 ** Open newline & move text
