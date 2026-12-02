@@ -588,6 +588,8 @@ point reaches the beginning or end of the buffer, stop there."
 
 ** TRAMP
 远程命令路径随 TRAMP 加载配置，避免依赖 agent-shell 的延迟加载时机。
+通过 =/ssh:mylaptop:= 启动 Codex 时，TRAMP 使用无 PTY 的直接异步进程，
+让 ACP 通过管道通信。
 
 #+begin_src emacs-lisp :tangle yes :lexical no
 (use-package tramp
@@ -597,7 +599,15 @@ point reaches the beginning or end of the buffer, stop there."
   (add-to-list 'tramp-remote-path 'tramp-own-remote-path t)
   (add-to-list 'tramp-remote-path "/run/current-system/sw/bin")
   (add-to-list 'tramp-remote-path "~/.nix-profile/bin")
-  (add-to-list 'tramp-remote-path "/etc/profiles/per-user/$USER/bin"))
+  (add-to-list 'tramp-remote-path "/etc/profiles/per-user/$USER/bin")
+  (connection-local-set-profile-variables
+   'my/tramp-mylaptop-direct-async '((tramp-direct-async-process . t)))
+  (connection-local-set-profiles
+   '(:application tramp :protocol "ssh" :machine "mylaptop")
+   'my/tramp-mylaptop-direct-async)
+  ;; A boolean enables direct async without SSH's default -t -t arguments.
+  (add-to-list 'tramp-connection-properties
+               '("\\`/ssh:\\(?:[^/:|]+@\\)?mylaptop:" "direct-async" t)))
 #+end_src
 
 ** Dired
