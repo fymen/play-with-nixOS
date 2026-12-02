@@ -513,11 +513,11 @@
     "mysecrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1795316140,
-        "narHash": "sha256-w1r4+2WtJdIuqDRwlMFsnB89t2A6W7DARYxTapzMIE0=",
+        "lastModified": 1796170231,
+        "narHash": "sha256-wSEiSUSfTiCC1iRI/Y9NOAu2yhcuaRP4FFw0mdEgmjY=",
         "ref": "main",
-        "rev": "056b6302a90b35a7aeb85028afa14ebc4b4b8c65",
-        "revCount": 4,
+        "rev": "a2f79927bda5c50cbc2f09852d48b3baf65ba611",
+        "revCount": 5,
         "type": "git",
         "url": "ssh://git@github.com/fymen/secrets"
       },
