@@ -8,7 +8,7 @@
     ./wlogout.nix
     ./emacs
     ./tmux.nix
-    ./zsh.nix
+    ./bash.nix
     ./git.nix
     ./firefox.nix
     ./chromium.nix
@@ -76,17 +76,19 @@
 
       direnv = {
         enable = true;
-        enableZshIntegration = true;
+        enableZshIntegration = false;
         enableBashIntegration = true;
         nix-direnv.enable = true;
       };
       eza = {
         enable = true;
-        enableZshIntegration = true;
+        enableZshIntegration = false;
+        enableBashIntegration = true;
       };
       fzf = {
         enable = true;
-        enableZshIntegration = true;
+        enableZshIntegration = false;
+        enableBashIntegration = true;
       };
       ssh = {
         enable = true;

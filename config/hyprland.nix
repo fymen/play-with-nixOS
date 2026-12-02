@@ -114,7 +114,7 @@ in
       ''}
 
       hl.bind("SUPER + Return", hl.dsp.exec_cmd("${terminal}"))
-      hl.bind("SUPER + SHIFT + Return", hl.dsp.exec_cmd("/run/current-system/sw/bin/zsh -c rofi-launcher"))
+      hl.bind("SUPER + SHIFT + Return", hl.dsp.exec_cmd("${pkgs.bash}/bin/bash -c rofi-launcher"))
       hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("wofi-pass"))
       hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("swaync-client -rs"))
       hl.bind("SUPER + W", hl.dsp.exec_cmd("${browser}"))

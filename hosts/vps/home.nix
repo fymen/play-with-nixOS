@@ -45,7 +45,7 @@
     # Fuzzy finder
     fzf = {
       enable = true;
-      enableZshIntegration = true;
+      enableZshIntegration = false;
       enableBashIntegration = true;
     };
   };

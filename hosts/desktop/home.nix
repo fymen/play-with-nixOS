@@ -314,7 +314,7 @@ in
     # Easy shell environments
     direnv = {
       enable = true;
-      enableZshIntegration = true;
+      enableZshIntegration = false;
       enableBashIntegration = true;
       nix-direnv.enable = true;
     };
@@ -322,13 +322,15 @@ in
     # Replacement for ls
     eza = {
       enable = true;
-      enableZshIntegration = true;
+      enableZshIntegration = false;
+      enableBashIntegration = true;
     };
 
     # Fuzzy finder
     fzf = {
       enable = true;
-      enableZshIntegration = true;
+      enableZshIntegration = false;
+      enableBashIntegration = true;
     };
 
     ssh = {

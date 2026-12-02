@@ -160,7 +160,7 @@ in
     packages = with pkgs; [
       #  thunderbird
     ];
-    shell = pkgs.zsh;
+    shell = pkgs.bashInteractive;
   };
 
   programs.codexDesktopLinux.enable = true;

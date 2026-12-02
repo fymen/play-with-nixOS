@@ -89,7 +89,6 @@ in
       enable = true;
       extraOpts.WebRtcIPHandling = "disable_non_proxied_udp";
     };
-    zsh.enable = true;
     dconf.enable = true;
   };
 }

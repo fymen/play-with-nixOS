@@ -3,6 +3,9 @@
   lib,
   ...
 }: {
+  users.defaultUserShell = pkgs.bashInteractive;
+  programs.zsh.enable = false;
+
   nix = {
     # settings.substituters = [ https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store ];
     # settings.substituters = [ "https://mirror.nju.edu.cn/nix-channels/store" ];
