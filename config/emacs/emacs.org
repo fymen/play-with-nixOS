@@ -2012,6 +2012,11 @@ or Qwen; llama.cpp loads one model at a time.
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
 在项目目录的 buffer 中按 =C-c x o= 打开会话，按 =C-c x n= 新建独立会话。
 用 =C-c x b= 切换会话时，名称以 =[local]= 或 TRAMP 主机（例如 =[mylaptop]=）开头。
+=C-c x j= 进入当前项目的 agent 会话。没有运行中的会话时启动默认 agent，
+优先恢复当前项目最近的历史会话；没有可恢复记录时创建新会话。
+只有一个时直接切换，多个时在 minibuffer 中选择。
+优先聚焦已显示的会话，或复用该命令打开的会话窗。否则在当前窗口
+右侧平分显示，宽度不足时尝试在下方显示。
 TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
 =user-emacs-directory/agent-shell/transcripts/= 下的项目子目录。
 
@@ -2047,6 +2052,72 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
              (apply original components)
            (signal (car err) (cdr err))))))))
 
+(defun my/agent-shell-display-project-session (buffer _alist)
+  "Display BUFFER beside the current window, reusing a project session window."
+  (let ((window
+         (or (get-buffer-window buffer (selected-frame))
+             (seq-find
+              (lambda (candidate)
+                (and (window-parameter candidate 'my/agent-shell-session-window)
+                     (not (window-dedicated-p candidate))
+                     (with-current-buffer (window-buffer candidate)
+                       (derived-mode-p 'agent-shell-mode
+                                       'agent-shell-viewport-view-mode
+                                       'agent-shell-viewport-edit-mode))))
+              (window-list))
+             (let ((new-window
+                    (or (ignore-errors (split-window nil nil 'right))
+                        (ignore-errors (split-window nil nil 'below)))))
+               (when new-window
+                 (set-window-parameter new-window 'my/agent-shell-session-window t)
+                 new-window)))))
+    (when window
+      (unless (eq (window-buffer window) buffer)
+        (set-window-buffer window buffer))
+      window)))
+
+(defun my/agent-shell-project-session ()
+  "Open, switch to, or choose a live agent session for the current project."
+  (interactive)
+  (require 'agent-shell)
+  (let* ((viewport-shell
+          (when (and (not project-current-directory-override)
+                     (derived-mode-p 'agent-shell-viewport-view-mode
+                                     'agent-shell-viewport-edit-mode))
+            (agent-shell-shell-buffer :viewport-buffer (current-buffer)
+                                      :no-create t :no-error t)))
+         (cwd (with-current-buffer (or viewport-shell (current-buffer))
+                (agent-shell-cwd)))
+         (buffers
+          (seq-filter
+           (lambda (buffer)
+             (with-current-buffer buffer
+               (acp--client-started-p (map-elt agent-shell--state :client))))
+           (agent-shell-project-buffers cwd)))
+         (agent-shell-display-action
+          '((my/agent-shell-display-project-session display-buffer-same-window))))
+    (if (null buffers)
+        (let* ((default-directory cwd)
+               (shell
+                (agent-shell--start
+                 :config (or (agent-shell--auto-preferred-config)
+                             (agent-shell-select-config :prompt "Start agent: ")
+                             (user-error "No agent config selected"))
+                 :session-strategy 'latest
+                 :new-session t
+                 :no-focus t)))
+          (if agent-shell-prefer-viewport-interaction
+              (agent-shell-viewport--show-buffer :shell-buffer shell)
+            (agent-shell--display-buffer shell)))
+      (let ((shell (if (cdr buffers)
+                       (agent-shell--read-shell-buffer
+                        :prompt "Project agent session: " :buffers buffers)
+                     (car buffers))))
+        (agent-shell--display-buffer
+         (or (when agent-shell-prefer-viewport-interaction
+               (agent-shell-viewport--buffer :shell-buffer shell :existing-only t))
+             shell))))))
+
 (use-package agent-shell
   :commands (agent-shell agent-shell-omp-start)
   :bind (("C-c x o" . agent-shell)
@@ -2057,6 +2128,7 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
          ("C-c x F" . agent-shell-send-other-file)
          ("C-c x i" . agent-shell-send-screenshot-to)
          ("C-c x b" . agent-shell-switch-buffer)
+         ("C-c x j" . my/agent-shell-project-session)
          :map agent-shell-mode-map
          ("C-c x t" . agent-shell-open-transcript)
          ("C-c x /" . shell-maker-search-history)

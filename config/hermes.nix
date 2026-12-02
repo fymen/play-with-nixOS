@@ -134,6 +134,7 @@ in
 
       # Disable entries retained by Hermes' settings merge, including its legacy key.
       mcp_servers."computer-use-linux".enabled = false;
+      mcp_servers.browseros-neo.url = "http://127.0.0.1:9010/mcp";
       mcpServers."computer-use-linux".enabled = false;
 
       # INT8 GPU weights and a short idle timeout leave headroom for MiniCPM.
