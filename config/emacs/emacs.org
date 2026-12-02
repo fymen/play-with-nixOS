@@ -1992,8 +1992,7 @@ or Qwen; llama.cpp loads one model at a time.
 
 ** agent-shell（Codex）
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
-在项目目录的 buffer 中按 =C-c x o= 或执行 =M-x agent-shell=。
-=C-u M-x agent-shell= 新建独立会话。
+在项目目录的 buffer 中按 =C-c x o= 打开会话，按 =C-c x n= 新建独立会话。
 TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
 =user-emacs-directory/agent-shell/transcripts/= 下的项目子目录。
 
@@ -2025,7 +2024,19 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
 
 (use-package agent-shell
   :commands (agent-shell agent-shell-omp-start)
-  :bind ("C-c x o" . agent-shell)
+  :bind (("C-c x o" . agent-shell)
+         ("C-c x n" . agent-shell-new-shell)
+         ("C-c x r" . agent-shell-send-dwim)
+         ("C-c x s" . agent-shell-send-region-to)
+         ("C-c x f" . agent-shell-send-file)
+         ("C-c x F" . agent-shell-send-other-file)
+         ("C-c x i" . agent-shell-send-screenshot-to)
+         ("C-c x b" . agent-shell-switch-buffer)
+         :map agent-shell-mode-map
+         ("C-c x t" . agent-shell-open-transcript)
+         ("C-c x /" . shell-maker-search-history)
+         ("C-c x R" . shell-maker-rename-buffer)
+         ("C-c x k" . agent-shell-interrupt))
   :custom
   (agent-shell-preferred-agent-config 'codex)
   (agent-shell-transcript-file-path-function #'my/agent-shell-transcript-file-path)
