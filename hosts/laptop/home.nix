@@ -122,6 +122,7 @@
     nautilus
 
     appimage-run
+    (callPackage ../../packages/browseros-neo.nix {})
     tailcat
     tsukimi
     # tor-browser
