@@ -143,19 +143,6 @@ in
 
   drivers.nvidia.enable = false;
 
-  # Home Manager owns Hyprland; greetd is the only login manager.
-  services.greetd = {
-    enable = true;
-    useTextGreeter = true;
-    settings.default_session = {
-      user = "greeter";
-      command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd ${config.home-manager.users.${username}.wayland.windowManager.hyprland.package}/bin/start-hyprland";
-    };
-  };
-
-  # Keep credential storage and privilege prompts without the GNOME desktop.
-  services.gnome.gnome-keyring.enable = true;
-  security.pam.services.greetd.enableGnomeKeyring = true;
   security.polkit.enable = true;
   environment.pathsToLink = [ "/share/applications" ];
 

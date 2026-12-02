@@ -17,6 +17,8 @@
     ./password-store.nix
     ./fcitx.nix
     ./misc.nix
+    ./v2rayn-autostart.nix
+    ./clipboard-history.nix
   ];
 
   options.modules.desktop = {
@@ -86,6 +88,22 @@
       ssh = {
         enable = true;
         enableDefaultConfig = false;
+        settings = rec {
+          oracle-vps = {
+            hostname = "130.162.149.210";
+            user = "oscar";
+          };
+          racknerd-vps = {
+            hostname = "23.238.90.9";
+            user = "root";
+            identityFile = "~/.ssh/id_ed25519";
+          };
+          "104-vps" = raksmart-vps;
+          raksmart-vps = {
+            hostname = "104.233.232.14";
+            user = "root";
+          };
+        };
       };
     };
   };

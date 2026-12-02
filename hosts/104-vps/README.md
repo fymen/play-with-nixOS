@@ -24,7 +24,8 @@ make test_deploy HOST=104-vps
 make deploy HOST=104-vps
 ```
 
-The default target is `root@104.233.232.14`. Verify the ED25519 host key before
+The default target uses the `root@104-vps` SSH alias. On machines without
+that alias, set `DEPLOY_HOST=root@104.233.232.14`. Verify the ED25519 host key before
 any deployment. Its fingerprint at migration was
 `SHA256:orbqIEqtM5qgFXJ3UJOlgryuMkWkIU/e3ywkyHZjWvo`.
 If the host key changes, verify the new key independently and re-encrypt

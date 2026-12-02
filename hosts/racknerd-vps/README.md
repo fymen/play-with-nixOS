@@ -6,12 +6,15 @@ The host imports no desktop or Home Manager modules. Build on the desktop.
 ```sh
 make eval HOST=racknerd-vps
 make build HOST=racknerd-vps
-make deploy HOST=racknerd-vps
+make test_deploy
+make deploy
 ```
 
+Both deployment targets default to `root@racknerd-vps`. The desktop SSH alias
+uses the local proxy, and the laptop uses a direct connection. On another
+machine, configure that SSH alias or set `DEPLOY_HOST=root@23.238.90.9`.
 SSH uses the owner's existing Ed25519 key. The migration preserves the host
-keys. Password SSH is disabled. A direct SSH path must work for deployment,
-or configure an SSH ProxyCommand for this IP in the operator's SSH config.
+keys. Password SSH is disabled.
 
 ## Relay
 
@@ -41,8 +44,8 @@ existing Tunnel. Changing a Tunnel ID also requires replacing its encrypted
 token. ECH is currently unconfigured.
 
 ```sh
-ssh root@23.238.90.9 systemctl status cf-relay-xray cf-relay-tunnel
-ssh root@23.238.90.9 journalctl -u cf-relay-tunnel -n 30
+ssh root@racknerd-vps systemctl status cf-relay-xray cf-relay-tunnel
+ssh root@racknerd-vps journalctl -u cf-relay-tunnel -n 30
 ```
 
 Cloudflare account credentials and client import files stay outside Git.

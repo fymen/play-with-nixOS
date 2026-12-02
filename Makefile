@@ -2,18 +2,17 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-HOST ?= $(shell hostname)
-DEPLOY_HOST ?= $(or $(DEPLOY_HOST_$(HOST)),root@$(HOST))
-DEPLOY_HOST_oracle-vps := root@130.162.149.210
-DEPLOY_HOST_racknerd-vps := root@23.238.90.9
-DEPLOY_HOST_104-vps := root@104.233.232.14
+LOCAL_HOST := $(shell hostname)
+HOST ?= $(LOCAL_HOST)
+ALLOW_HOST_MISMATCH ?= 0
+DEPLOY_HOST ?= $(if $(filter racknerd-vps oracle-vps 104-vps,$(HOST)),root@$(HOST))
 BUILD_HOST ?=
 # nixos-rebuild treats --build-host localhost as SSH, not a local build.
 BUILD_HOST_FLAGS = $(if $(filter-out localhost,$(strip $(BUILD_HOST))),--build-host '$(BUILD_HOST)')
 
 help:
 	@printf '%s\n' \
-	  'Usage: make <target> [HOST=desktop|laptop|vps|oracle-vps|racknerd-vps|104-vps|vm]' \
+	  'Usage: make <target> [HOST=desktop|laptop|vps|oracle-vps|racknerd-vps|104-vps]' \
 	  '  help / all       Show this help (default; no system changes)' \
 	  '  eval             Evaluate HOST without building or changing the lock' \
 	  '  build            Build HOST without activation or lock updates' \
@@ -22,26 +21,26 @@ help:
 	  '  debug            Build with tracing and nix-output-monitor' \
 	  '  test             Temporarily activate HOST (sudo)' \
 	  '  install          Switch to HOST permanently (sudo)' \
+	  '  boot             Prepare HOST for the next boot (sudo)' \
 	  '  update           Update all inputs; do not build or activate' \
 	  '  update-secrets   Update only the mysecrets input' \
 	  '  archive          Archive the locked flake inputs' \
-	  '  build-vm         Build the vm host VM without activation' \
 	  '  list-generations Show system generation history' \
 	  '  list-packages    Query available packages with nix-env' \
 	  '  clean          Delete system history older than 7d and run GC' \
 	  '  cleanup            Delete old system/user generations and run GC' \
 	  '  test_deploy      Temporarily activate HOST on DEPLOY_HOST' \
 	  '  deploy           Switch HOST on DEPLOY_HOST permanently' \
-	  'HOST defaults to vps for deployment, otherwise the local hostname.' \
+	  'HOST defaults to racknerd-vps for deployment, otherwise the local hostname.' \
+	  'Local activation requires HOST to match the hostname unless ALLOW_HOST_MISMATCH=1.' \
 	  'clean / cleanup remove rollback history; neither activates a system.' \
 	  'Deployment: make test_deploy HOST=oracle-vps (or make deploy HOST=oracle-vps)' \
-	  'DEPLOY_HOST defaults to root@HOST (oracle-vps: root@130.162.149.210).' \
+	  'RackNerd, Oracle and 104 use their configured SSH aliases. For vps, set DEPLOY_HOST explicitly.' \
 	  'BUILD_HOST empty or localhost builds locally; set user@builder for remote builds.' \
 	  'Override deployment variables: DEPLOY_HOST=user@address BUILD_HOST=user@builder'
 
 check:
 	nix flake check --no-update-lock-file
-	@for host in desktop laptop vps oracle-vps racknerd-vps 104-vps vm; do $(MAKE) eval HOST=$$host; done
 
 check-host:
 	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint'
@@ -58,11 +57,14 @@ build:
 debug:
 	nix build --no-update-lock-file --no-link --show-trace --option eval-cache false '.#nixosConfigurations.$(HOST).config.system.build.toplevel' |& nom
 
-test:
-	sudo nixos-rebuild test --flake '.#$(HOST)' --no-update-lock-file
+install: REBUILD_ACTION = switch
 
-install:
-	sudo nixos-rebuild switch --flake '.#$(HOST)' --no-update-lock-file
+test install boot:
+	@if [[ '$(HOST)' != '$(LOCAL_HOST)' && '$(ALLOW_HOST_MISMATCH)' != 1 ]]; then \
+	  printf 'Refusing local activation of %s on %s. Set ALLOW_HOST_MISMATCH=1 to proceed intentionally.\n' '$(HOST)' '$(LOCAL_HOST)' >&2; \
+	  exit 1; \
+	fi
+	sudo nixos-rebuild $(or $(REBUILD_ACTION),$@) --flake '.#$(HOST)' --no-update-lock-file
 
 update:
 	nix flake update
@@ -81,9 +83,6 @@ cleanup:
 	sudo nix-collect-garbage -d # System: removes old generations
 	nix-collect-garbage -d # User: removes old generations
 
-build-vm:
-	nixos-rebuild build-vm --flake .#vm --no-update-lock-file
-
 list-generations:
 	nix profile history --profile /nix/var/nix/profiles/system
 
@@ -91,12 +90,16 @@ list-packages:
 	nix-env -qa
 
 # Command-line HOST takes precedence over this deployment default.
-test_deploy deploy: HOST = vps
+test_deploy deploy: HOST = racknerd-vps
+test_deploy: REBUILD_ACTION = test
+deploy: REBUILD_ACTION = switch
 
-test_deploy:
-	nixos-rebuild test --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) --verbose |& nom
+test_deploy deploy:
+	@if [[ -z '$(strip $(DEPLOY_HOST))' ]]; then \
+	  printf 'Set DEPLOY_HOST=user@address to deploy HOST=%s.\n' '$(HOST)' >&2; \
+	  exit 1; \
+	fi
+	@printf 'Deploying %s to %s (%s)\n' '$(HOST)' '$(DEPLOY_HOST)' '$(REBUILD_ACTION)'
+	nixos-rebuild $(REBUILD_ACTION) --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) --verbose
 
-deploy:
-	nixos-rebuild switch --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) --verbose
-
-.PHONY: help all check check-host eval build debug test install update update-secrets archive cleanup clean build-vm list-generations list-packages test_deploy deploy
+.PHONY: help all check check-host eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages test_deploy deploy

@@ -46,7 +46,7 @@ ssh root@130.162.149.210 "nix-env --profile /nix/var/nix/profiles/system --set $
 ssh root@130.162.149.210 /nix/var/nix/profiles/system/bin/switch-to-configuration switch
 ```
 
-A Makefile wrapper builds locally and deploys to `root@130.162.149.210`:
+A Makefile wrapper builds locally and deploys through the `root@oracle-vps` SSH alias:
 
 ```sh
 make test_deploy HOST=oracle-vps  # Temporary activation; does not change boot default
@@ -56,9 +56,10 @@ make deploy HOST=oracle-vps       # Permanent switch
 Both commands use the existing lock file. Override `DEPLOY_HOST` or `BUILD_HOST`
 when needed. Leave `BUILD_HOST` empty (the default) or set it to `localhost`
 for a local build without SSH; set `BUILD_HOST=user@builder` for a remote build.
-Without `HOST`, these deployment targets still select `vps`.
+Without `HOST`, these deployment targets select `racknerd-vps`.
 SSH options can be passed through `NIX_SSHOPTS`; if the local SSH configuration
-has permission errors, use `NIX_SSHOPTS='-F /dev/null'` to bypass it.
+has permission errors, bypass it with `NIX_SSHOPTS='-F /dev/null'` and set
+`DEPLOY_HOST=root@130.162.149.210` to use the address directly.
 A reboot is needed to verify kernel, initrd and bootloader changes.
 The remote `/etc/nixos` files are the temporary nixos-infect installation
 configuration. Subsequent deployments must use this flake's `oracle-vps` output;

@@ -235,21 +235,7 @@ in
     moduleParams.nvidia.NVreg_TemporaryFilePath = "/home/nvidia-vram";
   };
 
-  # Hyprland is managed by Home Manager; greetd only runs the login UI.
-  services.greetd = {
-    enable = true;
-    useTextGreeter = true;
-    settings = {
-      default_session = {
-        user = "greeter";
-        command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd ${config.home-manager.users.${username}.wayland.windowManager.hyprland.package}/bin/start-hyprland";
-      };
-    };
-  };
-
-  services.gnome.gnome-keyring.enable = true;
   security.pam.services = {
-    greetd.enableGnomeKeyring = true;
     login.enableGnomeKeyring = true;
 
     polkit.enable = true;

@@ -1,6 +1,7 @@
-# Shared system settings for desktop and laptop, not VPS or VM.
-{ config, lib, pkgs, username, ... }:
+# Shared system settings for desktop and laptop.
+{ config, host, lib, pkgs, username, ... }:
 let
+  hyprland = config.home-manager.users.${username}.wayland.windowManager.hyprland.package;
   portalDir = "/run/current-system/sw/share/xdg-desktop-portal/portals";
 in
 {
@@ -31,8 +32,19 @@ in
   };
 
   hardware.graphics.enable = true;
+  security.pam.services.greetd.enableGnomeKeyring = true;
   security.rtkit.enable = true;
   services = {
+    # Home Manager owns Hyprland; greetd runs the login UI.
+    greetd = {
+      enable = true;
+      useTextGreeter = true;
+      settings.default_session = {
+        user = "greeter";
+        command = "${lib.getExe pkgs.tuigreet} --time${lib.optionalString (host == "desktop") " --remember"} --cmd ${hyprland}/bin/start-hyprland";
+      };
+    };
+    gnome.gnome-keyring.enable = true;
     pulseaudio.enable = false;
     pipewire = {
       enable = true;

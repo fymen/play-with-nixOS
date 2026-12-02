@@ -6,8 +6,6 @@
 {
   imports = [
     ../../config/desktop-home.nix
-    ../../config/v2rayn-autostart.nix
-    ../../config/clipboard-history.nix
   ];
 
   modules.desktop = {

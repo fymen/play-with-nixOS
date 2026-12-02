@@ -3,7 +3,7 @@
 ## Project Overview
 
 Declarative NixOS systems and Home Manager environments for `desktop`, `laptop`,
-`vps`, `oracle-vps`, `racknerd-vps`, `104-vps`, and `vm` (all `x86_64-linux`).
+`vps`, `oracle-vps`, `racknerd-vps`, and `104-vps` (all `x86_64-linux`).
 Read [agents.org](agents.org) for detailed guidance and the matching guide under
 `skills/{nixos-config,emacs-config,hyprland-desktop}/SKILL.md`. Current code and
 `Makefile` take precedence over historical documentation.
@@ -47,16 +47,17 @@ make                              # Help only
 make eval HOST=desktop             # Evaluate without activation
 make build HOST=desktop            # Build; no activation, lock update, or result link
 make check-host HOST=desktop       # Script tests + focused lint + host evaluation
-make check                        # Flake checks + evaluation of all seven hosts
+make check                        # Flake checks + evaluation of all hosts
 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 statix check config/misc.nix       # Example focused lint
 alejandra path/to/changed.nix      # Format only relevant files
 ```
 
 `make test HOST=desktop` **temporarily activates the system**, not unit tests.
-`make install HOST=desktop` permanently switches it. `make test_deploy HOST=oracle-vps`
-and `make deploy HOST=oracle-vps` activate remotely; override `DEPLOY_HOST` and
-`BUILD_HOST` as needed. Empty/`localhost` `BUILD_HOST` builds locally.
+`make install HOST=desktop` permanently switches it, and `make boot HOST=desktop`
+prepares it for the next boot. These targets check the local hostname.
+`make test_deploy` and `make deploy` default to `racknerd-vps`. Override
+`DEPLOY_HOST` and `BUILD_HOST` as needed. Empty/`localhost` `BUILD_HOST` builds locally.
 Activation/deployment requires explicit task authorization.
 
 `make update` updates all inputs; prefer `nix flake update <input>` for scoped

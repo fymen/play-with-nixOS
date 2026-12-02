@@ -9,10 +9,10 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 ## 确定配置归属
 
-- `flake.nix` 的 `hosts` 和 `mkHost` 决定主机能力。当前 `desktop`、`laptop` 使用用户 `oscar`，启用 Home Manager、Stylix、agenix；`vps` 使用 `hildar`，仅启用 Home Manager；`vm` 不启用这三个模块。
+- `flake.nix` 的 `hosts` 和 `mkHost` 决定主机能力。当前 `desktop`、`laptop` 使用用户 `oscar`，启用 Home Manager、Stylix、agenix；`vps` 使用 `hildar`，仅启用 Home Manager。
 - 系统服务、启动、网络和系统软件包：`hosts/<host>/configuration.nix`，或其导入的 `system/*.nix`、`modules/*.nix`。
 - 用户软件包和应用设置：`hosts/<host>/home.nix`，共享应用模块放在 `config/`。创建模块后要接入实际 imports，不能只创建文件。
-- `system/`、`modules/`、`config/` 的文件不会自动导入；先查调用方，确认影响范围。桌面模块可能依赖 `hosts/<host>/variables.nix`，不能直接导入缺少这些变量的 VPS 或 VM。
+- `system/`、`modules/`、`config/` 的文件不会自动导入；先查调用方，确认影响范围。桌面模块可能依赖 `hosts/<host>/variables.nix`，不能直接导入缺少这些变量的 VPS。
 - NixOS 模块通过 `specialArgs` 获取 `system`、`inputs`、`username`、`host`；Home Manager 通过 `extraSpecialArgs` 获取 `inputs`、`username`、`host`。Home Manager 需要架构时可沿用 `pkgs.stdenv.hostPlatform.system`。
 
 沿用两空格 Nix 缩进和附近的模块风格。不要顺带更新 `system.stateVersion`、`home.stateVersion`、硬件探测文件或无关主机设置。
@@ -38,7 +38,8 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 - `make debug HOST=<host>`：构建并输出 trace/nom 摘要，不激活；管道失败会正确返回错误。
 - `make test HOST=<host>`：临时激活；`make install HOST=<host>`：永久切换。
 - `make update`：只更新全部输入；`make update-secrets`：只更新 `mysecrets`，均不激活。
-- `make deploy`、`make test_deploy`：分别对 `HOST` 执行远程 `switch`、`test`，部署默认 `HOST=vps`；支持 `DEPLOY_HOST`、`BUILD_HOST`。`HOST=oracle-vps` 默认连接 `root@130.162.149.210`。
+- `make boot HOST=<host>`：配置下次启动的系统，不切换当前系统。本地激活目标默认要求 `HOST` 匹配当前主机名，可用 `ALLOW_HOST_MISMATCH=1` 显式覆盖。
+- `make deploy`、`make test_deploy`：分别对 `HOST` 执行远程 `switch`、`test`，默认 `HOST=racknerd-vps`。RackNerd、Oracle 和 104 使用桌面共享的 SSH 别名；可覆盖 `DEPLOY_HOST` 和 `BUILD_HOST`，其中 `HOST=vps` 需要显式指定 `DEPLOY_HOST`。
 - `make clean`、`make cleanup`：清理历史或 store，不激活，会减少可回滚代数。
 - 未指定 `HOST` 时使用本机 hostname；普通验证和激活目标均禁止自动更新锁文件。
 

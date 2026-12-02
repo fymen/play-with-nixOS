@@ -9,7 +9,12 @@ use e.g. =make build HOST=desktop= to select a host explicitly.
 lock updates, or a =result= symlink. =make debug= builds with tracing and a summary
 powered by [[https://github.com/maralorn/nix-output-monitor][nix-output-monitor]]; it does not activate the result.
 
-=make test= temporarily activates the selected host; =make install= switches permanently.
+=make check= evaluates all hosts and runs the flake checks. Use
+=make check-host HOST=laptop= to run the checks and evaluate a single host.
+
+=make test= temporarily activates the local configuration, =make install= switches
+permanently, and =make boot= prepares the next boot. These targets require =HOST=
+to match the current hostname. Use =ALLOW_HOST_MISMATCH=1= for an intentional migration.
 
 =make update= updates all inputs only. =make update-secrets= updates only =mysecrets=.
 Neither command builds or activates the system.
@@ -18,8 +23,12 @@ Neither command builds or activates the system.
 =make cleanup= removes old system and user generations and runs store GC.
 Both remove rollback history; neither activates the system.
 
-=make deploy= switches the VPS remotely; =make test_deploy= temporarily activates it.
-The deployment target defaults to =DEPLOY_HOST=root@vps= and =BUILD_HOST=localhost=.
+=make deploy= switches =racknerd-vps= remotely by default. =make test_deploy=
+temporarily activates the same host. Use =HOST=oracle-vps= or =HOST=104-vps=
+to select another host. The targets use the SSH aliases configured on desktop
+and laptop. Set =DEPLOY_HOST=user@address= on machines without those aliases.
+=HOST=vps= always requires an explicit =DEPLOY_HOST=. Builds run locally unless
+=BUILD_HOST=user@builder= is set.
 
 * Some features
 Some modules that I used in this profile.

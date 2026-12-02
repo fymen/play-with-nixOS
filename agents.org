@@ -38,7 +38,7 @@ This is a NixOS flake-based configuration managing multiple hosts with home-mana
 
 验证 Nix 配置前先读当前 =Makefile=：=make= 只显示帮助，
 =make eval HOST=<host>= 求值，=make build HOST=<host>= 只构建，均不更新锁文件。
-只有 =make test=、=make install= 和部署目标会激活系统；更新和清理目标不再激活。
+=make test=、=make install= 和部署目标会激活系统；=make boot= 仅准备下次启动。
 
 ** Hosts
 
@@ -47,8 +47,9 @@ This is a NixOS flake-based configuration managing multiple hosts with home-mana
 | desktop  | oscar    | Full desktop, home-manager, stylix, agenix |
 | laptop   | oscar    | Full desktop, home-manager, stylix, agenix |
 | vps      | hildar   | Server, home-manager only         |
-| oracle-vps | oscar  | Oracle E2.1.Micro x86-64 server, home-manager |
-| vm       | oscar    | Minimal VM, no home-manager       |
+| oracle-vps | oscar  | Oracle E2.1.Micro x86-64 server, home-manager, agenix |
+| racknerd-vps | oscar | RackNerd relay, agenix |
+| 104-vps | root | Raksmart relay, agenix |
 
 * Development Workflow
 
