@@ -586,6 +586,20 @@ point reaches the beginning or end of the buffer, stop there."
 
    #+END_SRC
 
+** TRAMP
+远程命令路径随 TRAMP 加载配置，避免依赖 agent-shell 的延迟加载时机。
+
+#+begin_src emacs-lisp :tangle yes :lexical no
+(use-package tramp
+  :ensure nil
+  :defer t
+  :config
+  (add-to-list 'tramp-remote-path 'tramp-own-remote-path t)
+  (add-to-list 'tramp-remote-path "/run/current-system/sw/bin")
+  (add-to-list 'tramp-remote-path "~/.nix-profile/bin")
+  (add-to-list 'tramp-remote-path "/etc/profiles/per-user/$USER/bin"))
+#+end_src
+
 ** Dired
 #+begin_src emacs-lisp :tangle yes
 (use-package dired
