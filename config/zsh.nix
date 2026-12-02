@@ -1,4 +1,4 @@
-{
+{lib, ...}: {
   programs.zsh = {
     enable = true;
     autosuggestion.enable = true;
@@ -14,9 +14,18 @@
       extended = true;
     };
 
+    initContent = lib.mkBefore ''
+      # TRAMP uses TERM=dumb and needs a plain prompt with ZLE disabled.
+      if [[ $TERM == dumb ]]; then
+        unsetopt zle
+        PS1='$ '
+        return
+      fi
+    '';
+
     oh-my-zsh = {
       enable = true;
-      theme = "af-magic";
+      theme = "robbyrussell";
     };
 
     shellAliases = {
