@@ -775,7 +775,20 @@ point reaches the beginning or end of the buffer, stop there."
         corfu-scroll-margin 5)       ; Use scroll margin
   )
 #+end_src
-** COMMENT Input method
+** Input method
+Emacs 通过会话 D-Bus 控制 Fcitx5，在 =C-c=、=C-x= 的按键序列和 =M-x= 的命令选择期间临时切到英文，随后恢复原输入状态。
+
+#+begin_src emacs-lisp :tangle yes :lexical no
+(use-package fcitx
+  :if (not noninteractive)
+  :custom
+  (fcitx-use-dbus 'fcitx5)
+  :config
+  (fcitx-prefix-keys-setup)
+  (fcitx-prefix-keys-turn-on)
+  (fcitx-M-x-turn-on))
+#+end_src
+** COMMENT Emacs Rime
 #+begin_src emacs-lisp :tangle no :lexical no
 (use-package rime
   :custom
