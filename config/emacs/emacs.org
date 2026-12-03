@@ -2161,6 +2161,44 @@ QT_QPA_PLATFORM=wayland flameshot gui --raw > \"$tmp\" &&
               "agent-shell-screenshot"))))
 #+end_src
 
+** meta-agent-shell
+在本地项目中运行 =M-x meta-agent-shell-jump-to-dispatcher= 打开项目调度器，
+或运行 =M-x meta-agent-shell-start= 打开跨项目协调会话。
+会话间通信工具通过 =emacsclient= 连接运行会话的本机 Emacs server。
+
+#+begin_src emacs-lisp :tangle yes :lexical no
+(defun my/meta-agent-shell-start (&optional _arg name)
+  "Start a fresh agent shell for the coordinator or named worker."
+  (let* ((config (or (agent-shell--auto-preferred-config)
+                     (agent-shell-select-config :prompt "Start agent: ")
+                     (user-error "No agent config selected")))
+         (decorator meta-agent-shell--pending-decorator))
+    (when (and decorator (eq (map-elt config :identifier) 'codex))
+      ;; Codex ACP uses the standard systemPrompt field.
+      (let* ((request (funcall decorator (list (cons :method "session/new")
+                                              (list :params))))
+             (prompt (map-nested-elt request '(:params _meta systemPrompt append))))
+        (setq config (cons (cons :system-prompt prompt) config)
+              decorator nil)))
+    (let ((buffer (agent-shell--start :config config
+                                       :cwd default-directory
+                                       :new-session t
+                                       :session-strategy 'new
+                                       :no-focus t
+                                       :outgoing-request-decorator decorator)))
+      (when name
+        (shell-maker-set-buffer-name buffer (format "%s [%s]" (buffer-name buffer) name)))
+      (agent-shell--display-buffer buffer)
+      buffer)))
+
+(use-package meta-agent-shell
+  :commands (meta-agent-shell-start
+             meta-agent-shell-start-dispatcher
+             meta-agent-shell-jump-to-dispatcher)
+  :custom
+  (meta-agent-shell-start-function #'my/meta-agent-shell-start))
+#+end_src
+
 * Secrets
 ** Agenix
 #+begin_src emacs-lisp :tangle yes :lexical no

@@ -8,6 +8,7 @@
 }:
 with lib; let
   cfg = config.modules.editors.emacs;
+  metaAgentShell = (pkgs.emacsPackagesFor pkgs.emacs-pgtk).callPackage ../../packages/meta-agent-shell.nix {};
 
 in {
 
@@ -73,9 +74,10 @@ in {
           ]))
         ];
 
-        # Pin Pilish independently of the package archive.
+        # Pin packages independently of the package archive.
         override = final: prev: {
           pilish = final.callPackage ../../packages/pilish.nix {};
+          meta-agent-shell = metaAgentShell;
         };
 
         # Optionally override derivations.
@@ -113,6 +115,7 @@ in {
       typescript
       # agent-shell speaks ACP through this adapter, rather than the Codex CLI.
       codex-acp
+      metaAgentShell
       (pkgs.callPackage ../../packages/pi-coding-agent.nix {})
       inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
 
