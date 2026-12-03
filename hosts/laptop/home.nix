@@ -122,6 +122,7 @@
     nautilus
 
     appimage-run
+    (callPackage ../../packages/douyin-data-review.nix { })
     tailcat
     tsukimi
     # tor-browser
