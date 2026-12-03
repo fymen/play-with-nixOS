@@ -2024,7 +2024,8 @@ or Qwen; llama.cpp loads one model at a time.
 ** agent-shell（Codex）
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
 在项目目录的 buffer 中按 =C-c x n= 新建独立会话。
-用 =C-c x b= 切换会话时，名称以 =[local]= 或 TRAMP 主机（例如 =[mylaptop]=）开头。
+用 =C-c x b= 切换会话时，Consult 会在选中候选项 0.25 秒后预览会话。
+名称以 =[local]= 或 TRAMP 主机（例如 =[mylaptop]=）开头。
 =C-c x o= 进入当前项目的 agent 会话。没有运行中的会话时启动默认 agent，
 优先恢复当前项目最近的历史会话；没有可恢复记录时创建新会话。
 只有一个时直接切换，多个时在 minibuffer 中选择。
@@ -2131,6 +2132,20 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
                (agent-shell-viewport--buffer :shell-buffer shell :existing-only t))
              shell))))))
 
+(defun my/consult-agent-shell-buffer ()
+  "Browse and preview existing agent shell buffers."
+  (interactive)
+  (require 'agent-shell)
+  (require 'consult)
+  (unless (agent-shell-buffers)
+    (user-error "No agent-shell buffers"))
+  (let ((consult-buffer-list-function #'agent-shell-buffers)
+        (consult-preview-key '(:debounce 0.25 any)))
+    (consult--multi '(consult-source-buffer)
+                    :prompt "Switch to agent-shell buffer: "
+                    :require-match t
+                    :sort nil)))
+
 (use-package agent-shell
   :commands (agent-shell agent-shell-omp-start)
   :bind (("C-c x o" . my/agent-shell-project-session)
@@ -2141,6 +2156,7 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
          ("C-c x F" . agent-shell-send-other-file)
          ("C-c x i" . agent-shell-send-screenshot-to)
          ("C-c b" . agent-shell-switch-buffer)
+         ("C-c x b" . my/consult-agent-shell-buffer)
          :map agent-shell-mode-map
          ("C-c x t" . agent-shell-open-transcript)
          ("C-c x /" . shell-maker-search-history)
