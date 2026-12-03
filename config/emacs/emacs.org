@@ -776,7 +776,7 @@ point reaches the beginning or end of the buffer, stop there."
   )
 #+end_src
 ** Input method
-Emacs 通过会话 D-Bus 控制 Fcitx5，在 =C-c=、=C-x= 的按键序列和 =M-x= 的命令选择期间临时切到英文，随后恢复原输入状态。
+Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-c=、=C-x= 的按键序列和 minibuffer 中临时切到英文，随后恢复原输入状态。
 
 #+begin_src emacs-lisp :tangle yes :lexical no
 (use-package fcitx
@@ -784,9 +784,7 @@ Emacs 通过会话 D-Bus 控制 Fcitx5，在 =C-c=、=C-x= 的按键序列和 =M
   :custom
   (fcitx-use-dbus 'fcitx5)
   :config
-  (fcitx-prefix-keys-setup)
-  (fcitx-prefix-keys-turn-on)
-  (fcitx-M-x-turn-on))
+  (fcitx-aggressive-setup))
 #+end_src
 ** COMMENT Emacs Rime
 #+begin_src emacs-lisp :tangle no :lexical no
@@ -2023,9 +2021,9 @@ or Qwen; llama.cpp loads one model at a time.
 
 ** agent-shell（Codex）
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
-在项目目录的 buffer 中按 =C-c x o= 打开会话，按 =C-c x n= 新建独立会话。
+在项目目录的 buffer 中按 =C-c x n= 新建独立会话。
 用 =C-c x b= 切换会话时，名称以 =[local]= 或 TRAMP 主机（例如 =[mylaptop]=）开头。
-=C-c x j= 进入当前项目的 agent 会话。没有运行中的会话时启动默认 agent，
+=C-c x o= 进入当前项目的 agent 会话。没有运行中的会话时启动默认 agent，
 优先恢复当前项目最近的历史会话；没有可恢复记录时创建新会话。
 只有一个时直接切换，多个时在 minibuffer 中选择。
 优先聚焦已显示的会话，或复用该命令打开的会话窗。否则在当前窗口
@@ -2133,7 +2131,7 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
 
 (use-package agent-shell
   :commands (agent-shell agent-shell-omp-start)
-  :bind (("C-c x o" . agent-shell)
+  :bind (("C-c x o" . my/agent-shell-project-session)
          ("C-c x n" . agent-shell-new-shell)
          ("C-c x r" . agent-shell-send-dwim)
          ("C-c x s" . agent-shell-send-region-to)
@@ -2141,7 +2139,6 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
          ("C-c x F" . agent-shell-send-other-file)
          ("C-c x i" . agent-shell-send-screenshot-to)
          ("C-c x b" . agent-shell-switch-buffer)
-         ("C-c x j" . my/agent-shell-project-session)
          :map agent-shell-mode-map
          ("C-c x t" . agent-shell-open-transcript)
          ("C-c x /" . shell-maker-search-history)
