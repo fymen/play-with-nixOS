@@ -783,8 +783,10 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
   :if (not noninteractive)
   :custom
   (fcitx-use-dbus 'fcitx5)
+  (fcitx-remote-command "fcitx5-remote")
   :config
-  (fcitx-aggressive-setup))
+  (fcitx-aggressive-setup)
+  (fcitx-prefix-keys-add "M-s"))
 #+end_src
 ** COMMENT Emacs Rime
 #+begin_src emacs-lisp :tangle no :lexical no
@@ -2138,7 +2140,7 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
          ("C-c x f" . agent-shell-send-file)
          ("C-c x F" . agent-shell-send-other-file)
          ("C-c x i" . agent-shell-send-screenshot-to)
-         ("C-c x b" . agent-shell-switch-buffer)
+         ("C-c b" . agent-shell-switch-buffer)
          :map agent-shell-mode-map
          ("C-c x t" . agent-shell-open-transcript)
          ("C-c x /" . shell-maker-search-history)
