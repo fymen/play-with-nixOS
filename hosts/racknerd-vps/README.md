@@ -22,7 +22,7 @@ Clients connect to Cloudflare on port 443 using VLESS, WebSocket and TLS.
 The currently selected client address is `172.67.150.190`. Both TLS SNI and
 WebSocket Host are `relay.buzhengjingquanlun.com`. The UUID and WebSocket
 path are preserved from the Ubuntu deployment. Xray listens on loopback
-port 10000. Only SSH is exposed through the VPS firewall.
+port 10000. The VPS firewall exposes SSH and IPv6 TCP port 443.
 
 `xray-template.json` declares the public Xray configuration. `secrets/xray.age`
 contains its clients. `secrets/tunnel-token.age` authenticates the existing
@@ -51,6 +51,21 @@ ssh root@racknerd-vps journalctl -u cf-relay-tunnel -n 30
 Cloudflare account credentials and client import files stay outside Git.
 Client IP selection is local to the client, so editing it requires no server
 rebuild. Import files and QR codes contain authentication information.
+
+### Direct IPv6 relay
+
+`relay6.buzhengjingquanlun.com` has a DNS-only AAAA record. Caddy binds to the
+public IPv6 address on TCP port 443, obtains its certificate with TLS-ALPN-01,
+and forwards the existing WebSocket path to Xray on loopback. A separate VLESS
+profile can use the new hostname as its address, TLS SNI, and WebSocket Host
+with the existing client credentials and path.
+
+Reconcile just the direct hostname with the same API token:
+
+```sh
+python3 hosts/racknerd-vps/sync-cloudflare.py --direct-ipv6 \
+  --token-file ~/.config/cloudflare/tunnel-api-token
+```
 
 ## In-place migration notes
 

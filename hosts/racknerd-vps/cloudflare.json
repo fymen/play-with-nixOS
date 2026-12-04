@@ -3,6 +3,13 @@
   "zone_id": "d36f38a2f1c2963326b0d6224c7a2c3c",
   "tunnel_id": "6682c96b-dbc5-4074-b4a0-a5cc9dcf1b9b",
   "hostname": "relay.buzhengjingquanlun.com",
+  "direct_ipv6": {
+    "type": "AAAA",
+    "name": "relay6.buzhengjingquanlun.com",
+    "content": "2607:9d00:2000:0307::45ce:7c0c",
+    "proxied": false,
+    "ttl": 300
+  },
   "config": {
     "ingress": [
       { "hostname": "relay.buzhengjingquanlun.com", "service": "http://127.0.0.1:10000" },

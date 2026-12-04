@@ -3,7 +3,10 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  directRelay = (builtins.fromJSON (builtins.readFile ./cloudflare.json)).direct_ipv6;
+  relayInbound = builtins.head (builtins.fromJSON (builtins.readFile ./xray-template.json)).inbounds;
+in {
   imports = [./hardware-configuration.nix ../../system/system.nix];
   networking = {
     hostName = "racknerd-vps";
@@ -14,11 +17,24 @@
         prefixLength = 26;
       }
     ];
+    interfaces.eth0.ipv6.addresses = [
+      {
+        address = directRelay.content;
+        prefixLength = 64;
+      }
+    ];
     defaultGateway = "23.238.90.1";
+    defaultGateway6 = {
+      address = "2607:9d00:2000:0307::1";
+      interface = "eth0";
+    };
     nameservers = ["8.8.8.8" "8.8.4.4"];
     # This server has static networking and no dynamic DNS clients.
     resolvconf.enable = false;
     firewall.allowedTCPPorts = [22];
+    firewall.extraCommands = ''
+      ip6tables -A nixos-fw -i eth0 -d ${directRelay.content} -p tcp --dport 443 -j nixos-fw-accept
+    '';
   };
   environment.etc."resolv.conf".text = ''
     nameserver 8.8.8.8
@@ -31,6 +47,32 @@
       PermitRootLogin = "prohibit-password";
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
+    };
+  };
+  services.caddy = {
+    enable = true;
+    globalConfig = ''
+      auto_https disable_redirects
+      servers {
+        protocols h1 h2
+      }
+    '';
+    virtualHosts.${directRelay.name} = {
+      # Caddy adds brackets to the listener and uses the raw host for ACME.
+      listenAddresses = [directRelay.content];
+      extraConfig = ''
+        tls {
+          issuer acme {
+            disable_http_challenge
+          }
+        }
+        handle ${relayInbound.streamSettings.wsSettings.path} {
+          reverse_proxy ${relayInbound.listen}:${toString relayInbound.port}
+        }
+        handle {
+          respond 404
+        }
+      '';
     };
   };
   users.users.root.openssh.authorizedKeys.keys = [
