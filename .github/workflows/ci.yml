@@ -1,0 +1,26 @@
+name: Nix checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+
+      - name: Run script tests and lint
+        run: |
+          nix build --no-update-lock-file --no-link -L \
+            .#checks.x86_64-linux.script-tests \
+            .#checks.x86_64-linux.bootstrap-lint
