@@ -138,6 +138,13 @@
     {
       nixosConfigurations = builtins.mapAttrs mkHost hosts;
 
+      packages.x86_64-linux.configured-emacs = import ./config/emacs/package.nix {
+        pkgs = import nixpkgs {
+          system = "x86_64-linux";
+          overlays = [ inputs.emacs-overlay.overlay ];
+        };
+      };
+
       checks.x86_64-linux.script-tests =
         let
           pkgs = import nixpkgs { system = "x86_64-linux"; };
