@@ -81,7 +81,7 @@ in
           "-DCMAKE_CUDA_ARCHITECTURES=89"
         ];
       });
-      flameshot = prev.callPackage ../../packages/flameshot-patched.nix {};
+      flameshot = import ../../packages/flameshot-patched.nix { inherit (prev) flameshot; };
     })
   ];
   services.llama-cpp = {
