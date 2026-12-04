@@ -87,7 +87,7 @@ in
   programs = {
     chromium = {
       enable = true;
-      extraOpts.WebRtcIPHandling = "disable_non_proxied_udp";
+      extraOpts.WebRtcIPHandling = "default";
     };
     dconf.enable = true;
   };
