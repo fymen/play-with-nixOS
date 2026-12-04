@@ -23,6 +23,26 @@
         "type": "github"
       }
     },
+    "agent-skills-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795905462,
+        "narHash": "sha256-oclABsy5ng/iVA4OHtdxQVVN2ooVNBniWINnybJDJd4=",
+        "owner": "Kyure-A",
+        "repo": "agent-skills-nix",
+        "rev": "6286dc27cb0dc3eb8eb3eea50d750efd54bdfc07",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Kyure-A",
+        "repo": "agent-skills-nix",
+        "type": "github"
+      }
+    },
     "base16": {
       "inputs": {
         "fromYaml": "fromYaml"
@@ -548,6 +568,22 @@
         "type": "github"
       }
     },
+    "nix-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790233682,
+        "narHash": "sha256-kpfzu06HYAMP/pmu3CRPQb+skIjZGByxvaUy7F08axw=",
+        "owner": "olafkfreund",
+        "repo": "nix-skills",
+        "rev": "f5c8e8b3b3255e323e5b84192d0b6ed2e79ef4f4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "olafkfreund",
+        "repo": "nix-skills",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1791966044,
@@ -723,6 +759,7 @@
     "root": {
       "inputs": {
         "agenix": "agenix",
+        "agent-skills-nix": "agent-skills-nix",
         "codex-cli-nix": "codex-cli-nix",
         "codex-desktop-linux": "codex-desktop-linux",
         "emacs-overlay": "emacs-overlay",
@@ -730,6 +767,7 @@
         "home-manager": "home-manager_3",
         "hypruse": "hypruse",
         "mysecrets": "mysecrets",
+        "nix-skills": "nix-skills",
         "nixpkgs": "nixpkgs_4",
         "omp": "omp",
         "stylix": "stylix"

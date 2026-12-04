@@ -1,6 +1,7 @@
-{ lib, username, pkgs, ... }:
+{ inputs, lib, username, pkgs, ... }:
 {
   imports = [
+    inputs.agent-skills-nix.homeManagerModules.default
     ./hyprland.nix
     ./waybar.nix
     ./swaync.nix
@@ -74,6 +75,20 @@
 
     programs = {
       home-manager.enable = true;
+      agent-skills = {
+        enable = true;
+        sources.nix-skills = {
+          input = "nix-skills";
+          subdir = "skills";
+        };
+        skills.enable = [ "nixpkgs-development" ];
+        targets.codex = {
+          enable = true;
+          dest = ".codex/skills";
+          # Manage the selected skill without syncing the entire skills directory.
+          structure = "link";
+        };
+      };
 
       direnv = {
         enable = true;
