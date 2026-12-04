@@ -15,7 +15,20 @@ provider's QEMU guest agent is enabled.
 
 ## Deployment
 
-From the repository root, use the existing flake lock:
+The VPS cache workflow builds all four VPS systems on `master` and uploads
+their closures to `fymen.cachix.org` using the repository's
+`CACHIX_AUTH_TOKEN`. After all cache jobs succeed, it advances
+`deploy/104-vps` to the cached commit. Comin on RakSmart polls that branch
+every minute and switches to its `104-vps` configuration.
+
+Once the first workflow run has published the deployment branch, bootstrap
+Comin with `make deploy HOST=104-vps` from the same revision and check
+`systemctl status comin` and `journalctl -u comin` on the VPS. The SSH targets
+also provide a manual recovery path. Stop `comin.service` before manually
+switching to a recovery configuration while troubleshooting.
+
+Run the SSH deployment targets from the repository root with the existing
+flake lock.
 
 ```sh
 make eval HOST=104-vps

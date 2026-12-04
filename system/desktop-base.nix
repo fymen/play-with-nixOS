@@ -10,11 +10,9 @@ in
   nix.settings = {
     substituters = [
       "https://nix-community.cachix.org"
-      "https://fymen.cachix.org?priority=60"
     ];
     trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "fymen.cachix.org-1:9wkRG9Fo1/Nohq48Duqa+NnJjuKsjAvgNhTX+/PsVnY="
     ];
   };
 

@@ -1,0 +1,63 @@
+name: VPS cache and deployment
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vps-cache-and-deployment
+  cancel-in-progress: false
+
+jobs:
+  cache:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [vps, oracle-vps, racknerd-vps, 104-vps]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18
+        with:
+          name: fymen
+          skipPush: true
+      - name: Build VPS system
+        id: system
+        env:
+          VPS_HOST: ${{ matrix.host }}
+        run: |
+          path=$(nix build --no-update-lock-file --no-link -L --print-out-paths ".#nixosConfigurations.$VPS_HOST.config.system.build.toplevel")
+          printf 'path=%s\n' "$path" >> "$GITHUB_OUTPUT"
+      - name: Publish system closure
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          SYSTEM_PATH: ${{ steps.system.outputs.path }}
+        run: |
+          cachix push fymen "$SYSTEM_PATH"
+          name=${SYSTEM_PATH##*/}
+          curl --fail --silent --show-error --max-time 10 \
+            --retry 5 --retry-all-errors \
+            "https://fymen.cachix.org/${name%%-*}.narinfo?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            | grep -Fx "StorePath: $SYSTEM_PATH"
+
+  promote:
+    needs: cache
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Advance RakSmart deployment branch
+        run: |
+          master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
+          if [[ "$master" == "$GITHUB_SHA" ]]; then
+            git push origin "$GITHUB_SHA:refs/heads/deploy/104-vps"
+          fi
