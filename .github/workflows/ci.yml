@@ -19,8 +19,20 @@ jobs:
 
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
 
+      - name: Read from the fymen cache
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18
+        with:
+          name: fymen
+          skipPush: true
+
       - name: Run script tests and lint
         run: |
-          nix build --no-update-lock-file --no-link -L \
+          nix build --no-update-lock-file --no-link -L --print-out-paths \
             .#checks.x86_64-linux.script-tests \
-            .#checks.x86_64-linux.bootstrap-lint
+            .#checks.x86_64-linux.bootstrap-lint > "$RUNNER_TEMP/nix-check-paths"
+
+      - name: Push checks to the fymen cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: cachix push fymen < "$RUNNER_TEMP/nix-check-paths"
