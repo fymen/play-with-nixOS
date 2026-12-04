@@ -13,6 +13,9 @@ let
   };
 in
 magpie.overrideAttrs (old: {
+  postInstall = (old.postInstall or "") + ''
+    install -Dm644 ${./licenses/magpie.txt} "$out/share/licenses/magpie/LICENSE"
+  '';
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck

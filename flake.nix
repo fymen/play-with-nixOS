@@ -138,12 +138,26 @@
     {
       nixosConfigurations = builtins.mapAttrs mkHost hosts;
 
-      packages.x86_64-linux.configured-emacs = import ./config/emacs/package.nix {
-        pkgs = import nixpkgs {
+      packages.x86_64-linux =
+        let
           system = "x86_64-linux";
-          overlays = [ inputs.emacs-overlay.overlay ];
+          pkgs = import nixpkgs {
+            inherit system;
+            overlays = [ inputs.emacs-overlay.overlay ];
+          };
+        in {
+          configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
+          douyin-data-review = pkgs.callPackage ./packages/douyin-data-review.nix { };
+          flameshot-patched = pkgs.callPackage ./packages/flameshot-patched.nix { };
+          hypruse = import ./packages/hypruse.nix {
+            inherit (inputs) hypruse;
+            inherit system;
+          };
+          magpie = pkgs.callPackage ./packages/magpie.nix { };
+          pi-coding-agent = pkgs.callPackage ./packages/pi-coding-agent.nix { };
+          v2raya = pkgs.callPackage ./packages/v2raya.nix { };
+          v2rayn-managed = pkgs.callPackage ./packages/v2rayn-managed.nix { };
         };
-      };
 
       checks.x86_64-linux.script-tests =
         let

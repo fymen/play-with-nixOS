@@ -34,15 +34,10 @@ in
 
   programs.hypruse = {
     enable = true;
-    # GUI/systemd callers may not inherit the compositor's PATH.
-    package = (inputs.hypruse.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
-      withHyprctl = true;
-    }).overrideAttrs (old: {
-      # Upstream's source filter omits this file, but its metadata test needs it.
-      postPatch = (old.postPatch or "") + ''
-        cp ${inputs.hypruse}/uv.lock uv.lock
-      '';
-    });
+    package = import ../packages/hypruse.nix {
+      inherit (inputs) hypruse;
+      system = pkgs.stdenv.hostPlatform.system;
+    };
   };
 
   home.file = {

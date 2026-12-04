@@ -16,6 +16,8 @@ in
     inherit pname version src;
 
     extraInstallCommands = ''
+      install -Dm644 ${./licenses/douyin-data-review.txt} \
+        "$out/share/licenses/${pname}/LICENSE"
       ${desktop-file-utils}/bin/desktop-file-install \
         --dir="$out/share/applications" \
         --set-key=Exec --set-value="${pname} %U" \
@@ -28,6 +30,7 @@ in
     meta = {
       description = "Douyin chat data collection and review tool";
       homepage = "https://github.com/ZhangYukwiver/DouyinDataReview";
+      license = lib.licenses.mit;
       mainProgram = pname;
       platforms = ["x86_64-linux"];
     };

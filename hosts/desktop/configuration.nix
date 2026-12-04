@@ -81,9 +81,7 @@ in
           "-DCMAKE_CUDA_ARCHITECTURES=89"
         ];
       });
-      flameshot = prev.flameshot.overrideAttrs (old: {
-        patches = (old.patches or []) ++ [../../packages/patches/flameshot-native-dpr.patch];
-      });
+      flameshot = prev.callPackage ../../packages/flameshot-patched.nix {};
     })
   ];
   services.llama-cpp = {
