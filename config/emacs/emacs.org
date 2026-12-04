@@ -1200,6 +1200,7 @@ need to be passed verbatim to shell commands."
    ("C-h B" . embark-bindings)  ;; alternative for `describe-bindings'
    :map embark-file-map
    ("S" . my/sudo-find-file)
+   ("a" . my/embark-agent-shell-send-file-to)
    ("M-e" . my/embark-vterm))
 
   :init
@@ -1238,6 +1239,17 @@ need to be passed verbatim to shell commands."
         (user-error "Open a remote shell with TRAMP; vterm is local"))
       (require 'vterm)
       (vterm t)))
+
+  (defun my/embark-agent-shell-send-file-to (file)
+    "Insert a reference to FILE into a selected Agent Shell session."
+    (interactive "fFile: ")
+    (require 'agent-shell)
+    (let ((shell-buffer
+           (agent-shell--read-shell-buffer :prompt "Send file to shell: ")))
+      (agent-shell-insert
+       :text (agent-shell--get-files-context
+              :files (list (expand-file-name file)))
+       :shell-buffer shell-buffer)))
   )
 
 ;; Consult users will also want the embark-consult package.
