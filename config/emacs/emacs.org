@@ -2024,7 +2024,8 @@ or Qwen; llama.cpp loads one model at a time.
 ** agent-shell（Codex）
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
 在项目目录的 buffer 中按 =C-c x n= 新建独立会话。
-用 =C-c x b= 切换会话时，Consult 会在选中候选项 0.25 秒后预览会话。
+用 =C-c b= 切换会话时，Consult 在候选项右侧显示 agent 状态，并在选中候选项
+0.25 秒后预览会话。重新打开列表可查看最新状态。
 名称以 =[local]= 或 TRAMP 主机（例如 =[mylaptop]=）开头。
 =C-c x o= 进入当前项目的 agent 会话。没有运行中的会话时启动默认 agent，
 优先恢复当前项目最近的历史会话；没有可恢复记录时创建新会话。
@@ -2132,6 +2133,22 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
                (agent-shell-viewport--buffer :shell-buffer shell :existing-only t))
              shell))))))
 
+(defun my/consult-agent-shell-annotate (buffer)
+  "Return a Consult annotation for the agent session in BUFFER."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (cond
+       ((not (acp--client-started-p (map-elt agent-shell--state :client)))
+        (propertize "已停止" 'face 'shadow))
+       ((and (fboundp 'agent-shell-initialized-p)
+             (not (agent-shell-initialized-p)))
+        (propertize "启动中" 'face 'shadow))
+       (t
+        (pcase (agent-shell-status)
+          ('busy (propertize "运行中" 'face 'success))
+          ('blocked (propertize "等待确认" 'face 'warning))
+          ('ready (propertize "空闲" 'face 'shadow))))))))
+
 (defun my/consult-agent-shell-buffer ()
   "Browse and preview existing agent shell buffers."
   (interactive)
@@ -2140,8 +2157,12 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
   (unless (agent-shell-buffers)
     (user-error "No agent-shell buffers"))
   (let ((consult-buffer-list-function #'agent-shell-buffers)
-        (consult-preview-key '(:debounce 0.25 any)))
-    (consult--multi '(consult-source-buffer)
+        (consult-preview-key '(:debounce 0.25 any))
+        (source (copy-sequence consult-source-buffer)))
+    ;; Use Consult's annotation instead of Marginalia's buffer annotation.
+    (setf (plist-get source :category) 'agent-shell-buffer
+          (plist-get source :annotate) #'my/consult-agent-shell-annotate)
+    (consult--multi (list source)
                     :prompt "Switch to agent-shell buffer: "
                     :require-match t
                     :sort nil)))
@@ -2155,8 +2176,8 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
          ("C-c x f" . agent-shell-send-file)
          ("C-c x F" . agent-shell-send-other-file)
          ("C-c x i" . agent-shell-send-screenshot-to)
-         ("C-c b" . agent-shell-switch-buffer)
-         ("C-c x b" . my/consult-agent-shell-buffer)
+         ("C-c x b" . agent-shell-switch-buffer)
+         ("C-c b" . my/consult-agent-shell-buffer)
          :map agent-shell-mode-map
          ("C-c x t" . agent-shell-open-transcript)
          ("C-c x /" . shell-maker-search-history)
