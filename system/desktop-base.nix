@@ -7,7 +7,20 @@ in
 {
   imports = [ ./v2raya.nix ];
 
-  # Expose the Home Manager Firefox package system-wide with the same policies.
+  nix.settings = {
+    substituters = [
+      "https://nix-community.cachix.org"
+      "https://fymen.cachix.org?priority=60"
+    ];
+    trusted-public-keys = [
+      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+      "fymen.cachix.org-1:9wkRG9Fo1/Nohq48Duqa+NnJjuKsjAvgNhTX+/PsVnY="
+    ];
+  };
+
+  stylix.targets.nixos-icons.enable = false;
+
+  # Expose the Home Manager Firefox package system-wide.
   environment.systemPackages = [
     config.home-manager.users.${username}.programs.firefox.finalPackage
   ];
@@ -17,6 +30,7 @@ in
 
   time.timeZone = "Asia/Shanghai";
   i18n = {
+    glibcLocales = pkgs.glibcLocales;
     defaultLocale = "en_US.UTF-8";
     extraLocaleSettings = {
       LC_ADDRESS = "zh_CN.UTF-8";

@@ -1,16 +1,17 @@
-{pkgs, ...}:{
+{pkgs, ...}: let
+  rimeIceUserData = pkgs.runCommand "rime-ice-user-data" {} ''
+    mkdir -p "$out"
+    ln -s ${pkgs.rime-ice}/share/rime-data/* "$out/"
+    rm "$out/build"
+  '';
+in {
 
   i18n.inputMethod = {
     enable = true;
     type = "fcitx5"; 
     fcitx5 = {
       addons = with pkgs; [
-        # Rime with the Rime Ice schema and dictionaries
-        (fcitx5-rime.override {
-          rimeDataPkgs = [
-            pkgs.rime-ice
-          ];
-        })
+        fcitx5-rime
         qt6Packages.fcitx5-configtool
         qt6Packages.fcitx5-chinese-addons
         # fcitx5-mozc    # japanese input method
@@ -31,6 +32,12 @@
         pinyin.globalSection.EmojiEnabled = "True";
       };
     };
+  };
+
+  # Supply the dictionaries in Rime's user data directory with the stock addon.
+  xdg.dataFile."fcitx5/rime" = {
+    source = rimeIceUserData;
+    recursive = true;
   };
 
   xdg.dataFile."fcitx5/rime/default.custom.yaml".text = ''

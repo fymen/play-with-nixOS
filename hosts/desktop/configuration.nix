@@ -50,7 +50,14 @@ in
   boot.initrd.kernelModules = [];
 
   networking.hostName = "desktop"; # Define your hostname.
-  # Keep native screenshot pixels and correct Portal DPR on fractional scaling.
+
+  nix.settings = {
+    substituters = [ "https://cache.nixos-cuda.org" ];
+    trusted-public-keys = [
+      "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
+    ];
+  };
+
   nixpkgs.overlays = [
     inputs.emacs-overlay.overlay
     (final: prev: {
@@ -81,7 +88,6 @@ in
           "-DCMAKE_CUDA_ARCHITECTURES=89"
         ];
       });
-      flameshot = import ../../packages/flameshot-patched.nix { inherit (prev) flameshot; };
     })
   ];
   services.llama-cpp = {

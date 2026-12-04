@@ -1,6 +1,5 @@
 
 {
-  inputs,
   config,
   pkgs,
   lib,
@@ -52,12 +51,7 @@ in {
 
   config = mkIf cfg.enable {
 
-    programs.emacs = {
-      enable = true;
-
-
-      package = import ./package.nix {inherit pkgs metaAgentShell;};
-    };
+    programs.emacs.package = import ./package.nix {inherit pkgs metaAgentShell;};
 
     home.file.".emacs.d/emacs.org".source = ./emacs.org;
     home.file.".emacs.d/elfeed.org".source = ./elfeed.org;
@@ -79,6 +73,8 @@ in {
     };
 
     home.packages = with pkgs; [
+      config.programs.emacs.package
+
       # Language servers used by the configured C/C++ and TypeScript hooks.
       clang-tools
       typescript-language-server
@@ -86,17 +82,14 @@ in {
       # agent-shell speaks ACP through this adapter, rather than the Codex CLI.
       codex-acp
       metaAgentShell
-      (pkgs.callPackage ../../packages/pi-coding-agent.nix {})
-      inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
+      pi-coding-agent
+      codex
 
-      (texliveSmall.withPackages (ps: with ps; [
-        collection-xetex collection-latexextra collection-langchinese
-        collection-fontsrecommended latexmk
-      ]))
+      texliveSmall
 
       plantuml
 
-      (aspellWithDicts (dicts: with dicts; [en es]))
+      aspell
       emacs-all-the-icons-fonts
 
       (pkgs.writeShellScriptBin "espad" ''

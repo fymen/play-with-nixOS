@@ -7,8 +7,14 @@
   ...
 }:
 let
-  zlibCli = pkgs.callPackage ../../packages/zlib-cli.nix { };
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
+  cudaPkgs = import inputs.nixpkgs {
+    inherit (pkgs.stdenv.hostPlatform) system;
+    config = {
+      allowUnfree = true;
+      cudaSupport = true;
+    };
+  };
 
 in
 {
@@ -50,7 +56,7 @@ in
   # Register the pinned Hyprland server again when its Nix store path changes.
   # Skills are managed separately; activation must not overwrite read-only skills.
   home.activation.codexComputerUse = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    run ${inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/codex mcp add hypruse \
+    run ${lib.getExe pkgs.codex} mcp add hypruse \
       --env HYPRUSE_SCREENSHOT_MODE=image \
       -- ${lib.getExe config.programs.hypruse.package}
   '';
@@ -147,7 +153,6 @@ in
   # home.file.".config/face.jpg".source = ../../config/face.jpg;
 
   # Keep a declarative CLI entry available for narrowly scoped local deployment.
-  home.file.".local/bin/zlib".source = lib.getExe zlibCli;
   home.file.".local/bin/magpie".source = lib.getExe magpie;
   home.file.".local/share/applications/magpie.desktop".source = "${magpie}/share/applications/magpie.desktop";
   home.file.".local/share/icons/hicolor/scalable/apps/magpie.svg".source = "${magpie}/share/icons/hicolor/scalable/apps/magpie.svg";
@@ -170,7 +175,6 @@ in
   # environment.
   home.packages = with pkgs; [
     magpie
-    zlibCli
     nix-output-monitor
     nix-tree
     nil
@@ -200,17 +204,7 @@ in
 
     # python311Packages.pygments
 
-    # Python development tools and commonly used libraries.
-    (python3.withPackages (ps: [
-      ps.pip
-      ps.virtualenv
-      ps.ipython
-      ps.requests
-      ps.numpy
-      ps.pandas
-      ps.pillow
-      ps.pytest
-    ]))
+    python3
 
     # Image viewer
     eog
@@ -229,11 +223,7 @@ in
     graphviz
 
     gimp
-    (blender.override {
-      cudaSupport = true;
-      # RTX 4070 Ti SUPER: avoid building kernels for unrelated GPU generations.
-      cudaArches = [ "sm_89" ];
-    })
+    cudaPkgs.blender
     imagemagick
     tesseract
 

@@ -21,8 +21,6 @@
     xz
     p7zip
 
-    unrar
-
     gnumake
 
     lf                          # file manager

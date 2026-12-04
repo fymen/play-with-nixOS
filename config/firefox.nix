@@ -11,7 +11,6 @@
   programs.firefox = {
     enable = true;
     configPath = ".mozilla/firefox";
-    policies.DisableAppUpdate = true;
 
     # Privacy about:config settings
     profiles.${config.home.username} = {

@@ -26,7 +26,6 @@ in
       inputs.codex-desktop-linux.nixosModules.default
       # ../../system/window-systems
       ../../system/fonts.nix
-      ../../system/steam.nix
       ../../system/tailscale.nix
       # ../../system/virtualisation.nix
       ../../modules/amd-drivers.nix
@@ -129,8 +128,6 @@ in
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
   '';
-
-  services.cloudflare-warp.enable = true;
 
   # Extra Module Options
   drivers.amdgpu.enable = true;

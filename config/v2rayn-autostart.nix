@@ -2,7 +2,7 @@
 {
   options.modules.v2rayn.package = lib.mkOption {
     type = lib.types.package;
-    default = pkgs.callPackage ../packages/v2rayn-managed.nix { };
+    default = pkgs.v2rayn;
     description = "v2rayN package installed for the user and run at login.";
   };
 

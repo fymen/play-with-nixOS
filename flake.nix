@@ -22,7 +22,6 @@
 
     hermes-agent.url = "github:NousResearch/hermes-agent";
     
-    codex-cli-nix.url = "github:sadjow/codex-cli-nix";
     # Pin the source archive directly to avoid GitHub API rate limits.
     codex-desktop-linux.url = "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ebb97799faa1a3437608e8f1812801a1c7b14b74";
     omp = {
@@ -148,15 +147,13 @@
         in {
           configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
           douyin-data-review = pkgs.callPackage ./packages/douyin-data-review.nix { };
-          flameshot-patched = pkgs.callPackage ./packages/flameshot-patched.nix { };
           hypruse = import ./packages/hypruse.nix {
             inherit (inputs) hypruse;
             inherit system;
           };
           magpie = pkgs.callPackage ./packages/magpie.nix { };
-          pi-coding-agent = pkgs.callPackage ./packages/pi-coding-agent.nix { };
           v2raya = pkgs.callPackage ./packages/v2raya.nix { };
-          v2rayn-managed = pkgs.callPackage ./packages/v2rayn-managed.nix { };
+          wofi-pass = pkgs.callPackage ./packages/wofi-pass.nix { };
         };
 
       checks.x86_64-linux.script-tests =

@@ -143,7 +143,6 @@ These are informational, not errors:
 - stylix (theming)
 - agenix (secrets)
 - emacs-overlay
-- codex-cli-nix
 - nix-openclaw
 - mysecrets (private encrypted secrets and public keys)
 
