@@ -8,6 +8,7 @@
 }:
 let
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
+  orca-ade = pkgs.callPackage ../../packages/orca-ade.nix { };
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -157,10 +158,15 @@ in
   home.file.".local/share/applications/magpie.desktop".source = "${magpie}/share/applications/magpie.desktop";
   home.file.".local/share/icons/hicolor/scalable/apps/magpie.svg".source = "${magpie}/share/icons/hicolor/scalable/apps/magpie.svg";
 
+  # Preserve Orca's mutable account/session data in ~/.config/orca.
+  home.file.".local/bin/orca-ade".source = lib.getExe orca-ade;
+  home.file.".local/share/applications/orca-ade.desktop".source = "${orca-ade}/share/applications/orca-ade.desktop";
+
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
     magpie
+    orca-ade
     devenv
     nix-output-monitor
     nix-tree

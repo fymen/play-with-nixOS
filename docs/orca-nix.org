@@ -1,0 +1,53 @@
+#+TITLE: Orca 的 Nix 管理
+
+* 配置与数据
+
+=packages/orca-ade.nix= 固定上游 AppImage 的版本与 SHA-256，沿用现有
+AppImage/FHS 启动方式。包提供 GUI 命令 =orca-ade=、CLI 命令 =orca-ide=
+和 =orca-ade.desktop=。不要用裸 =orca=，它可能是 GNOME 屏幕阅读器。
+FHS 包装依赖 bubblewrap，但不把 bwrap 加入用户或系统 PATH。
+
+=hosts/desktop/home.nix= 声明软件包及原有的本地启动入口。
+账号、凭据、插件、会话和其他可写数据继续留在 =~/.config/orca= 等现有
+用户数据目录中；包不设置新的 user-data-dir，也不管理这些目录的内容。
+会话生成的 =ORCA_CLI_COMMAND= shim 仍由 Orca 自己管理。
+
+* 构建与更新
+
+从仓库根目录构建当前工作区（包含尚未被 Git 跟踪的新文件）：
+
+#+begin_src sh
+nix build --no-update-lock-file --no-link path:.#orca-ade
+#+end_src
+
+新增文件被 Git 跟踪后，也可使用普通 Git flake 入口：
+
+#+begin_src sh
+nix build --no-update-lock-file --no-link .#orca-ade
+make eval HOST=desktop
+make build HOST=desktop
+#+end_src
+
+更新时修改 =packages/orca-ade.nix= 中的 =version= 和 =hash=，构建并验证
+CLI、桌面入口及启动环境，再在获得激活授权后应用配置。无需更新 flake.lock。
+软件位于只读 Nix store；应用内更新不能替代上述声明式更新流程。
+不要将新的 AppImage 手工覆盖到包目录，也不要删除当前会话使用的旧 store 路径。
+
+* 2026-12-05 的局部迁移
+
+原安装为 =~/.local/share/orca-ade/package= 指向 Nix store 的手工软链接，
+版本为 1.4.291。本次保留该链接作为旧版本回退入口。
+另以 =~/.local/share/orca-ade/nix-rollback-root= 注册旧包的 GC root，
+避免垃圾回收删除回退所需的程序。
+为避免激活尚待处理的 Emacs/fcitx 配置，本次先将新包加入用户 Nix profile，
+并只切换 =~/.local/bin/orca-ade= 和同名桌面文件。
+原入口备份位于 =~/.local/share/orca-ade/nix-migration-backup-20261205/=。
+现有 Orca 进程无需退出；下次启动 GUI 时使用新入口。
+
+随后在用户明确授权后，已完成 desktop 系统及集成 Home Manager 的切换。
+确认 Home Manager 接管启动入口并提供 Orca、devenv 后，已移除用户 profile
+中此次迁移的重复包项；原有 =gh= 保留。当前命令由
+=/etc/profiles/per-user/oscar/bin/= 提供，无需再次清理。
+
+如需回退启动入口，退出 Orca 后将上述备份中的 =orca-ade= 软链接及
+=orca-ade.desktop= 文件复制回原处，再通过原入口启动；不要回滚用户数据。
