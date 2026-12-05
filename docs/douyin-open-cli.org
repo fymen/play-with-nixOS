@@ -1,0 +1,66 @@
+#+TITLE: 官方抖音 CLI 的 Nix 安装
+
+* 来源与版本
+
+=packages/douyin-open-cli.nix= 固定官方 =douyin-open-cli 1.0.12= 的 Linux
+amd64 二进制包，适用于本仓库的 x86_64-linux desktop；不是第三方 =douyin-cli=。
+版本查询接口为 =https://open.douyin.com/api/douyin/v1/cli/version/=。
+
+- [[https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-installation-guide.md][官方安装指南]]
+- [[https://developer.open-douyin.com/forum/synthesize/post/6b11b48ad8bbe09fad62690b][官方发布公告]]
+- [[https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/SHA256SUMS-1.0.12][官方 SHA256SUMS-1.0.12]]
+
+发行包 SHA-256：=a8b0ab5a509578f9fcf4fa7539afb4931a71bdec45dd77859fd4316bb6ca7cf1=。
+清单与包来自相同官方 HTTPS CDN，校验用于固定内容，不能独立证明来源身份。
+发行包未附再分发许可证，因此标记为 unfree。包通过 autoPatchelfHook
+修正 glibc 加载器，不依赖全局 FHS 兼容环境，不运行官方安装脚本。
+
+* 安装与更新
+
+desktop 的 =home.packages= 安装此包；独立构建可用：
+
+#+begin_src sh
+nix build --no-update-lock-file --no-link .#douyin-open-cli
+#+end_src
+
+同时通过 Home Manager 声明 =~/.local/bin/douyin-open-cli= 链接，沿用本仓库
+Orca CLI 的方式；无需 root 即可激活该入口。此主机的 =useUserPackages=true=，
+因此仅运行用户级激活不会刷新 =/etc/profiles/per-user/oscar=，该系统包入口
+要等下次 NixOS 激活更新；两者引用同一个 derivation。
+
+上游普通命令每 24 小时检测版本，旧的 =DOUYIN_OPEN_CLI_NO_UPDATE_CHECK=
+已经失效。此包采用上游支持的“非安装器管理”方式：不生成
+=.douyin-open-cli-install= 收据；上游要求该收据才能替换二进制和 Skill，
+Nix store 本身也不可写。版本检测仍可发生，发现新版可能提示手动更新。
+不要运行官方安装器，也不要使用 =self update= 覆盖 Nix 管理的安装。
+=self update --check= 只检查新版。
+
+更新时先核实官方版本接口和对应版本的 SHA256SUMS，修改 derivation 的
+=version=、固定 =hash= 及本文记录，再构建、验证版本/帮助并重新激活 desktop
+Home Manager 或系统配置。不需要更新 flake.lock。
+
+* 用户状态与登录
+
+不强制覆盖 HOME、XDG 或认证目录；登录凭据和缓存沿用 CLI 的用户可写目录，
+不会放入 Nix store。默认凭据优先使用系统密钥环；不要为了安装而导出或复制凭据。
+
+安装不代表账号已登录。用户需要使用时执行 =douyin-open-cli auth login=，
+自行扫描二维码并确认授权。Agent 可使用 =auth login --begin=，向用户展示
+返回的二维码 PNG，等待用户确认后再执行 =auth login --complete=。
+
+官方 Skill 随同包保存在
+=$out/share/douyin-open-cli/skills/douyin-open-cli/=，不自动安装到 Agent 的
+可写/只读 Skill 目录。普通使用无需额外接入；如后续需要接入，单独声明目标目录。
+任何发布、评论、消息等业务写入都需要用户另行授权。
+
+* 安装验证（2026-12-05）
+
+官方归档校验、Nix 包构建、构建内隔离 HOME 的版本/帮助检查、重点 Statix
+和 desktop 求值、=make build HOST=desktop= 完整系统构建通过。
+Home Manager generation 已构建，DRY_RUN 无冲突，
+随后使用 =activate --driver-version 1= 完成用户级激活。新登录 Bash 中
+=command -v douyin-open-cli= 指向 =~/.local/bin/douyin-open-cli=，最终解析到
+Nix store；=--version= 为 =1.0.12=，=--help= 正常。
+
+当前会话 =NoNewPrivs= 阻止 sudo，未切换 NixOS 系统 profile；用户级安装
+已经可用。不发起登录或业务请求，不重启机器或 Orca。

@@ -175,6 +175,10 @@
         in {
           configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
           douyin-data-review = pkgs.callPackage ./packages/douyin-data-review.nix { };
+          douyin-open-cli = (import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "douyin-open-cli";
+          }).callPackage ./packages/douyin-open-cli.nix { };
           hypruse = import ./packages/hypruse.nix {
             inherit (inputs) hypruse;
             inherit system;

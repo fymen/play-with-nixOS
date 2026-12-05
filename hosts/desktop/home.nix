@@ -9,6 +9,7 @@
 let
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
   orca-ade = pkgs.callPackage ../../packages/orca-ade.nix { };
+  douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -160,6 +161,7 @@ in
 
   # Preserve Orca's mutable account/session data in ~/.config/orca.
   home.file.".local/bin/orca-ade".source = lib.getExe orca-ade;
+  home.file.".local/bin/douyin-open-cli".source = lib.getExe douyin-open-cli;
   home.file.".local/share/applications/orca-ade.desktop".source = "${orca-ade}/share/applications/orca-ade.desktop";
 
   # The home.packages option allows you to install Nix packages into your
@@ -167,6 +169,7 @@ in
   home.packages = with pkgs; [
     magpie
     orca-ade
+    douyin-open-cli
     devenv
     nix-output-monitor
     nix-tree
