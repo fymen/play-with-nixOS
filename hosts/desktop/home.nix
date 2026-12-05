@@ -10,6 +10,7 @@ let
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
   orca-ade = pkgs.callPackage ../../packages/orca-ade.nix { };
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
+  yxer = pkgs.callPackage ../../packages/yxer.nix { };
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -162,6 +163,7 @@ in
   # Preserve Orca's mutable account/session data in ~/.config/orca.
   home.file.".local/bin/orca-ade".source = lib.getExe orca-ade;
   home.file.".local/bin/douyin-open-cli".source = lib.getExe douyin-open-cli;
+  home.file.".local/bin/yxer".source = lib.getExe yxer;
   # Also expose bwrap to existing Orca FHS processes via their inherited PATH.
   home.file.".local/bin/bwrap".source = lib.getExe pkgs.bubblewrap;
   home.file.".local/share/applications/orca-ade.desktop".source = "${orca-ade}/share/applications/orca-ade.desktop";
@@ -172,6 +174,7 @@ in
     magpie
     orca-ade
     douyin-open-cli
+    yxer
     bubblewrap
     devenv
     nix-output-monitor

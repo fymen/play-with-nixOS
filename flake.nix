@@ -179,6 +179,10 @@
             inherit system;
             config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "douyin-open-cli";
           }).callPackage ./packages/douyin-open-cli.nix { };
+          yxer = (import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "yxer";
+          }).callPackage ./packages/yxer.nix { };
           hypruse = import ./packages/hypruse.nix {
             inherit (inputs) hypruse;
             inherit system;

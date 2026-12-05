@@ -1,0 +1,74 @@
+#+TITLE: 蚁小二 yxer 的 Nix 安装
+
+* 发行来源
+
+=packages/yxer.nix= 固定蚁小二 =yxer 3.2.39= 的 Linux amd64 原生程序，
+它与官方抖音 =douyin-open-cli= 是不同工具。
+
+核实日期：2026-12-05。[[https://registry.npmjs.org/@yixiaoermail/cli/3.2.39][npm 版本元数据]]
+声明包 =@yixiaoermail/cli=，其 =yxerDownloadRootUrl= 为
+=https://yixiaoer-lite-asserts.tos-cn-shanghai.volces.com/yxer/releases=。
+安装器将版本映射到该目录的 =v3.2.39/=，Linux x64 对应
+=yxer-cli-3.2.39-linux-amd64.tar.gz=。
+
+已重新下载 npm tarball，验证 registry 元数据的 SHA-512 integrity；
+其中 =package/checksums.txt= 与[[https://yixiaoer-lite-asserts.tos-cn-shanghai.volces.com/yxer/releases/v3.2.39/checksums.txt][远端版本校验清单]]完全一致。
+重新下载的平台归档 SHA-256 为
+=185df6c5f19b3bd3d5a2771870562c2e15f1b8014254d9c3a98ec186907e8963=，
+与两份清单匹配。校验用于固定内容，不能独立证明发布者身份。
+
+发行归档包含静态 Go 可执行文件；Nix 直接安装它，不运行 npm 的
+=postinstall=、下载器或 Node 启动器。npm 声明 =UNLICENSED=，包标为 unfree。
+
+* 安装与使用
+
+desktop 的 =home.packages= 安装此包；Home Manager 同时声明
+=~/.local/bin/yxer= 指向同一个 Nix store 程序。现有 Orca FHS 的 PATH
+已经包含 =~/.local/bin=，无需重启 Orca，也不依赖旧的 =/tmp/= 临时解包。
+该主机 =useUserPackages=true=，用户级激活可先提供此链接；系统 profile
+中的包入口要等下次 NixOS 激活才刷新。
+
+#+begin_src sh
+nix build --no-update-lock-file --no-link .#yxer
+command -v yxer
+yxer --version
+#+end_src
+
+不覆盖 HOME 或认证目录，保留现有 =~/.yxer= 配置和凭据，不将其纳入
+Nix store，也不自动登录、初始化或重置配置。
+
+=second-edition/scripts/publish-douyin.py= 默认读取
+=YXER_BIN=，未设置时调用裸命令 =yxer=；安装后默认命令即可解析稳定入口。
+也可明确设置 =YXER_BIN="$HOME/.local/bin/yxer"=。定时任务若使用最小 PATH，
+应显式传该变量或相应 =--yxer= 参数。旧会话中如已设置临时路径覆盖，
+需在该会话中调整该变量。
+
+仅通过版本、帮助和命令解析验证安装。不要运行发布脚本预检、=validate=、
+=publish --dry-run= 或 =upload= 来验证安装，因为可能产生外部写入。
+
+* 更新
+
+核对 npm 官方包新版本的元数据、安装器中的平台地址、版本校验清单和归档，
+更新 derivation 的 =version=、=hash= 及本文记录，再构建、验证并激活。
+不需要刷新 flake.lock。
+
+=yxer update --help= 将自升级描述为 npm 安装场景；本安装没有 npm 管理层，
+不要用 =npm install -g= 或 =yxer update= 覆盖它。二进制固定在只读 Nix store，
+升级通过上述 Nix 流程完成。Skill 接入属于单独配置，本次不执行 =skill sync=。
+
+* 验证记录（2026-12-05）
+
+包构建的隔离 HOME 版本/帮助检查、Statix、desktop 求值及
+=make build HOST=desktop= 完整构建均通过。Home Manager generation
+已构建，DRY_RUN 通过，随后用户级 =activate --driver-version 1= 成功。
+未切换系统 profile、重启机器或 Orca。
+
+新登录 Bash 和新建的 Orca FHS 终端均解析到 =~/.local/bin/yxer=，
+最终目标为 =/nix/store/pinja9s6gnx3jizb8icgykvpyh3qqicp-yxer-3.2.39/bin/yxer=。
+版本输出为 =3.2.39=。Orca FHS 中以 Python 按 second-edition 相同规则
+解析 =os.environ.get("YXER_BIN", "yxer")= 并仅执行 =--version=，通过。
+另只读核对现存六个 Codex 进程的 PATH，在各自文件系统视图中均能找到
+上述稳定入口；未额外启动新 Codex 对话或调用模型来验证。
+
+=~/.yxer= 和其 =config.json= 的权限、大小、修改时间在激活前后相同，
+未读取配置内容。没有运行登录、账号查询、上传、发布预检或业务发布命令。
