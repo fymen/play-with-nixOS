@@ -162,6 +162,8 @@ in
   # Preserve Orca's mutable account/session data in ~/.config/orca.
   home.file.".local/bin/orca-ade".source = lib.getExe orca-ade;
   home.file.".local/bin/douyin-open-cli".source = lib.getExe douyin-open-cli;
+  # Also expose bwrap to existing Orca FHS processes via their inherited PATH.
+  home.file.".local/bin/bwrap".source = lib.getExe pkgs.bubblewrap;
   home.file.".local/share/applications/orca-ade.desktop".source = "${orca-ade}/share/applications/orca-ade.desktop";
 
   # The home.packages option allows you to install Nix packages into your
@@ -170,6 +172,7 @@ in
     magpie
     orca-ade
     douyin-open-cli
+    bubblewrap
     devenv
     nix-output-monitor
     nix-tree
