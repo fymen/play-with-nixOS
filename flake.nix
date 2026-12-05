@@ -180,6 +180,10 @@
             inherit system;
           };
           magpie = pkgs.callPackage ./packages/magpie.nix { };
+          orca-ade = (import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "orca-ade";
+          }).callPackage ./packages/orca-ade.nix { };
           v2raya = pkgs.callPackage ./packages/v2raya.nix { };
           wofi-pass = pkgs.callPackage ./packages/wofi-pass.nix { };
         };

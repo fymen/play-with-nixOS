@@ -783,8 +783,9 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
   :if (not noninteractive)
   :custom
   (fcitx-use-dbus 'fcitx5)
-  (fcitx-remote-command "fcitx5-remote")
   :config
+  ;; This is a defvar, not a defcustom; :custom does not set it on first load.
+  (setq fcitx-remote-command "fcitx5-remote")
   (fcitx-aggressive-setup)
   (fcitx-prefix-keys-add "M-s"))
 #+end_src
@@ -2243,6 +2244,8 @@ QT_QPA_PLATFORM=wayland flameshot gui --raw > \"$tmp\" &&
       buffer)))
 
 (use-package meta-agent-shell
+  ;; CLI helpers call these functions through emacsclient before any M-x command.
+  :demand t
   :commands (meta-agent-shell-start
              meta-agent-shell-start-dispatcher
              meta-agent-shell-jump-to-dispatcher)
