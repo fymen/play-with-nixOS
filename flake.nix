@@ -91,6 +91,7 @@
           useStylix = false;
           useAgenix = true;
           allowSystemSubstitutes = true;
+          useComin = true;
         };
         racknerd-vps = {
           system = "x86_64-linux";
@@ -99,6 +100,7 @@
           useStylix = false;
           useAgenix = true;
           allowSystemSubstitutes = true;
+          useComin = true;
         };
         "104-vps" = {
           system = "x86_64-linux";
@@ -107,11 +109,12 @@
           useStylix = false;
           useAgenix = true;
           allowSystemSubstitutes = true;
+          useComin = true;
         };
       };
 
       # Helper function to create NixOS configuration
-      mkHost = hostname: { system, username, useHomeManager, useStylix, useAgenix, allowSystemSubstitutes ? false }:
+      mkHost = hostname: { system, username, useHomeManager, useStylix, useAgenix, allowSystemSubstitutes ? false, useComin ? false }:
         nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = {
@@ -124,6 +127,19 @@
           ++ nixpkgs.lib.optionals allowSystemSubstitutes [
             # Reuse complete systems published by the VPS cache workflow.
             { system.systemBuilderArgs.allowSubstitutes = true; }
+          ]
+          ++ nixpkgs.lib.optionals useComin [
+            inputs.comin.nixosModules.comin
+            {
+              services.comin = {
+                enable = true;
+                remotes = [{
+                  name = "origin";
+                  url = "https://github.com/fymen/play-with-nixOS.git";
+                  branches.main.name = "deploy/${hostname}";
+                }];
+              };
+            }
           ]
           ++ nixpkgs.lib.optionals useStylix [
             inputs.stylix.nixosModules.stylix

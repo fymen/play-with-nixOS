@@ -1,4 +1,4 @@
-{config, inputs, lib, pkgs, ...}: let
+{config, lib, pkgs, ...}: let
   relayCredential = config.age.secrets.relay-xray;
   tunnelCredential = config.age.secrets.relay-tunnel-token;
   xray = lib.getExe pkgs.xray;
@@ -7,7 +7,6 @@ in {
   imports = [
     ./hardware-configuration.nix
     ../../system/system.nix
-    inputs.comin.nixosModules.comin
   ];
 
   networking = {
@@ -43,14 +42,6 @@ in {
   };
 
   services = {
-    comin = {
-      enable = true;
-      remotes = [{
-        name = "origin";
-        url = "https://github.com/fymen/play-with-nixOS.git";
-        branches.main.name = "deploy/104-vps";
-      }];
-    };
     qemuGuest.enable = true;
     resolved.enable = true;
     openssh = {

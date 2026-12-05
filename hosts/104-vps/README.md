@@ -17,9 +17,10 @@ provider's QEMU guest agent is enabled.
 
 The VPS cache workflow builds all four VPS systems on `master` and uploads
 their closures to `fymen.cachix.org` using the repository's
-`CACHIX_AUTH_TOKEN`. After all cache jobs succeed, it advances
-`deploy/104-vps` to the cached commit. Comin on RakSmart polls that branch
-every minute and switches to its `104-vps` configuration.
+`CACHIX_AUTH_TOKEN`. After all cache jobs succeed, it advances the deployment
+branches for RakSmart, RackNerd, and Oracle to the cached commit. Comin on
+RakSmart polls `deploy/104-vps` every minute and switches to its `104-vps`
+configuration.
 
 Once the first workflow run has published the deployment branch, bootstrap
 Comin with `make deploy HOST=104-vps` from the same revision and check

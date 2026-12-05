@@ -57,9 +57,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - name: Advance RakSmart deployment branch
+      - name: Advance VPS deployment branches
         run: |
           master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
           if [[ "$master" == "$GITHUB_SHA" ]]; then
-            git push origin "$GITHUB_SHA:refs/heads/deploy/104-vps"
+            git push --atomic origin \
+              "$GITHUB_SHA:refs/heads/deploy/104-vps" \
+              "$GITHUB_SHA:refs/heads/deploy/oracle-vps" \
+              "$GITHUB_SHA:refs/heads/deploy/racknerd-vps"
           fi
