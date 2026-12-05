@@ -161,6 +161,7 @@ in
   # environment.
   home.packages = with pkgs; [
     magpie
+    devenv
     nix-output-monitor
     nix-tree
     nil
