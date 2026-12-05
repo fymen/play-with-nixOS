@@ -82,6 +82,7 @@
           useHomeManager = true;
           useStylix = false;
           useAgenix = false;
+          allowSystemSubstitutes = true;
         };
         oracle-vps = {
           system = "x86_64-linux";
@@ -89,6 +90,7 @@
           useHomeManager = true;
           useStylix = false;
           useAgenix = true;
+          allowSystemSubstitutes = true;
         };
         racknerd-vps = {
           system = "x86_64-linux";
@@ -96,6 +98,7 @@
           useHomeManager = false;
           useStylix = false;
           useAgenix = true;
+          allowSystemSubstitutes = true;
         };
         "104-vps" = {
           system = "x86_64-linux";
@@ -103,11 +106,12 @@
           useHomeManager = false;
           useStylix = false;
           useAgenix = true;
+          allowSystemSubstitutes = true;
         };
       };
 
       # Helper function to create NixOS configuration
-      mkHost = hostname: { system, username, useHomeManager, useStylix, useAgenix }:
+      mkHost = hostname: { system, username, useHomeManager, useStylix, useAgenix, allowSystemSubstitutes ? false }:
         nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = {
@@ -116,6 +120,10 @@
           };
           modules = [
             ./hosts/${hostname}/configuration.nix
+          ]
+          ++ nixpkgs.lib.optionals allowSystemSubstitutes [
+            # Reuse complete systems published by the VPS cache workflow.
+            { system.systemBuilderArgs.allowSubstitutes = true; }
           ]
           ++ nixpkgs.lib.optionals useStylix [
             inputs.stylix.nixosModules.stylix
