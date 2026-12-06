@@ -175,9 +175,23 @@
         in {
           configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
           douyin-data-review = pkgs.callPackage ./packages/douyin-data-review.nix { };
+          douyin-open-cli = (import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "douyin-open-cli";
+          }).callPackage ./packages/douyin-open-cli.nix { };
+          yxer = (import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "yxer";
+          }).callPackage ./packages/yxer.nix { };
           hypruse = import ./packages/hypruse.nix {
             inherit (inputs) hypruse;
             inherit system;
+          };
+          strata-qwen4-service = import ./packages/strata-qwen4-service.nix {
+            pkgs = import nixpkgs {
+              inherit system;
+              config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "strata-q4-lite-cuda13";
+            };
           };
           magpie = pkgs.callPackage ./packages/magpie.nix { };
           orca-ade = (import nixpkgs {
@@ -204,7 +218,6 @@
         let pkgs = import nixpkgs { system = "x86_64-linux"; };
         in pkgs.runCommand "bootstrap-config-lint" { nativeBuildInputs = [ pkgs.statix ]; } ''
           statix check ${./config/misc.nix}
-          statix check ${./config/daily-report.nix}
           touch "$out"
         '';
 

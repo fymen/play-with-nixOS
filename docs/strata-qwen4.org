@@ -1,0 +1,107 @@
+#+TITLE: Desktop Strata and Hermes
+
+* Runtime
+
+Strata runs as the desktop user's lingering systemd service, =strata-qwen4=.
+Its OpenAI compatible endpoint is =http://127.0.0.1:8095/v1= and the served
+model is =qwen4-35b-a3b-compact=. The Compact and PLE-Q4 weights remain in
+=~/.local/share/strata-qwen4/models=. The launcher prepares 65,536 tokens with
+=k8v4= KV cache and one inference slot. It serves only on loopback.
+
+Hermes uses the named =strata= provider in =config/hermes.nix=, with a
+1,024 token output cap per request. The =codex-luna= alias retains the original
+OAuth route as a manual option. The existing auxiliary compression route still
+uses Codex.
+
+* Prepare a fresh installation
+
+Place these two files from the fixed [[https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/e41f3637798568c4e0f7844bf14c217bbbe0f69e][Hugging Face revision]] in
+=~/.local/share/strata-qwen4/models/=:
+
+- =Qwen4-35B-A3B-Compact.strata=
+- =Qwen4-35B-A3B-PLE-Q4.gguf=
+
+Build the launcher with =nix build --no-update-lock-file .#strata-qwen4-service=,
+then run =./result/bin/strata-qwen4 prepare= (or =strata-qwen4 prepare= if it is
+already installed). Nix fetches and verifies the four pinned tokenizer
+resources at build time. The launcher verifies the two weights and prepares
+the profile and tokenizer locally. Preparation neither downloads model files
+nor starts inference.
+
+To check the fresh preparation path using the existing weight files, run
+the following after building the launcher. On Linux this runs the check with
+an isolated network namespace and a temporary home containing only weight
+symlinks.
+
+#+begin_src sh
+unshare --user --map-root-user --net \
+  bash scripts/check-strata-qwen4-prepare.sh ./result/bin/strata-qwen4 \
+  ~/.local/share/strata-qwen4/models
+#+end_src
+
+* Verification on the RTX 4070 Ti SUPER
+
+The OpenAI API reported 65,536 tokens. The engine kept all experts on GPU and
+reported up to 0.51 GiB of KV cache. Tests with synthetic prompts of 8,328,
+31,928, and 65,427 input tokens all recovered record codes placed at the
+beginning, middle, and end. At 65,427 input tokens, first text arrived in 17.45
+seconds and the request finished normally after 21 output tokens. A 66,023
+token prompt returned HTTP 400 with an explicit context error.
+
+Peak sampled GPU usage was 15,185 MiB across the host. Systemd reported about
+14.94 GiB peak service memory including file cache and zero peak service swap.
+The isolated Hermes CLI completed Chinese chat and a read-only =todo_list=
+call with empty arguments and a successful tool response. These tests cover
+short chat, long prompt ingestion, and a minimal tool loop.
+
+** Desktop VRAM reserve
+
+The user unit passes =--vram-reserve 2304= to the engine on start. This
+sets a target for the engine's allocation decisions. Other clients or
+workspaces can still change the card's free memory.
+
+On the existing desktop workload, the 16,376 MiB card had 964 MiB free
+before the restart. It had 2,958–2,978 MiB free at ready idle, 2,942 MiB
+at the short-request sample, and 2,452–2,878 MiB during the staged long
+requests. Peak device use during the long requests was 13,535 MiB.
+The server still loaded all 10,240 experts (8 GiB) on GPU with zero
+pinned host expert bytes at load. Packed S8 copies fell from 1.44 GiB to
+zero. The window remained 65,536 with =k8v4=, one slot.
+
+At 65,427 input tokens, the model returned all three record codes again.
+First text took 17.53 s (previously 17.45 s), and the full request took
+17.70 s (previously 17.62 s). Short Chinese first text took 99 ms
+(previously 115 ms); decode was 125.8 tok/s (previously 124.7 tok/s).
+System available RAM stayed above 18.6 GiB, service swap stayed at
+zero, and system swap writes rose by about 1 MiB at restart, then held
+steady through the test.
+
+Restore the pre-reserve 64K profile and restart while keeping Hermes
+compatible with:
+
+#+begin_src sh
+~/.local/share/strata-qwen4/rollback-vram-a/restore
+#+end_src
+
+That script leaves a local override of the unit's reserve setting.
+To go back to the Nix default of 2,304 MiB, remove that override and
+restart:
+
+#+begin_src sh
+rm ~/.local/share/strata-qwen4/vram-override.env
+systemctl --user restart strata-qwen4
+#+end_src
+
+* Rollback on desktop
+
+Restore the original 4K Strata profile and restart the service with:
+
+#+begin_src sh
+~/.local/share/strata-qwen4/rollback-4k/restore
+#+end_src
+
+Hermes requires a real window of at least 64,000 tokens on this provider.
+Before using the 4K profile with Hermes, select =/model codex-luna= for the
+session. To restore the old Hermes default persistently, revert the switch
+commit and activate desktop, then restore the 4K profile. The original model
+weights and OAuth credential store are reused.

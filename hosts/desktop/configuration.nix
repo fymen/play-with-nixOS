@@ -91,7 +91,8 @@ in
     })
   ];
   services.llama-cpp = {
-    enable = true;
+    # Strata serves Qwen4 on port 8095. Keep the router settings for rollback.
+    enable = false;
     package = pkgs.llama-cpp-minicpm;
     settings = {
       host = "127.0.0.1";
