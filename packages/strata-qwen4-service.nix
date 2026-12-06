@@ -55,6 +55,7 @@ let
   unit = pkgs.writeTextDir "share/systemd/user/strata-qwen4.service" ''
     [Unit]
     Description=Strata Qwen4 local inference
+    ConditionPathExists=%h/.local/share/strata-qwen4/control/strata-qwen4-35b-a3b-compact.json
 
     [Service]
     ExecStart=${launcher}/bin/strata-qwen4 serve

@@ -11,6 +11,8 @@ let
   orca-ade = pkgs.callPackage ../../packages/orca-ade.nix { };
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   yxer = pkgs.callPackage ../../packages/yxer.nix { };
+  strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
+  strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -175,7 +177,7 @@ in
     orca-ade
     douyin-open-cli
     yxer
-    (import ../../packages/strata-qwen4-service.nix { inherit pkgs; })
+    strataQwen4
     bubblewrap
     devenv
     nix-output-monitor
@@ -286,6 +288,10 @@ in
 
     inkscape
   ];
+
+  xdg.configFile."systemd/user/strata-qwen4.service".source = strataUnit;
+  # The desktop user's lingering manager reaches default.target at boot.
+  xdg.configFile."systemd/user/default.target.wants/strata-qwen4.service".source = strataUnit;
 
   services.udiskie = {
     enable = true;
