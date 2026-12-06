@@ -25,7 +25,6 @@ in
 {
   imports = [
     ../../config/hermes.nix
-    ../../config/daily-report.nix
     ../../config/voxtype.nix
     inputs.omp.homeManagerModules.default
     ../../config/desktop-home.nix

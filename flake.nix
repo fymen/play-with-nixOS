@@ -218,7 +218,6 @@
         let pkgs = import nixpkgs { system = "x86_64-linux"; };
         in pkgs.runCommand "bootstrap-config-lint" { nativeBuildInputs = [ pkgs.statix ]; } ''
           statix check ${./config/misc.nix}
-          statix check ${./config/daily-report.nix}
           touch "$out"
         '';
 

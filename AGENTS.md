@@ -94,7 +94,7 @@ rollback history. Do not use updates or cleanup as validation.
 - `Makefile`: command side effects and deployment defaults.
 - `hosts/<host>/{configuration,home,variables}.nix`: relevant host wiring where present.
 - `config/emacs/{default.nix,emacs.org}`: Emacs packaging and literate source.
-- `config/{hermes,daily-report,misc}.nix`: runtime dependency injection, scheduler
+- `config/{hermes,misc}.nix`: runtime dependency injection, scheduler
   activation, and graphical-login repository bootstrap. Existing clone paths are preserved.
 - `hosts/<host>/secrets/default.nix`: encrypted secret references where present.
 
@@ -118,7 +118,7 @@ untracked new files.
   mocked HTTP/model/subprocess/adapter calls. Tests must remain offline and avoid
   real login, message delivery, or persistent user-state writes.
 - Flake `script-tests` supplies Python dependencies, isolates `HOME`, and disables
-  bytecode. `bootstrap-lint` checks only `config/misc.nix` and `config/daily-report.nix`;
+  bytecode. `bootstrap-lint` checks only `config/misc.nix`;
   it is not repository-wide lint. No coverage threshold is configured.
 - Run the narrowest relevant test, then evaluate/build affected hosts. Shared
   modules may require multiple hosts. Full system builds are separate from

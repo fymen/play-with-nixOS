@@ -11,7 +11,7 @@ model is =qwen4-35b-a3b-compact=. The Compact and PLE-Q4 weights remain in
 Hermes uses the named =strata= provider in =config/hermes.nix=, with a
 1,024 token output cap per request. The =codex-luna= alias retains the original
 OAuth route as a manual option. The existing auxiliary compression route still
-uses Codex. The daily report still depends on the llama.cpp router on port 8080.
+uses Codex.
 
 * Verification on the RTX 4070 Ti SUPER
 
