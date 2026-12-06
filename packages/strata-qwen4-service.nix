@@ -6,7 +6,7 @@ let
   engine = pkgs.callPackage ./strata-q4-lite.nix { };
   launcher = pkgs.writeShellApplication {
     name = "strata-qwen4";
-    runtimeInputs = [ pkgs.coreutils ];
+    runtimeInputs = [ pkgs.coreutils pkgs.jq ];
     text = ''
       umask 077
       export PATH="$PATH:/run/current-system/sw/bin"
@@ -42,6 +42,29 @@ let
             --host 127.0.0.1 --port 8095 --no-browser --no-start --yes
           ;;
         serve)
+          reserve="''${STRATA_NIX_VRAM_RESERVE_MIB:-}"
+          if [[ -n "$reserve" ]]; then
+            [[ "$reserve" =~ ^[0-9]+$ ]] || {
+              printf 'STRATA_NIX_VRAM_RESERVE_MIB must be an integer\n' >&2
+              exit 2
+            }
+            temp="$(mktemp "$profile.XXXXXX")"
+            trap 'rm -f -- "$temp"' EXIT
+            jq --arg reserve "$reserve" '
+              def reserve_flag: . == "--vram-reserve" or . == "--vram-reserve-mib";
+              def strip_reserve:
+                . as $args | [
+                  range(0; length) as $i
+                  | select(($args[$i] | reserve_flag | not)
+                      and ($i == 0 or ($args[$i - 1] | reserve_flag | not)))
+                  | $args[$i]
+                ];
+              .args |= (strip_reserve + ["--vram-reserve", $reserve])
+              | if has("user_args") then .user_args |= strip_reserve else . end
+            ' "$profile" > "$temp"
+            mv -f -- "$temp" "$profile"
+            trap - EXIT
+          fi
           exec "${control}/bin/strata" serve --profile "$profile" \
             --host 127.0.0.1 --port 8095 --parallel 1 --offline "''${@:2}"
           ;;
@@ -58,6 +81,8 @@ let
     ConditionPathExists=%h/.local/share/strata-qwen4/control/strata-qwen4-35b-a3b-compact.json
 
     [Service]
+    Environment=STRATA_NIX_VRAM_RESERVE_MIB=2304
+    EnvironmentFile=-%h/.local/share/strata-qwen4/vram-override.env
     ExecStart=${launcher}/bin/strata-qwen4 serve
     UMask=0077
     NoNewPrivileges=yes

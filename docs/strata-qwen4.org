@@ -28,6 +28,44 @@ The isolated Hermes CLI completed Chinese chat and a read-only =todo_list=
 call with empty arguments and a successful tool response. These tests cover
 short chat, long prompt ingestion, and a minimal tool loop.
 
+** Desktop VRAM reserve
+
+The user unit passes =--vram-reserve 2304= to the engine on start. This
+sets a target for the engine's allocation decisions. Other clients or
+workspaces can still change the card's free memory.
+
+On the existing desktop workload, the 16,376 MiB card had 964 MiB free
+before the restart. It had 2,958–2,978 MiB free at ready idle, 2,942 MiB
+at the short-request sample, and 2,452–2,878 MiB during the staged long
+requests. Peak device use during the long requests was 13,535 MiB.
+The server still loaded all 10,240 experts (8 GiB) on GPU with zero
+pinned host expert bytes at load. Packed S8 copies fell from 1.44 GiB to
+zero. The window remained 65,536 with =k8v4=, one slot.
+
+At 65,427 input tokens, the model returned all three record codes again.
+First text took 17.53 s (previously 17.45 s), and the full request took
+17.70 s (previously 17.62 s). Short Chinese first text took 99 ms
+(previously 115 ms); decode was 125.8 tok/s (previously 124.7 tok/s).
+System available RAM stayed above 18.6 GiB, service swap stayed at
+zero, and system swap writes rose by about 1 MiB at restart, then held
+steady through the test.
+
+Restore the pre-reserve 64K profile and restart while keeping Hermes
+compatible with:
+
+#+begin_src sh
+~/.local/share/strata-qwen4/rollback-vram-a/restore
+#+end_src
+
+That script leaves a local override of the unit's reserve setting.
+To go back to the Nix default of 2,304 MiB, remove that override and
+restart:
+
+#+begin_src sh
+rm ~/.local/share/strata-qwen4/vram-override.env
+systemctl --user restart strata-qwen4
+#+end_src
+
 * Rollback on desktop
 
 Restore the original 4K Strata profile and restart the service with:
