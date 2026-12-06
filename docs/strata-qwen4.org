@@ -13,6 +13,32 @@ Hermes uses the named =strata= provider in =config/hermes.nix=, with a
 OAuth route as a manual option. The existing auxiliary compression route still
 uses Codex.
 
+* Prepare a fresh installation
+
+Place these two files from the fixed [[https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/e41f3637798568c4e0f7844bf14c217bbbe0f69e][Hugging Face revision]] in
+=~/.local/share/strata-qwen4/models/=:
+
+- =Qwen4-35B-A3B-Compact.strata=
+- =Qwen4-35B-A3B-PLE-Q4.gguf=
+
+Build the launcher with =nix build --no-update-lock-file .#strata-qwen4-service=,
+then run =./result/bin/strata-qwen4 prepare= (or =strata-qwen4 prepare= if it is
+already installed). Nix fetches and verifies the four pinned tokenizer
+resources at build time. The launcher verifies the two weights and prepares
+the profile and tokenizer locally. Preparation neither downloads model files
+nor starts inference.
+
+To check the fresh preparation path using the existing weight files, run
+the following after building the launcher. On Linux this runs the check with
+an isolated network namespace and a temporary home containing only weight
+symlinks.
+
+#+begin_src sh
+unshare --user --map-root-user --net \
+  bash scripts/check-strata-qwen4-prepare.sh ./result/bin/strata-qwen4 \
+  ~/.local/share/strata-qwen4/models
+#+end_src
+
 * Verification on the RTX 4070 Ti SUPER
 
 The OpenAI API reported 65,536 tokens. The engine kept all experts on GPU and
