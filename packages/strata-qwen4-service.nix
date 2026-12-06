@@ -37,7 +37,7 @@ let
             "${control}/share/strata/control/setup.py" \
             --family qwen4-35b-a3b --model Compact --ple q4 \
             --gguf-dir "$data/models" --data-dir "$data" \
-            --backend cuda --cuda 13 --context 4096 --parallel 1 \
+            --backend cuda --cuda 13 --context 65536 --kv k8v4 --parallel 1 \
             --vision no --mtp off --loop off --effort off \
             --host 127.0.0.1 --port 8095 --no-browser --no-start --yes
           ;;

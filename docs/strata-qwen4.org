@@ -1,0 +1,43 @@
+#+TITLE: Desktop Strata and Hermes
+
+* Runtime
+
+Strata runs as the desktop user's lingering systemd service, =strata-qwen4=.
+Its OpenAI compatible endpoint is =http://127.0.0.1:8095/v1= and the served
+model is =qwen4-35b-a3b-compact=. The Compact and PLE-Q4 weights remain in
+=~/.local/share/strata-qwen4/models=. The launcher prepares 65,536 tokens with
+=k8v4= KV cache and one inference slot. It serves only on loopback.
+
+Hermes uses the named =strata= provider in =config/hermes.nix=, with a
+1,024 token output cap per request. The =codex-luna= alias retains the original
+OAuth route as a manual option. The existing auxiliary compression route still
+uses Codex. The daily report still depends on the llama.cpp router on port 8080.
+
+* Verification on the RTX 4070 Ti SUPER
+
+The OpenAI API reported 65,536 tokens. The engine kept all experts on GPU and
+reported up to 0.51 GiB of KV cache. Tests with synthetic prompts of 8,328,
+31,928, and 65,427 input tokens all recovered record codes placed at the
+beginning, middle, and end. At 65,427 input tokens, first text arrived in 17.45
+seconds and the request finished normally after 21 output tokens. A 66,023
+token prompt returned HTTP 400 with an explicit context error.
+
+Peak sampled GPU usage was 15,185 MiB across the host. Systemd reported about
+14.94 GiB peak service memory including file cache and zero peak service swap.
+The isolated Hermes CLI completed Chinese chat and a read-only =todo_list=
+call with empty arguments and a successful tool response. These tests cover
+short chat, long prompt ingestion, and a minimal tool loop.
+
+* Rollback on desktop
+
+Restore the original 4K Strata profile and restart the service with:
+
+#+begin_src sh
+~/.local/share/strata-qwen4/rollback-4k/restore
+#+end_src
+
+Hermes requires a real window of at least 64,000 tokens on this provider.
+Before using the 4K profile with Hermes, select =/model codex-luna= for the
+session. To restore the old Hermes default persistently, revert the switch
+commit and activate desktop, then restore the 4K profile. The original model
+weights and OAuth credential store are reused.

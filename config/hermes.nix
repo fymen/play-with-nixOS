@@ -1,6 +1,9 @@
 { config, inputs, lib, osConfig, pkgs, ... }:
 let
   localLlama = osConfig.services.llama-cpp.settings;
+  strataUrl = "http://127.0.0.1:8095/v1";
+  strataModel = "qwen4-35b-a3b-compact";
+  strataContext = 65536;
   # Audio/CTranslate2 wheels use dlopen. Keep these paths local to Hermes.
   audioLibraries = "${lib.makeLibraryPath [ pkgs.portaudio pkgs.cudaPackages_12.libcublas pkgs.cudaPackages_12.cudnn ]}:/run/opengl-driver/lib";
   hermesWithAudio =
@@ -73,25 +76,36 @@ in
 
     # Deep-merge stable preferences; leave onboarding, OAuth and session state alone.
     settings = {
-      # Use Hermes' native Codex OAuth provider; credentials stay in its auth store.
       model = {
-        default = "gpt-6-luna";
-        provider = "openai-codex";
-        api_mode = "codex_responses";
-        # Clear the previous local-provider values during the settings deep merge.
-        base_url = null;
+        default = strataModel;
+        provider = "strata";
+        api_mode = "chat_completions";
+        base_url = strataUrl;
         api_key = null;
-        context_length = null;
+        context_length = strataContext;
         streaming = true;
       };
 
-      # Inkling and MiniCPM share the local llama.cpp router.
-      # 在 Hermes 里用 /model inkling 切换；context_length 由 Hermes 探测本地端点得到。
-      model_aliases.inkling = {
-        model = "inkling";
-        provider = "custom";
-        base_url = "http://${localLlama.host}:${toString localLlama.port}/v1";
-        api_key = localLlama.api-key;
+      providers.strata = {
+        api = strataUrl;
+        api_mode = "chat_completions";
+        models.${strataModel}.context_length = strataContext;
+        extra_body.max_tokens = 1024;
+      };
+
+      model_aliases = {
+        # OAuth stays in the Hermes credential store.
+        codex-luna = {
+          model = "gpt-6-luna";
+          provider = "openai-codex";
+        };
+        # Clear the old alias from the merged config when its router is disabled.
+        inkling = if osConfig.services.llama-cpp.enable then {
+          model = "inkling";
+          provider = "custom";
+          base_url = "http://${localLlama.host}:${toString localLlama.port}/v1";
+          api_key = localLlama.api-key;
+        } else null;
       };
 
       # computer_use providers are selected separately, not generic plugins.
