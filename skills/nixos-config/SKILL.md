@@ -1,6 +1,6 @@
 ---
 name: nixos-config
-description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager 配置，包括软件包、服务、主机接入、flake 输入和构建故障。用于系统或用户环境配置任务；纯 Emacs Lisp 或桌面交互配置优先使用对应的仓库 skill。
+description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager 配置，包括搜包、软件包、服务、主机接入、flake 输入和构建故障。用于搜包或系统及用户环境配置任务；纯 Emacs Lisp 或桌面交互配置优先使用对应的仓库 skill。
 ---
 
 # NixOS 与 Home Manager 配置
@@ -19,11 +19,17 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 ## 软件包与输入
 
-软件包和选项应匹配 `flake.lock` 锁定的 nixpkgs/Home Manager。检查当前定义或锁定版本的源码；查询远程最新版本只用于明确需要升级的任务。包名变更时同步检查所有受影响的主机。
+软件包和选项应匹配 `flake.lock` 锁定的 nixpkgs/Home Manager。检查当前定义或锁定版本的源码；搜包需要对照当前上游时，将上游结果与锁定版本分开报告。包名变更时同步检查所有受影响的主机。
 
 新增输入时，检查是否需要沿用现有 `inputs.<name>.inputs.nixpkgs.follows` 模式，并只更新任务涉及的输入。修改后检查 `flake.lock` 的 diff，避免顺带刷新其他依赖。
 
 `mysecrets` 是私有 SSH 输入，`flake = false`。agenix 引用在 `hosts/<host>/secrets/default.nix`。保持秘密为加密文件引用，不将解密内容放进仓库或诊断输出。私有输入不可访问时，报告具体受阻步骤，不用占位 secrets 替换真实配置。
+
+### Nix 搜包简报
+
+- 首次回报列明实际检索的来源：项目锁定包集（注明修订或目标平台，如适用）、当前上游、NUR 或其他第三方包集。明确标注未查的来源；按任务范围选取来源。
+- 对每项结论标明实际证据：属性求值确认属性能否解析，源码搜索只说明匹配情况，构建和运行验证分别报告。源码搜索无命中只表示在所查范围未找到匹配。
+- 达到用户指定的停止条件就结束调查。若用户说“无现成包就算了”，报告已查范围与结果，然后停止；自行打包、安装或更改配置需要相应授权。
 
 ## 新增主机
 

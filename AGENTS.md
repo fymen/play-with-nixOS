@@ -5,8 +5,9 @@
 Declarative NixOS systems and Home Manager environments for `desktop`, `laptop`,
 `vps`, `oracle-vps`, `racknerd-vps`, and `104-vps` (all `x86_64-linux`).
 Read [agents.org](agents.org) for detailed guidance and the matching guide under
-`skills/{nixos-config,emacs-config,hyprland-desktop}/SKILL.md`. Current code and
-`Makefile` take precedence over historical documentation.
+`skills/{nixos-config,emacs-config,hyprland-desktop}/SKILL.md`. For package
+searches, follow the [Nix package search brief](skills/nixos-config/SKILL.md#nix-搜包简报).
+Current code and `Makefile` take precedence over historical documentation.
 
 ## File Links in TRAMP Sessions
 
