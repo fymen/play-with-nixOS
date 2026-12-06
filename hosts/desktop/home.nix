@@ -175,6 +175,7 @@ in
     orca-ade
     douyin-open-cli
     yxer
+    (import ../../packages/strata-qwen4-service.nix { inherit pkgs; })
     bubblewrap
     devenv
     nix-output-monitor

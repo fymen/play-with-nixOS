@@ -187,6 +187,12 @@
             inherit (inputs) hypruse;
             inherit system;
           };
+          strata-qwen4-service = import ./packages/strata-qwen4-service.nix {
+            pkgs = import nixpkgs {
+              inherit system;
+              config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "strata-q4-lite-cuda13";
+            };
+          };
           magpie = pkgs.callPackage ./packages/magpie.nix { };
           orca-ade = (import nixpkgs {
             inherit system;
