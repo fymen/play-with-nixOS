@@ -8,7 +8,6 @@
 }:
 let
   magpie = pkgs.callPackage ../../packages/magpie.nix { };
-  orca-ade = pkgs.callPackage ../../packages/orca-ade.nix { };
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   yxer = pkgs.callPackage ../../packages/yxer.nix { };
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
@@ -161,24 +160,16 @@ in
   home.file.".local/share/applications/magpie.desktop".source = "${magpie}/share/applications/magpie.desktop";
   home.file.".local/share/icons/hicolor/scalable/apps/magpie.svg".source = "${magpie}/share/icons/hicolor/scalable/apps/magpie.svg";
 
-  # Preserve Orca's mutable account/session data in ~/.config/orca.
-  home.file.".local/bin/orca-ade".source = lib.getExe orca-ade;
   home.file.".local/bin/douyin-open-cli".source = lib.getExe douyin-open-cli;
   home.file.".local/bin/yxer".source = lib.getExe yxer;
-  # Also expose bwrap to existing Orca FHS processes via their inherited PATH.
-  home.file.".local/bin/bwrap".source = lib.getExe pkgs.bubblewrap;
-  home.file.".local/share/applications/orca-ade.desktop".source = "${orca-ade}/share/applications/orca-ade.desktop";
 
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
     magpie
-    orca-ade
     douyin-open-cli
     yxer
     strataQwen4
-    bubblewrap
-    devenv
     nix-output-monitor
     nix-tree
     nil

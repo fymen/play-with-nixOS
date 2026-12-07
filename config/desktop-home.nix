@@ -1,4 +1,7 @@
 { inputs, lib, username, pkgs, ... }:
+let
+  orca-ade = pkgs.callPackage ../packages/orca-ade.nix { };
+in
 {
   imports = [
     inputs.agent-skills-nix.homeManagerModules.default
@@ -54,7 +57,19 @@
     home = {
       inherit username;
       homeDirectory = "/home/${username}";
-      packages = [ (pkgs.callPackage ../packages/browseros-neo.nix { }) ];
+      packages = [
+        (pkgs.callPackage ../packages/browseros-neo.nix { })
+        orca-ade
+        pkgs.bubblewrap
+        pkgs.devenv
+      ];
+      file = {
+        ".local/bin/orca-ade".source = lib.getExe orca-ade;
+        # Expose bwrap to Orca FHS processes through their inherited PATH.
+        ".local/bin/bwrap".source = lib.getExe pkgs.bubblewrap;
+        ".local/share/applications/orca-ade.desktop".source =
+          "${orca-ade}/share/applications/orca-ade.desktop";
+      };
       sessionVariables.EDITOR = "${pkgs.vim}/bin/vim";
     };
 
