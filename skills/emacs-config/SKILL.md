@@ -17,11 +17,11 @@ description: 修改或排查本仓库 config/emacs/emacs.org 中的 Org 文学�
 
 ## 包与运行时依赖
 
-`default.nix` 使用 `pkgs.emacsWithPackagesFromUsePackage`，其 `config = ./emacs.org`、`alwaysEnsure = true`、`alwaysTangle = true`、`defaultInitFile = true`，底层是 `pkgs.emacs-pgtk`。`desktop` 和 `laptop` 在系统配置中导入 emacs-overlay，并在 Home Manager 中启用 `modules.editors.emacs`。
+`package.nix` 使用 `pkgs.emacsWithPackagesFromUsePackage`，从 `emacs.org` 提取依赖并生成默认 init，启用 `alwaysEnsure`、`alwaysTangle` 和 `defaultInitFile`，底层是 `pkgs.emacs-pgtk`。Home Manager 模块 `default.nix` 和 flake 的 `configured-emacs` 都使用这个包。`desktop` 和 `laptop` 在系统配置中导入 emacs-overlay，并在 Home Manager 中启用 `modules.editors.emacs`。
 
 新增 `use-package` 时，同时考虑 Nix 的声明提取和运行时的 `use-package-always-ensure`。内置或本地库可参考附近声明明确设置 `:ensure nil`；不要仅为消除 trace 而关闭无关包的安装。
 
-`extraEmacsPackages` 当前为空。`cursor-chg`、`popweb` 等还有手写 derivation；定义存在不代表已经进入 Emacs 的 load-path。例如 `popweb` 出现在 `home.packages`，不能仅凭这一点认定 `(require 'popweb)` 可用。排查时分别检查 Nix 包集合、生成的 load-path 与 Org 声明。
+`extraEmacsPackages` 包含 Pilish grammars 和配置声明的 Tree-sitter grammars。`override` 提供仓库固定版本的 Pilish 和 meta-agent-shell。排查其他手写包时，分别检查 Nix 包集合、生成的 load-path 与 Org 声明。
 
 外部命令、语言服务器、字体、Python 依赖或 ACP adapter 等通常需要 Nix 提供；检查 `home.packages` 和调用方后添加到正确层级。不要假设运行中的 Emacs 已获得刚修改的 PATH 或新构建的软件包。
 

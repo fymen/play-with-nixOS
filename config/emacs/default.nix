@@ -87,6 +87,7 @@ in {
 
       texliveSmall
 
+      ditaa
       plantuml
 
       aspell
