@@ -2,7 +2,8 @@
 
 * Runtime
 
-Strata runs as the desktop user's lingering systemd service, =strata-qwen4=.
+When enabled, Strata runs as the desktop user's lingering systemd service,
+=strata-qwen4=.
 Its OpenAI compatible endpoint is =http://127.0.0.1:8095/v1= and the served
 model is =qwen4-35b-a3b-compact=. The Compact and PLE-Q4 weights remain in
 =~/.local/share/strata-qwen4/models=. The launcher prepares 65,536 tokens with
@@ -12,6 +13,25 @@ Hermes uses the named =strata= provider in =config/hermes.nix=, with a
 1,024 token output cap per request. The =codex-luna= alias retains the original
 OAuth route as a manual option. The existing auxiliary compression route still
 uses Codex.
+
+** Temporary pause for Motion rendering
+
+=strataAutostart = false= in [[file:../hosts/desktop/home.nix][desktop Home Manager]] omits both the
+managed unit and its =default.target.wants= link from the next generation.
+The launcher, model weights, 65,536-token profile with Loop off, and
+rollback files are retained.
+
+The running generation keeps its enablement links until activation.
+Stopping the service alone leaves it enabled for the next boot. To remove
+the immediate boot dependency without activating a generation, remove the
+old =~/.config/systemd/user/default.target.wants/strata-qwen4.service= symlink
+and run =systemctl --user daemon-reload=. Activate the paused generation
+when ready to apply the change declaratively.
+
+While Strata is stopped, Hermes's default local model cannot answer.
+After the GPU is available, set =strataAutostart = true= and activate desktop
+to restore auto-start. Start the user unit explicitly if it is still inactive:
+=systemctl --user start strata-qwen4.service=.
 
 * Prepare a fresh installation
 

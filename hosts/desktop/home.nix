@@ -11,6 +11,8 @@ let
   orca-ade = pkgs.callPackage ../../packages/orca-ade.nix { };
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   yxer = pkgs.callPackage ../../packages/yxer.nix { };
+  # Pause Strata while Motion uses the GPU.
+  strataAutostart = false;
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
   cudaPkgs = import inputs.nixpkgs {
@@ -288,9 +290,11 @@ in
     inkscape
   ];
 
-  xdg.configFile."systemd/user/strata-qwen4.service".source = strataUnit;
-  # The desktop user's lingering manager reaches default.target at boot.
-  xdg.configFile."systemd/user/default.target.wants/strata-qwen4.service".source = strataUnit;
+  xdg.configFile = lib.mkIf strataAutostart {
+    "systemd/user/strata-qwen4.service".source = strataUnit;
+    # The desktop user's lingering manager reaches default.target at boot.
+    "systemd/user/default.target.wants/strata-qwen4.service".source = strataUnit;
+  };
 
   services.udiskie = {
     enable = true;
