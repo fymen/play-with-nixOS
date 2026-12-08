@@ -11,8 +11,6 @@
   (menu-bar-mode -1))
 (when (functionp 'set-scroll-bar-mode)
   (set-scroll-bar-mode 'nil))
-(when (functionp 'mouse-wheel-mode)
-  (mouse-wheel-mode -1))
 (when (functionp 'tooltip-mode)
   (tooltip-mode -1))
 (when (functionp 'tool-bar-mode)
@@ -39,8 +37,8 @@
               split-height-threshold 80        ; Split Horizontally by default
               frame-resize-pixelwise t          ; Fine-grained frame resize
               frame-title-format "%f %4 %b %Z %* %10 %I"
-              x-select-enable-clipboard t
-              x-select-enable-primary t)
+              select-enable-clipboard t
+              select-enable-primary t)
 ;; Provide explicit C-S-v clipboard paste on Wayland.
 (defun my/wayland-clipboard-paste ()
   "Insert Wayland clipboard text without relying on GTK selection ownership."
@@ -78,11 +76,8 @@
       initial-scratch-message nil       ; Clean scratch buffer
       recentf-max-saved-items 10000     ; Show more recent files
       ring-bell-function 'ignore        ; Quiet
-      scroll-margin 1                   ; Space between cursor and top/bottom
       sentence-end-double-space nil     ; No double space
       confirm-kill-processes nil        ; Do not confirm, kill processes directly
-      local-elisp-directory             ; Customization of local elisp codes
-      (concat user-emacs-directory "extension/")
       custom-file                       ; Customizations in a separate file
       (concat user-emacs-directory "custom.el"))
 
@@ -99,6 +94,7 @@
       ;; Horizontal Scroll
       hscroll-step 1
       hscroll-margin 1)
+(mouse-wheel-mode 1)
 
 (dolist (mode
          '(abbrev-mode                  ; E.g. sopl -> System.out.println
@@ -806,10 +802,9 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
   (define-key c-mode-map [return] 'newline-and-indent)
   (interactive)
   (c-set-style "K&R")
-  (c-toggle-auto-state)
   (setq c-basic-offset 8)
   (setq indent-tabs-mode nil)
-  (c-toggle-hungry-state)
+  (c-toggle-hungry-state 1)
   (imenu-add-menubar-index)
   (which-function-mode)
   (c-toggle-auto-newline 1)
@@ -821,8 +816,8 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
   (define-key c++-mode-map [(control c) (c)] 'compile)
   (interactive)
   (c-set-style "K&R")
-  (c-toggle-auto-state)
-  (c-toggle-hungry-state)
+  (c-toggle-auto-newline 1)
+  (c-toggle-hungry-state 1)
 
   (setq c++-tab-always-indent t)
   (setq c-basic-offset 4)
@@ -833,7 +828,17 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
 
 (add-hook 'c-mode-hook 'linux-c-mode)
 (add-hook 'c++-mode-hook 'linux-cpp-mode)
-(add-hook 'c++-ts-mode-hook 'linux-cpp-mode)
+
+(defun my/c++-ts-mode-setup ()
+  (c-ts-mode-set-style 'k&r)
+  (setq-local c-ts-indent-offset 4)
+  (setq-local indent-tabs-mode nil)
+  (local-set-key [return] #'newline-and-indent)
+  (local-set-key (kbd "C-c c") #'compile)
+  (imenu-add-menubar-index)
+  (which-function-mode 1))
+
+(add-hook 'c++-ts-mode-hook #'my/c++-ts-mode-setup)
 
 (add-hook 'c-mode-hook 'display-line-numbers-mode)
 (add-hook 'c-ts-mode-hook 'display-line-numbers-mode)
@@ -1015,7 +1020,6 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
          ("C-x 5 b" . consult-buffer-other-frame)  ;; orig. switch-to-buffer-other-frame
          ("C-x t b" . consult-buffer-other-tab)    ;; orig. switch-to-buffer-other-tab
          ("C-x r b" . consult-bookmark)            ;; orig. bookmark-jump
-         ("C-x p b" . consult-projectile-switch-to-buffer)
          ;; Custom M-# bindings for fast register access
          ("M-#" . consult-register-load)
          ("M-'" . consult-register-store)          ;; orig. abbrev-prefix-mark (unrelated)
@@ -1259,28 +1263,6 @@ need to be passed verbatim to shell commands."
   :hook
   (embark-collect-mode . consult-preview-at-point-mode))
 #+end_src
-** Projectile
-#+begin_src emacs-lisp :tangle yes :lexical no
-(use-package projectile
-  :demand t
-  :config
-  (global-set-key (kbd "C-x p") projectile-command-map)
-  (define-key projectile-command-map (kbd "b") #'consult-projectile-switch-to-buffer)
-  (projectile-mode 1)
-  ;; Consult receives roots from Projectile, never project.el.
-  (setq consult-project-function
-        (lambda (_may-prompt)
-          (let ((projectile-require-project-root nil))
-            (projectile-project-root)))))
-
-(use-package consult-projectile
-  :init
-
-  :bind (("C-c p" . consult-projectile)
-         ("C-c o" . consult-projectile-switch-project)
-         ))
-
-#+end_src
 ** Yasnippet
 #+begin_src emacs-lisp :tangle yes
 (use-package yasnippet
@@ -1364,6 +1346,7 @@ need to be passed verbatim to shell commands."
 #+begin_src emacs-lisp :tangle yes
 ;; EditorConfig Emacs Plugin
 (use-package editorconfig
+  :ensure nil
   :hook (after-init . editorconfig-mode))
 #+end_src
 
@@ -1510,7 +1493,8 @@ Use a prefix arg to get regular RET. "
    (latex . t)
    (emacs-lisp . t)
    ))
-(setq org-plantuml-exec-mode 'plantuml
+(setq org-ditaa-default-exec-mode 'ditaa
+      org-plantuml-exec-mode 'plantuml
       org-plantuml-executable-path "plantuml")
 #+end_src
 ** Plantuml
@@ -1820,6 +1804,22 @@ Use a prefix arg to get regular RET. "
           (setq elfeed-show-entry-switch #'my/show-elfeed))))
 #+end_src
 * AGI
+** Rex terminal sessions
+Use =M-x rexel= for a Rex session or =M-x ghostel= for a local terminal.
+Rexel asks before starting a personal Rex server.
+
+#+begin_src emacs-lisp :tangle yes
+(use-package ghostel
+  :commands (ghostel ghostel-project)
+  :init
+  (setq ghostel-module-auto-install nil))
+
+(use-package rexel
+  :commands (rexel rexel-project rexel-attach rexel-new-session rexel-start-server)
+  :init
+  (setq rexel-autostart-server 'ask))
+#+end_src
+
 ** Pi coding agent with Pilish
 Use =C-c x p= or =M-x pilish= from a project directory.  Compose a prompt
 in the input buffer and send it with =C-c C-c=.  Pi and Pilish are managed
@@ -2306,7 +2306,6 @@ QT_QPA_PLATFORM=wayland flameshot gui --raw > \"$tmp\" &&
   (setq savehist-autosave-interval 60)
   (setq savehist-additional-variables
         '(tablist-named-filter
-          projectile-project-command-history
           command-history
           set-variable-value-history
           custom-variable-history
