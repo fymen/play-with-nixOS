@@ -23,6 +23,22 @@ trivialBuild {
       --replace-fail 'agent-shell--enqueue-request' 'agent-shell--prompt-queue-enqueue' \
       --replace-fail 'shell-maker-config' 'shell-maker--config' \
       --replace-fail '(or load-file-name buffer-file-name' '(or load-file-name'
+
+    # A failed emacsclient connection never reaches the Lisp message handler.
+    for command in bin/agent-shell-send bin/agent-shell-ask; do
+      substituteInPlace "$command" \
+        --replace-fail '2>&1)' '2>&1) || {
+    printf "%s\n" "$result" >&2
+    exit 1
+}' \
+        --replace-fail '# Check for errors (emacsclient error or nil return)
+if echo "$result" | grep -q "^error\|^Lisp error"; then
+    echo "ERROR: $result" >&2
+    exit 1
+fi
+
+if [ "$result" = "nil" ]; then' 'if [ "$result" != "t" ]; then'
+    done
   '';
 
   postInstall = ''
