@@ -4,6 +4,7 @@
   },
   "inbounds": [
     {
+      "tag": "websocket",
       "listen": "127.0.0.1",
       "port": 10000,
       "protocol": "vless",
@@ -15,6 +16,22 @@
         "security": "none",
         "wsSettings": {
           "path": "/relay-3d3241950505f0718c40ae44c7a7ae69"
+        }
+      }
+    },
+    {
+      "tag": "reality",
+      "port": 443,
+      "protocol": "vless",
+      "settings": {
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "target": "www.haskell.org:443",
+          "serverNames": ["www.haskell.org"]
         }
       }
     }

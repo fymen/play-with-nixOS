@@ -4,8 +4,11 @@
   pkgs,
   ...
 }: let
+  publicIPv4 = "23.238.90.9";
   directRelay = (builtins.fromJSON (builtins.readFile ./cloudflare.json)).direct_ipv6;
-  relayInbound = builtins.head (builtins.fromJSON (builtins.readFile ./xray-template.json)).inbounds;
+  xrayInbounds = (builtins.fromJSON (builtins.readFile ./xray-template.json)).inbounds;
+  relayInbound = lib.findFirst (inbound: inbound.tag == "websocket") null xrayInbounds;
+  realityInbound = lib.findFirst (inbound: inbound.tag == "reality") null xrayInbounds;
 in {
   imports = [./hardware-configuration.nix ../../system/system.nix];
   networking = {
@@ -13,7 +16,7 @@ in {
     useDHCP = false;
     interfaces.eth0.ipv4.addresses = [
       {
-        address = "23.238.90.9";
+        address = publicIPv4;
         prefixLength = 26;
       }
     ];
@@ -33,6 +36,7 @@ in {
     resolvconf.enable = false;
     firewall.allowedTCPPorts = [22];
     firewall.extraCommands = ''
+      iptables -A nixos-fw -i eth0 -d ${publicIPv4} -p tcp --dport ${toString realityInbound.port} -j nixos-fw-accept
       ip6tables -A nixos-fw -i eth0 -d ${directRelay.content} -p tcp --dport 443 -j nixos-fw-accept
     '';
   };
@@ -90,8 +94,16 @@ in {
     restartTriggers = [./xray-template.json config.age.secrets.cf-relay-xray.file];
     script = ''
       umask 077
-      ${pkgs.jq}/bin/jq --slurpfile secret "$CREDENTIALS_DIRECTORY/clients.json" \
-        '.inbounds[0].settings.clients = $secret[0].clients' \
+      ${pkgs.jq}/bin/jq --arg publicIPv4 "${publicIPv4}" \
+        --slurpfile secret "$CREDENTIALS_DIRECTORY/clients.json" '
+          (.inbounds[] | select(.tag == "websocket")).settings.clients = $secret[0].clients
+          | (.inbounds[] | select(.tag == "reality")) |= (
+              .listen = $publicIPv4
+              | .settings.clients = ($secret[0].clients | map(. + {flow: "xtls-rprx-vision"}))
+              | .streamSettings.realitySettings.privateKey = $secret[0].reality.privateKey
+              | .streamSettings.realitySettings.shortIds = $secret[0].reality.shortIds
+            )
+        ' \
         ${./xray-template.json} > "$RUNTIME_DIRECTORY/config.json"
       ${pkgs.xray}/bin/xray run -test -config "$RUNTIME_DIRECTORY/config.json"
       exec ${pkgs.xray}/bin/xray run -config "$RUNTIME_DIRECTORY/config.json"
@@ -101,6 +113,8 @@ in {
       LoadCredential = "clients.json:${config.age.secrets.cf-relay-xray.path}";
       RuntimeDirectory = "cf-relay-xray";
       RuntimeDirectoryMode = "0700";
+      AmbientCapabilities = ["CAP_NET_BIND_SERVICE"];
+      CapabilityBoundingSet = ["CAP_NET_BIND_SERVICE"];
       Restart = "on-failure";
       RestartSec = 5;
       NoNewPrivileges = true;

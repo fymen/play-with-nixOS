@@ -22,10 +22,10 @@ Clients connect to Cloudflare on port 443 using VLESS, WebSocket and TLS.
 The currently selected client address is `172.67.150.190`. Both TLS SNI and
 WebSocket Host are `relay.buzhengjingquanlun.com`. The UUID and WebSocket
 path are preserved from the Ubuntu deployment. Xray listens on loopback
-port 10000. The VPS firewall exposes SSH and IPv6 TCP port 443.
+port 10000. The VPS firewall exposes SSH and TCP port 443.
 
 `xray-template.json` declares the public Xray configuration. `secrets/xray.age`
-contains its clients. `secrets/tunnel-token.age` authenticates the existing
+contains its clients and REALITY credentials. `secrets/tunnel-token.age` authenticates the existing
 Cloudflare Tunnel. Agenix decrypts using the preserved SSH host key, and
 systemd credentials supply each secret to its DynamicUser service. Re-encrypt
 both secrets when replacing the host key, using `secrets/secrets.nix`.
@@ -51,6 +51,12 @@ ssh root@racknerd-vps journalctl -u cf-relay-tunnel -n 30
 Cloudflare account credentials and client import files stay outside Git.
 Client IP selection is local to the client, so editing it requires no server
 rebuild. Import files and QR codes contain authentication information.
+
+### Direct IPv4 REALITY relay
+
+Xray also accepts VLESS with XTLS Vision and REALITY on `23.238.90.9:443`.
+Use `www.haskell.org` as the client SNI and the existing RackNerd client UUID
+with the RackNerd REALITY public key and short ID.
 
 ### Direct IPv6 relay
 
