@@ -24,5 +24,7 @@ pkgs.emacsWithPackagesFromUsePackage {
   override = final: prev: {
     pilish = final.callPackage ../../packages/pilish.nix {};
     meta-agent-shell = metaAgentShell;
+    ghostel = final.callPackage ../../packages/ghostel.nix {};
+    rexel = final.callPackage ../../packages/rexel.nix {};
   };
 }

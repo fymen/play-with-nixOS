@@ -84,6 +84,7 @@ in {
       metaAgentShell
       pi-coding-agent
       codex
+      (callPackage ../../packages/rex.nix {})
 
       texliveSmall
 

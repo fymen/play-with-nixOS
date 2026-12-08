@@ -1827,6 +1827,22 @@ Use a prefix arg to get regular RET. "
           (setq elfeed-show-entry-switch #'my/show-elfeed))))
 #+end_src
 * AGI
+** Rex terminal sessions
+Use =M-x rexel= for a Rex session or =M-x ghostel= for a local terminal.
+Rexel asks before starting a personal Rex server.
+
+#+begin_src emacs-lisp :tangle yes
+(use-package ghostel
+  :commands (ghostel ghostel-project)
+  :init
+  (setq ghostel-module-auto-install nil))
+
+(use-package rexel
+  :commands (rexel rexel-project rexel-attach rexel-new-session rexel-start-server)
+  :init
+  (setq rexel-autostart-server 'ask))
+#+end_src
+
 ** Pi coding agent with Pilish
 Use =C-c x p= or =M-x pilish= from a project directory.  Compose a prompt
 in the input buffer and send it with =C-c C-c=.  Pi and Pilish are managed
