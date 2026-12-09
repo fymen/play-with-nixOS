@@ -91,7 +91,7 @@ in {
       ditaa
       plantuml
 
-      aspell
+      (aspellWithDicts (dicts: [dicts.en]))
       emacs-all-the-icons-fonts
 
       (pkgs.writeShellScriptBin "espad" ''

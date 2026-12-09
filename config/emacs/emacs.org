@@ -934,31 +934,14 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
      )
 
    #+end_src
-** Fly spell
+** Spelling
 #+begin_src emacs-lisp :tangle yes
-(defvar my/ispell-dictionaries '("american" "espanol")
-  "Dictionaries supplied by the Nix aspell package.")
-(defun my/cycle-ispell-dictionary ()
-  "Switch to the next installed dictionary without a dynamic closure."
-  (interactive)
-  (let* ((current (or ispell-local-dictionary ispell-dictionary))
-         (next (or (cadr (member current my/ispell-dictionaries))
-                   (car my/ispell-dictionaries))))
-    (ispell-change-dictionary next)))
-
-(use-package flyspell
+(use-package ispell
   :ensure nil
   :defer t
-  :bind
-  (:map flyspell-mode-map
-        ("C-." . embark-act)
-        ("C-c f" . my/cycle-ispell-dictionary))
-  :if (executable-find "aspell")
-  :hook ((text-mode . flyspell-mode)
-         (prog-mode . flyspell-prog-mode))
-  :init
-  (setq ispell-program-name "aspell"
-        ispell-dictionary "american"))
+  :custom
+  (ispell-program-name "aspell")
+  (ispell-dictionary "american"))
 #+end_src
 ** Magit
 #+begin_src emacs-lisp :tangle yes
