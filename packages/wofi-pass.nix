@@ -12,6 +12,23 @@ wofi-pass.overrideAttrs (old: {
       --replace-fail 'FLAG_HOTKEYS_SUPPORTED=1' 'FLAG_HOTKEYS_SUPPORTED=0' \
       --replace-fail 'wofi_args+=("--dmenu")' 'wofi_args+=("-dmenu")' \
       --replace-fail 'wofi_args+=("--insensitive")' 'wofi_args+=("-i")' \
+      --replace-fail 'elif [ ''${FLAG_TYPE} -eq 0 ] && [ ''${FLAG_COPY} -eq 0 ]; then
+          printf "neither -c/--copy or -t/--type passed. Defaulting to copying with %s.\n" "''${CMD_COPY}" >&2
+      fi' 'fi' \
+      --replace-fail 'type the selection instead of copying to clipboard.' \
+        'type the selection into the focused input (default).' \
+      --replace-fail 'output_field "''${passname}" "''${field}"' \
+        '# Keep the default menu unchanged and type the selected field.
+    if [ "''${FLAG_COPY}" -eq 0 ]; then
+        FLAG_TYPE=1
+    fi
+
+    # Let the compositor restore focus after the picker closes.
+    if [ "''${FLAG_TYPE}" -eq 1 ] || [ "''${field}" = "auto" ]; then
+        sleep 0.15
+    fi
+
+    output_field "''${passname}" "''${field}"' \
       --replace-fail 'if [ ''${ret} -eq 0 ] || [ ''${ret} -ge 10 ] && [ ''${ret} -le 13 ]; then' \
         'if [ "''${ret}" -eq 0 ]; then' \
       --replace-fail 'printf "%s" "$(printf '"'%s\n'"' "''${field_list[@]}" | _wofi --dmenu)"' \

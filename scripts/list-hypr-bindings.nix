@@ -15,6 +15,7 @@ pkgs.writeShellScriptBin "list-hypr-bindings" ''
   " = Windows/Super/CAPS LOCK" "Modifier Key, used for keybindings" "Doesn't really execute anything by itself." \
   " + ENTER" "Terminal" "${terminal}" \
   " + SHIFT + ENTER" "App Launcher" "rofi" \
+  " + SHIFT + P" "Type a password-store field" "wofi-pass" \
   " + Q" "Kill Focused Window" "killactive" \
   " + SHIFT + N" "Reload SwayNC Styling" "swaync-client -rs" \
   " + Y" "${if clipboardText then "Clipboard History" else "Image Clipboard History"}" "cliphist" \
