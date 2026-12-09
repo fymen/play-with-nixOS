@@ -126,7 +126,6 @@
   (require 'use-package)
   (require 'use-package-ensure)
   ;; Nix supplies ordinary packages, including declarations with :ensure t.
-  ;; Keep :vc declarations available for explicitly managed Git packages.
   (setq use-package-always-ensure nil
         use-package-ensure-function #'ignore))
 (setq use-package-verbose t)
@@ -140,7 +139,7 @@
       ("MELPA"        . 5)
       ("MELPA Stable" . 0)))
 #+end_src
-** Paradox
+** Async
 #+begin_src emacs-lisp :tangle yes
 (use-package async
   :ensure t)
@@ -297,36 +296,6 @@ Keep recovery snapshots independently of saves to the original file.
   :hook (ibuffer-mode . all-the-icons-ibuffer-mode))
 (use-package all-the-icons-completion
   :hook (marginalia-mode . all-the-icons-completion-mode))
-#+end_src
-** Dash board
-#+begin_src emacs-lisp :tangle yes :lexical no
-(use-package dashboard
-  :ensure t
-  :init
-  ;; Set the title
-  (setq dashboard-banner-logo-title "Welcome to Emacs Dashboard")
-  ;; Set the banner
-  (setq dashboard-startup-banner 'logo)
-  ;; Content is not centered by default. To center, set
-  (setq dashboard-center-content t)
-
-  ;; To disable shortcut "jump" indicators for each section, set
-  (setq dashboard-show-shortcuts nil)
-
-  (setq dashboard-items '((recents  . 5)
-                          (bookmarks . 5)
-                          (projects . 5)
-                          (agenda . 5)
-                          (registers . 5)))
-  (setq dashboard-icon-type 'all-the-icons)
-  (setq dashboard-set-heading-icons t)
-  (setq dashboard-set-file-icons t)
-
-  (setq dashboard-set-init-info t)
-
-  (setq dashboard-display-icons-p t) ;; display icons on both GUI and terminal
-  :config
-  (dashboard-setup-startup-hook))
 #+end_src
 ** Mode line
 #+begin_src emacs-lisp :tangle yes :lexical no
@@ -698,20 +667,15 @@ point reaches the beginning or end of the buffer, stop there."
    #+end_src
 ** company-mode
 #+begin_src emacs-lisp :tangle yes
-(use-package company-flx
-  :after company)
-
 (use-package company
   :ensure t
   :diminish company-mode
   :config
-  (require 'company-flx)
   (global-company-mode 1)
   (setq company-backends (delete 'company-semantic company-backends))
   ;; LSP supplies project-aware C/C++ candidates through company-capf.
   (setq company-backends (delete 'company-clang company-backends))
   (add-to-list 'company-backends 'company-files)
-  (company-flx-mode +1)
   (bind-keys :map company-active-map
              ("C-n" . company-select-next)
              ("C-p" . company-select-previous)
@@ -750,27 +714,6 @@ point reaches the beginning or end of the buffer, stop there."
   (popper-mode +1)
   (popper-echo-mode +1))
 #+end_src
-** COMMENT Corfu
-#+begin_src emacs-lisp :tangle no
-;; Modular text completion framework
-(use-package corfu
-  :init
-  (global-corfu-mode 1)
-  (corfu-popupinfo-mode 1)
-  :config
-  (setq corfu-cycle t                ; Enable cycling for `corfu-next/previous'
-        corfu-auto t                 ; Enable auto completion
-        corfu-auto-delay 60.0        ; Delay before auto-completion shows up
-        corfu-separator ?\s          ; Orderless field separator
-        corfu-quit-at-boundary nil   ; Never quit at completion boundary
-        corfu-quit-no-match t        ; Quit when no match
-        corfu-preview-current nil    ; Disable current candidate preview
-        corfu-preselect-first nil    ; Disable candidate preselection
-        corfu-on-exact-match nil     ; Configure handling of exact matches
-        corfu-echo-documentation nil ; Disable documentation in the echo area
-        corfu-scroll-margin 5)       ; Use scroll margin
-  )
-#+end_src
 ** Input method
 Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-c=、=C-x= 的按键序列和 minibuffer 中临时切到英文，随后恢复原输入状态。
 
@@ -784,12 +727,6 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
   (setq fcitx-remote-command "fcitx5-remote")
   (fcitx-aggressive-setup)
   (fcitx-prefix-keys-add "M-s"))
-#+end_src
-** COMMENT Emacs Rime
-#+begin_src emacs-lisp :tangle no :lexical no
-(use-package rime
-  :custom
-  (default-input-method "rime"))
 #+end_src
 * Program
 ** Elisp
@@ -861,9 +798,10 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
   ("\\.phtml\\'" "\\.tpl\\.php\\'" "\\.[agj]sp\\'" "\\.as[cp]x\\'"
    "\\.erb\\'" "\\.mustache\\'" "\\.djhtml\\'" "\\.[t]?html?\\'"))
 #+end_src
-** Json mode
+** JSON
 #+begin_src emacs-lisp :tangle yes :lexical no
-(use-package json-mode
+(use-package json-ts-mode
+  :ensure nil
   :mode "\\.json\\'")
 #+end_src
 ** Makefile
@@ -888,13 +826,6 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
 
 ** nix-mode
 #+begin_src emacs-lisp :tangle yes :lexical no
-(use-package lsp-nix
-  :ensure lsp-mode
-  :after (lsp-mode)
-  :demand t
-  :custom
-  (lsp-nix-nil-formatter ["alejandra"]))
-
 (use-package nix-mode
   :hook ((nix-mode . lsp-deferred)
          (nix-mode . display-line-numbers-mode))
@@ -1129,56 +1060,6 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
          ("C-x C-j" . consult-dir-jump-file)))
 #+end_src
 ** Embark
-#+begin_src emacs-lisp :tangle no :lexical no
-;; Historical quoting workaround: use Emacs' implementation instead.
-(defun shell-quote-wildcard-pattern (pattern)
-  "Quote characters special to the shell in PATTERN, leave wildcards alone.
-
-PATTERN is assumed to represent a file-name wildcard suitable for the
-underlying filesystem.  For Unix and GNU/Linux, each character from the
-set [][ \\t\\n;<>&|()\\=`\\='\"#$] is quoted with a backslash; for DOS/Windows, all
-the parts of the pattern that don't include wildcard characters are
-quoted with double quotes.
-
-This function leaves alone existing quote characters (\\ on Unix and \"
-on Windows), so PATTERN can use them to quote wildcard characters that
-need to be passed verbatim to shell commands."
-  (save-match-data
-    (cond
-     ((memq system-type '(ms-dos windows-nt cygwin))
-      ;; DOS/Windows don't allow `"' in file names.  So if the
-      ;; argument has quotes, we can safely assume it is already
-      ;; quoted by the caller.
-      (if (or (string-search "\"" pattern)
-	          ;; We quote [&()#$`'] in case their shell is a port of a
-	          ;; Unixy shell.  We quote [,=+] because stock DOS and
-	          ;; Windows shells require that in some cases, such as
-	          ;; passing arguments to batch files that use positional
-	          ;; arguments like %1.
-	          (not (string-match "[ \t;&()#$`',=+]" pattern)))
-	      pattern
-	    (let ((result "\"")
-	          (beg 0)
-	          end)
-	      (while (string-match "[*?]+" pattern beg)
-	        (setq end (match-beginning 0)
-		          result (concat result (substring pattern beg end)
-				                 "\""
-				                 (substring pattern end (match-end 0))
-				                 "\"")
-		          beg (match-end 0)))
-	      (concat result (substring pattern beg) "\""))))
-     (t
-      (let ((beg 0))
-	    (while (string-match "[][ \t\n;<>&|()`'\"#$]" pattern beg) ; Deal with paths include '[' or ']'
-	      (setq pattern
-		        (concat (substring pattern 0 (match-beginning 0))
-			            "\\"
-			            (substring pattern (match-beginning 0)))
-		        beg (1+ (match-end 0)))))
-      pattern))))
-#+end_src
-
 #+begin_src emacs-lisp :tangle yes :lexical no
 (use-package embark
   :ensure t
@@ -1292,6 +1173,8 @@ need to be passed verbatim to shell commands."
 #+begin_src emacs-lisp :tangle yes :lexical no
 (use-package lsp-mode
   :commands (lsp lsp-deferred)
+  :custom
+  (lsp-nix-nil-formatter ["alejandra"])
   :hook (((ruby-mode
            php-mode
            typescript-mode
@@ -1491,11 +1374,6 @@ Use a prefix arg to get regular RET. "
   :config
   (setq plantuml-default-exec-mode 'executable
         plantuml-executable-path "plantuml"))
-#+end_src
-** COMMENT Org auto tangle
-#+begin_src emacs-lisp :tangle no
-(use-package org-auto-tangle
-  :hook (org-mode . org-auto-tangle-mode))
 #+end_src
 ** Org modern
 #+begin_src emacs-lisp :tangle yes
@@ -1803,137 +1681,6 @@ Rexel asks before starting a personal Rex server.
   (setq rexel-autostart-server 'ask))
 #+end_src
 
-** Pi coding agent with Pilish
-Use =C-c x p= or =M-x pilish= from a project directory.  Compose a prompt
-in the input buffer and send it with =C-c C-c=.  Pi and Pilish are managed
-by Nix; authenticate once by running =pi= in a terminal and using =/login=.
-Restart Emacs after activating the new package environment so it finds =pi=.
-#+begin_src emacs-lisp :tangle yes
-;; Create/resume/toggle the Pi coding agent session.
-;; Defined before the use-package so `:bind' can reference it at load time.
-
-(defun my/pilish-most-recent-session-file ()
-  "Return the newest readable, regular JSONL session across all projects.
-Inspect each candidate once and skip files removed during the scan."
-  (require 'pilish)
-  (let ((root (pilish-jsonl-sessions-root))
-        latest latest-time)
-    (when (file-directory-p root)
-      (condition-case err
-          (dolist (file (directory-files-recursively root "\\.jsonl\\'"))
-            (condition-case nil
-                (let ((attrs (file-attributes file)))
-                  (when (and attrs
-                             (null (file-attribute-type attrs))
-                             (file-readable-p file)
-                             (> (file-attribute-size attrs) 0))
-                    (let ((mtime (file-attribute-modification-time attrs)))
-                      (when (or (null latest-time)
-                                (time-less-p latest-time mtime))
-                        (setq latest file latest-time mtime)))))
-              (file-error nil)))
-        (file-error
-         (message "Pilish session scan failed: %s" (error-message-string err)))))
-    latest))
-
-(defun my/pilish-side-buffer ()
-  "Return a non-pilish buffer for the right-hand window, or *scratch*."
-  (catch 'found
-    (dolist (buf (buffer-list))
-      (when (and (buffer-live-p buf)
-                 (not (string-prefix-p " " (buffer-name buf)))
-                 (with-current-buffer buf
-                   (not (derived-mode-p 'pilish-chat-mode
-                                        'pilish-input-mode))))
-        (throw 'found buf)))
-    (get-buffer-create "*scratch*")))
-
-(defun my/pilish-layout-half-left (&optional session)
-  "Restore SESSION's left chat/input column and full-height right buffer."
-  (when-let* ((chat-buf (or session (pilish--get-chat-buffer)))
-              (input-buf (pilish-session-input-buffer chat-buf))
-              (anchor (or (get-buffer-window chat-buf (selected-frame))
-                          (get-buffer-window input-buf (selected-frame)))))
-    (let* ((chat-win (get-buffer-window chat-buf (selected-frame)))
-           (input-win (get-buffer-window input-buf (selected-frame)))
-           (right-win
-            (seq-find
-             (lambda (win)
-               (with-current-buffer (window-buffer win)
-                 (not (derived-mode-p 'pilish-chat-mode 'pilish-input-mode))))
-             (window-list)))
-           (right-buf (if right-win (window-buffer right-win)
-                        (my/pilish-side-buffer)))
-           (right-point (and right-win (window-point right-win)))
-           (right-start (and right-win (window-start right-win)))
-           (chat-point (if chat-win (window-point chat-win)
-                         (with-current-buffer chat-buf (point))))
-           (chat-start (and chat-win (window-start chat-win)))
-           (input-point (if input-win (window-point input-win)
-                          (with-current-buffer input-buf (point-max)))))
-      ;; Build columns before splitting the left column vertically.  Never
-      ;; infer column ownership from an existing window's immediate parent.
-      (select-window anchor)
-      (let ((ignore-window-parameters t))
-        (delete-other-windows anchor))
-      (setq chat-win anchor)
-      (set-window-dedicated-p chat-win nil)
-      (set-window-buffer chat-win chat-buf)
-      (let* ((right (split-window chat-win nil 'right))
-             (input (split-window chat-win
-                                  (- (max window-min-height
-                                          (min 10 (/ (window-total-height chat-win) 4))))
-                                  'below)))
-        (set-window-buffer right right-buf)
-        (set-window-buffer input input-buf)
-        (set-window-point chat-win chat-point)
-        (when chat-start (set-window-start chat-win chat-start))
-        (when right-point (set-window-point right right-point))
-        (when right-start (set-window-start right right-start))
-        (set-window-point input input-point)
-        (select-window input)))))
-
-(defun my/pilish-or-toggle ()
-  "Create or toggle the Pi coding agent session.
-Resume the most recent session on first use; otherwise start a new one.
-Arrange the pilish session on the left half and focus its input window.
-When toggling the session off, leave the remaining window selected."
-  (interactive)
-  (require 'pilish)
-  (let* ((chat (or (pilish-session-chat-buffer)
-                   (car (pilish-project-buffers))))
-         (input (and chat (pilish-session-input-buffer chat)))
-         (chat-win (and chat (get-buffer-window chat (selected-frame))))
-         (input-win (and input (get-buffer-window input (selected-frame)))))
-    (cond
-     ;; A lone input or chat window cannot be hidden reliably by Pilish.
-     ;; Restore the layout directly, without creating or resuming a session.
-     ((and chat (or chat-win input-win)
-           (not (and chat-win input-win (> (length (window-list)) 2))))
-      (my/pilish-layout-half-left chat))
-     ((and chat chat-win input-win)
-      (with-current-buffer chat (pilish-toggle)))
-     (chat
-      (pilish-show-session chat)
-      (my/pilish-layout-half-left chat))
-     (t
-      (let ((recent (my/pilish-most-recent-session-file)))
-        (if recent
-            (condition-case err
-                (pilish-open-session-file recent)
-              (error
-               (message "Pilish could not restore %s: %s; opening a session instead"
-                        (file-name-nondirectory recent) (error-message-string err))
-               (pilish)))
-          (pilish)))
-      (my/pilish-layout-half-left)))))
-
-(use-package pilish
-  :ensure t
-  :commands (pilish pilish-toggle)
-  :bind (("C-c x p" . pilish)
-         ("C-c g" . my/pilish-or-toggle)))
-#+end_src
 ** Local models with llama.cpp
 Use =C-c x g= to open a local chat, =C-c x G= for the request menu, and
 =C-c RET= to send a message in the chat buffer.  The menu selects MiniCPM
@@ -2009,14 +1756,6 @@ or Qwen; llama.cpp loads one model at a time.
 
 
 #+end_src
-** ide
-#+begin_src emacs-lisp :lexical no
-(use-package codex-ide
-  :vc (:url "https://github.com/dgillis/emacs-codex-ide" :rev :newest)
-  :bind ("C-c C-;" . codex-ide-menu))
-
-#+end_src
-
 ** agent-shell（Codex）
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
 在项目目录的 buffer 中按 =C-c x n= 新建独立会话。

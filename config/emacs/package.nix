@@ -12,7 +12,6 @@ pkgs.emacsWithPackagesFromUsePackage {
 
   # Optionally provide extra packages not in the configuration file.
   extraEmacsPackages = epkgs: [
-    (pkgs.callPackage ../../packages/pilish-grammars.nix {})
     (epkgs.treesit-grammars.with-grammars (grammars: with grammars; [
       tree-sitter-c tree-sitter-cpp tree-sitter-python tree-sitter-bash
       tree-sitter-json tree-sitter-nix tree-sitter-javascript
@@ -22,7 +21,6 @@ pkgs.emacsWithPackagesFromUsePackage {
 
   # Pin packages independently of the package archive.
   override = final: prev: {
-    pilish = final.callPackage ../../packages/pilish.nix {};
     meta-agent-shell = metaAgentShell;
     ghostel = final.callPackage ../../packages/ghostel.nix {};
     rexel = final.callPackage ../../packages/rexel.nix {};
