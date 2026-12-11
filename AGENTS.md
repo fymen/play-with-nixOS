@@ -52,7 +52,7 @@ make                              # Help only
 make eval HOST=desktop             # Evaluate without activation
 make build HOST=desktop            # Build; no activation, lock update, or result link
 make check-host HOST=desktop       # Script tests + focused lint + host evaluation
-make check                        # Flake checks + evaluation of all seven hosts
+make check                        # Flake checks + evaluation of all six hosts
 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 statix check config/misc.nix       # Example focused lint
 alejandra path/to/changed.nix      # Format only relevant files

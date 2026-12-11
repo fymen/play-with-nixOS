@@ -138,7 +138,7 @@ These are informational, not errors:
 * External Dependencies
 
 ** Flake Inputs
-- nixpkgs (unstable)
+- nixpkgs (=nixos-26.11=)
 - home-manager
 - stylix (theming)
 - agenix (secrets)
@@ -154,7 +154,7 @@ These are informational, not errors:
 1. Validate affected hosts with =make eval HOST=<host>= and, when appropriate, =make build HOST=<host>=; plain =make= only shows help
 2. Check =git status= before committing
 3. Use =nix search nixpkgs <pkg>= to verify package names
-4. The flake uses =nixpkgs-unstable= - packages may have different names than stable
+4. Check package names against the nixpkgs revision pinned in =flake.lock=
 5. For GPU-related packages, this system has NVIDIA (desktop) and AMD (laptop)
 6. Stylix handles theming - avoid hardcoding colors/themes that conflict
 7. Home-manager configs can access =inputs= via =extraSpecialArgs=
