@@ -13,17 +13,11 @@ in
     enable = mkEnableOption "Enable Intel Graphics Drivers";
   };
   config = mkIf cfg.enable {
-    nixpkgs.config.packageOverrides = pkgs: {
-      vaapiIntel = pkgs.vaapiIntel.override { enableHybridCodec = true; };
-    };
-    # OpenGL
-    hardware.opengl = {
-      extraPackages = with pkgs; [
-        intel-media-driver
-        vaapiIntel
-        vaapiVdpau
-        libvdpau-va-gl
-      ];
-    };
+    hardware.graphics.extraPackages = with pkgs; [
+      intel-media-driver
+      (intel-vaapi-driver.override { enableHybridCodec = true; })
+      libva-vdpau-driver
+      libvdpau-va-gl
+    ];
   };
 }
