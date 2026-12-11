@@ -244,10 +244,7 @@ in
     enable = true;
     settings = {
       general = {
-        disable_loading_bar = true;
-        grace = 0;
         hide_cursor = true;
-        no_fade_in = false;
       };
       # background = [
       #   {
@@ -290,7 +287,7 @@ in
     enable = true;
     settings = {
       general = {
-        after_sleep_cmd = "hyprctl dispatch dpms on";
+        after_sleep_cmd = "hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
         ignore_dbus_inhibit = false;
         before_sleep_cmd = "${pkgs.systemd}/bin/loginctl lock-session";
         lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${pkgs.hyprlock}/bin/hyprlock";
@@ -304,14 +301,14 @@ in
       ] ++ lib.optionals cfg.batteryDisplayTimeout [
         {
           timeout = 420;
-          on-timeout = ''test "$(${pkgs.coreutils}/bin/cat /sys/class/power_supply/AC0/online)" = 0 && hyprctl dispatch dpms off'';
-          on-resume = "hyprctl dispatch dpms on";
+          on-timeout = "test \"$(${pkgs.coreutils}/bin/cat /sys/class/power_supply/AC0/online)\" = 0 && hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
+          on-resume = "hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
         }
       ] ++ [
         {
           timeout = 900;
-          on-timeout = "hyprctl dispatch dpms off";
-          on-resume = "hyprctl dispatch dpms on";
+          on-timeout = "hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
+          on-resume = "hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
         }
         {
           timeout = 1800;

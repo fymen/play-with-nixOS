@@ -209,7 +209,7 @@ in
   security = {
     sudo.wheelNeedsPassword = true;
 
-    pam.services.swaylock = {};
+    pam.services.hyprlock = {};
   };
 
   services.cloudflare-warp.enable = false;
