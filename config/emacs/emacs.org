@@ -1758,6 +1758,8 @@ or Qwen; llama.cpp loads one model at a time.
 #+end_src
 ** agent-shell（Codex）
 默认通过 =codex-acp= 启动 Codex。Home Manager 为 desktop 和 laptop 安装该适配器。
+desktop 上的新 Codex 会话默认使用 Magpie 的 =codex/gpt-6.2-sol=，
+复用 Magpie 写入当前用户 Codex 配置的 =magpie= provider。
 在项目目录的 buffer 中按 =C-c x n= 新建独立会话。
 用 =C-c b= 切换会话时，Consult 在候选项右侧显示 agent 状态，并在选中候选项
 0.25 秒后预览会话。重新打开列表可查看最新状态。
@@ -1923,6 +1925,9 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
   (agent-shell-buffer-name-format #'my/agent-shell-buffer-name)
   (agent-shell-transcript-file-path-function #'my/agent-shell-transcript-file-path)
   :config
+  (when (equal (system-name) "desktop")
+    (setopt agent-shell-openai-codex-environment
+            '("CODEX_CONFIG={\"model_provider\":\"magpie\",\"model\":\"codex/gpt-6.2-sol\"}")))
   (advice-add 'agent-shell-cache-dir :around #'my/agent-shell-local-cache-dir)
   (when (and (getenv "WAYLAND_DISPLAY")
              (executable-find "flameshot"))
