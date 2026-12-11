@@ -436,17 +436,19 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "lastModified": 1795053104,
-        "narHash": "sha256-a9eIBbd4U/Po8Dh7p3jxOVjbV7W0jbjUDXPlntH1Dg8=",
-        "owner": "NousResearch",
-        "repo": "hermes-agent",
-        "rev": "3371c03df62106a4c93a545787a471e328883d08",
-        "type": "github"
+        "lastModified": 1796942655,
+        "narHash": "sha256-LXoi/nsPHs1nZhGjm7X0pQdDMu1Tla8qAQHKDLcbUI8=",
+        "ref": "refs/tags/v1.0.1",
+        "rev": "1432f26bd6df5474ce36fb3c77acf4555de283c7",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/NousResearch/hermes-agent.git"
       },
       "original": {
-        "owner": "NousResearch",
-        "repo": "hermes-agent",
-        "type": "github"
+        "ref": "refs/tags/v1.0.1",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/NousResearch/hermes-agent.git"
       }
     },
     "home-manager": {

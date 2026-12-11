@@ -9,7 +9,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 SPEC = importlib.util.spec_from_file_location(
     "weixin_login", Path(__file__).with_name("hermes-weixin-login.py")
@@ -66,17 +66,28 @@ class LoginTests(unittest.TestCase):
         adapter = types.SimpleNamespace(
             qr_login=forbidden_login, check_weixin_requirements=lambda: True
         )
+        import_homes = []
+
+        def import_dependency(_name):
+            runtime_home = Path(os.environ["HERMES_HOME"])
+            import_homes.append(runtime_home)
+            (runtime_home / "import-side-effect").touch()
+            return adapter
+
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "not-created"
             with (
                 patch.dict(os.environ),
                 patch.object(login.os, "umask", return_value=0o077),
                 patch.object(login.sys, "argv", ["login", "--check", "--home", str(home)]),
-                patch.object(login.importlib, "import_module", return_value=adapter),
+                patch.object(login.importlib, "import_module", side_effect=import_dependency) as import_module,
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(login.main(), 0)
+                self.assertEqual(import_module.call_args_list, [call("weixin.adapter"), call("qrcode")])
             self.assertFalse(home.exists())
+            self.assertEqual(len(set(import_homes)), 1)
+            self.assertFalse(import_homes[0].exists())
 
 
 if __name__ == "__main__":

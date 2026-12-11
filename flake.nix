@@ -20,7 +20,7 @@
       inputs.nur.follows = "";
     };
 
-    hermes-agent.url = "github:NousResearch/hermes-agent";
+    hermes-agent.url = "git+https://github.com/NousResearch/hermes-agent.git?ref=refs/tags/v1.0.1&shallow=1";
     
     # Pin the source archive directly to avoid GitHub API rate limits.
     codex-desktop-linux.url = "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ebb97799faa1a3437608e8f1812801a1c7b14b74";

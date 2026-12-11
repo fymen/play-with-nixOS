@@ -9,11 +9,10 @@ let
   hermesWithAudio =
     # 避免将来更新输入后继续使用过时的版本标记。
     assert inputs.hermes-agent.rev ==
-      "3371c03df62106a4c93a545787a471e328883d08";
+      "1432f26bd6df5474ce36fb3c77acf4555de283c7";
 
     (inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
-      version = "0.23.2";
-      distance = 1041;
+      version = "1.0.1";
     }).overrideAttrs (old: {
       postInstall = (old.postInstall or "") + ''
         wrapProgram "$out/bin/hermes" \
@@ -21,8 +20,13 @@ let
       '';
     });
 
-  # Hermes Desktop 的独立包（Electron app），用于生成 .desktop 入口。
-  hermesDesktop = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.desktop;
+  # Weixin moved out of Hermes core. Use the revision listed by v1.0.1.
+  officialPlugins = pkgs.fetchFromGitHub {
+    owner = "NousResearch";
+    repo = "hermes-official-plugins";
+    rev = "53b5b5b543e65c27c110bb985a7b36117d85274e";
+    hash = "sha256-CRQTRVcBZRbZNzQY/0zM5BRc0uTjsZAOh4KWf0rLczI=";
+  };
 in
 {
   imports = [
@@ -45,6 +49,11 @@ in
 
   home.file = {
     ".local/bin/hypruse".source = lib.getExe config.programs.hypruse.package;
+    # The catalog detects an existing installation by this directory name.
+    "hermes-weixin-plugin" = {
+      target = "${config.services.hermes-agent.hermesHome}/plugins/weixin";
+      source = "${officialPlugins}/weixin";
+    };
     # Provider discovery requires this exact directory name; extraPlugins
     # would instead create a nix-managed-* entry.
     "hypruse-hermes-provider" = {
@@ -55,7 +64,7 @@ in
 
   home.packages = [
     (import ../scripts/hermes-weixin-login.nix {
-      inherit pkgs;
+      inherit pkgs officialPlugins;
       hermesPackage = config.programs.hermes-agent.package;
     })
   ];
@@ -109,7 +118,7 @@ in
       };
 
       # computer_use providers are selected separately, not generic plugins.
-      plugins.enabled = [ "memory-wiki" ];
+      plugins.enabled = [ "memory-wiki" "weixin" ];
 
       computer_use = {
         backend = "hypruse";
@@ -210,15 +219,13 @@ in
     };
   };
 
-  # rofi(drun) 里启动原生 Wayland 版 Hermes Desktop。
-  # 模块生成的 com.nousresearch.hermes.desktop 不带 --ozone-platform=wayland，
-  # 会落到 XWayland；此同名入口写进 ~/.local/share/applications/，优先级更高。
+  # Use the Home Manager launcher so Wayland also gets the managed Hermes home.
   xdg.desktopEntries."com.nousresearch.hermes" = {
     name = "Hermes";
     genericName = "Hermes Desktop";
     comment = "Launch Hermes Desktop";
-    exec = "${hermesDesktop}/bin/hermes-desktop --ozone-platform=wayland";
-    icon = "${hermesDesktop}/share/icons/hicolor/1024x1024/apps/hermes.png";
+    exec = "${config.home.profileDirectory}/bin/hermes-desktop --ozone-platform=wayland";
+    icon = "${config.home.profileDirectory}/share/icons/hicolor/1024x1024/apps/hermes.png";
     terminal = false;
     categories = [ "Utility" ];
     settings = {

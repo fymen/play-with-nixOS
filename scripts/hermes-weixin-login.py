@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 from collections.abc import Callable, Coroutine
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
@@ -60,19 +61,21 @@ def main() -> int:
     )
     parser.add_argument(
         "--check", action="store_true",
-        help="check dependencies and the pinned QR API without network or file writes",
+        help="check dependencies and the pinned QR API without touching your Hermes data",
     )
     args = parser.parse_args()
     home = args.home.expanduser().resolve()
     output = (args.output.expanduser() if args.output else home / "weixin/login.env").absolute()
-    os.environ["HERMES_HOME"] = str(home)
     os.umask(0o077)
 
     try:
-        adapter = importlib.import_module("plugins.platforms.weixin.adapter")
-        importlib.import_module("qrcode")
-        if not adapter.check_weixin_requirements() or not callable(adapter.qr_login):
-            raise RuntimeError("This Hermes environment lacks the Weixin QR login dependencies/API")
+        # The adapter can initialize the Hermes home while importing its config.
+        with (tempfile.TemporaryDirectory() if args.check else nullcontext(str(home))) as runtime_home:
+            os.environ["HERMES_HOME"] = runtime_home
+            adapter = importlib.import_module("weixin.adapter")
+            importlib.import_module("qrcode")
+            if not adapter.check_weixin_requirements() or not callable(adapter.qr_login):
+                raise RuntimeError("This Hermes environment lacks the Weixin QR login dependencies/API")
         if args.check:
             print("Weixin QR API and dependencies are available; no login attempted.")
             return 0
