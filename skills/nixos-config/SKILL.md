@@ -19,6 +19,8 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 ## 软件包与输入
 
+本机安装或更新软件包时，使用本仓库的 NixOS 或 Home Manager 声明式配置，禁止使用 `nix profile`。
+
 软件包和选项应匹配 `flake.lock` 锁定的 nixpkgs/Home Manager。检查当前定义或锁定版本的源码；搜包需要对照当前上游时，将上游结果与锁定版本分开报告。包名变更时同步检查所有受影响的主机。
 
 新增输入时，检查是否需要沿用现有 `inputs.<name>.inputs.nixpkgs.follows` 模式，并只更新任务涉及的输入。修改后检查 `flake.lock` 的 diff，避免顺带刷新其他依赖。
