@@ -60,6 +60,7 @@ in
 
   nixpkgs.overlays = [
     inputs.emacs-overlay.overlay
+    (import ../../packages/codex-overlay.nix)
     (final: prev: {
       # Mainline b12662 supports both MiniCPM-V 4.7 and Inkling's mainline GGUF.
       llama-cpp-minicpm = (prev.llama-cpp.override {

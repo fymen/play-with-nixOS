@@ -165,7 +165,10 @@ in
   # Allow unfree packages
   nixpkgs = {
     config.allowUnfree = true;
-    overlays = [ inputs.emacs-overlay.overlay ];
+    overlays = [
+      inputs.emacs-overlay.overlay
+      (import ../../packages/codex-overlay.nix)
+    ];
   };
 
   programs.nix-ld.enable = true;
