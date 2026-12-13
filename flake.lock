@@ -165,14 +165,14 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1795695714,
-        "narHash": "sha256-9t1I3vLnWi920lqYDSHMtJXwn1iY3OYa1K+SqfEjv0o=",
+        "lastModified": 1797013540,
+        "narHash": "sha256-F/ot5QjbEgpIgSzCeNFm1T3+Mz2IyqgyDDFZaxC0CxI=",
         "type": "tarball",
-        "url": "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ebb97799faa1a3437608e8f1812801a1c7b14b74"
+        "url": "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ced5b577ab24df0360959fe86a83a26b97eabfbd"
       },
       "original": {
         "type": "tarball",
-        "url": "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ebb97799faa1a3437608e8f1812801a1c7b14b74"
+        "url": "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ced5b577ab24df0360959fe86a83a26b97eabfbd"
       }
     },
     "comin": {

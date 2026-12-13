@@ -23,7 +23,7 @@
     hermes-agent.url = "git+https://github.com/NousResearch/hermes-agent.git?ref=refs/tags/v1.0.1&shallow=1";
     
     # Pin the source archive directly to avoid GitHub API rate limits.
-    codex-desktop-linux.url = "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ebb97799faa1a3437608e8f1812801a1c7b14b74";
+    codex-desktop-linux.url = "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ced5b577ab24df0360959fe86a83a26b97eabfbd";
     omp = {
       # Fetch pinned source without the rate-limited GitHub API.
       url = "github:can1357/oh-my-pi";
