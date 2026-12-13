@@ -1,12 +1,70 @@
-{config, lib, pkgs, ...}: let
+{config, inputs, lib, pkgs, ...}: let
   relayCredential = config.age.secrets.relay-xray;
   tunnelCredential = config.age.secrets.relay-tunnel-token;
   xray = lib.getExe pkgs.xray;
   xrayConfig = "\${CREDENTIALS_DIRECTORY}/config.json";
+  # Match the Linux x86_64 driver release pinned by Hermes.
+  cuaDriver = pkgs.stdenvNoCC.mkDerivation {
+    pname = "cua-driver";
+    version = "0.52.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.52.0/cua-driver-rs-0.52.0-linux-x86_64-binary.tar.gz";
+      hash = "sha256-VcmexBdxcLGkQKXv1B5Vusrh6f4lfJbc2eW4HvkIUDY=";
+    };
+    sourceRoot = ".";
+    nativeBuildInputs = [pkgs.autoPatchelfHook];
+    buildInputs = with pkgs; [libx11 libxi libxkbcommon stdenv.cc.cc.lib];
+    dontBuild = true;
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 cua-driver "$out/bin/cua-driver"
+      runHook postInstall
+    '';
+  };
+  hermesDesktopPackages = with pkgs; [
+    tigervnc
+    xfwm4
+    xfce4-panel
+    xfdesktop
+    xfce4-settings
+    xfce4-terminal
+    xfconf
+    dbus
+    xauth
+    xdpyinfo
+    setxkbmap
+    xprop
+    xsetroot
+    xset
+    chromium
+    cuaDriver
+  ];
+  cuaDriverCommand = lib.getExe' cuaDriver "cua-driver";
+  webappSettings = config.services.hermes-agent.settings.webapp;
+  webappOrigin = "http://${webappSettings.host}:${toString webappSettings.port}";
+  # Linux launch links check the browser's UID, which differs across root SSH forwarding.
+  hermesWebappLink = pkgs.writeShellApplication {
+    name = "hermes-webapp-link";
+    runtimeInputs = [pkgs.curl pkgs.jq];
+    text = ''
+      if [[ ! -t 1 ]]; then
+        echo "Run hermes-webapp-link in an interactive terminal (ssh -t)." >&2
+        exit 1
+      fi
+      read -r token < ${lib.escapeShellArg "${config.services.hermes-agent.stateDir}/.hermes/webapp/session-token"}
+      ticket=$(
+        printf 'X-Hermes-Session-Token: %s\n' "$token" |
+          curl --noproxy '*' --max-time 5 -fsS -X POST --header @- ${webappOrigin}/api/webapp/window-ticket |
+          jq -er '.ticket | select(test("^[A-Za-z0-9_-]{43}$"))'
+      )
+      printf 'Open within 30 seconds: %s/webapp/launch#ticket=%s\n' ${webappOrigin} "$ticket"
+    '';
+  };
 in {
   imports = [
     ./hardware-configuration.nix
     ../../system/system.nix
+    inputs.hermes-agent.nixosModules.default
   ];
 
   networking = {
@@ -42,6 +100,37 @@ in {
   };
 
   services = {
+    hermes-agent = {
+      enable = true;
+      addToSystemPackages = true;
+      extraPackages = hermesDesktopPackages;
+      package = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.minimal.override {
+        version = "1.0.1";
+      };
+      settings = {
+        model = {
+          provider = "openai-codex";
+          default = "gpt-6.2-sol";
+        };
+        agent = {
+          reasoning_effort = "medium";
+          # Stop after the normal retry budget instead of starting another cycle.
+          auto_recovery_cycles = 0;
+        };
+        webapp = {
+          enabled = true;
+          host = "127.0.0.1";
+          port = 9119;
+        };
+        bot_desktop.auto_start = true;
+        computer_use.backend = "cua";
+        browser = {
+          executable_path = lib.getExe pkgs.chromium;
+          headed = true;
+        };
+      };
+    };
+
     qemuGuest.enable = true;
     resolved.enable = true;
     openssh = {
@@ -63,6 +152,12 @@ in {
     relay-tunnel-token.file = ./secrets/tunnel-token.age;
   };
   systemd.services = {
+    hermes-agent = {
+      environment.HERMES_CUA_DRIVER_CMD = cuaDriverCommand;
+      restartTriggers = [
+        (pkgs.writeText "hermes-settings.json" (builtins.toJSON config.services.hermes-agent.settings))
+      ];
+    };
     new-vps-xray = {
       description = "Xray relay";
       wantedBy = ["multi-user.target"];
@@ -90,6 +185,8 @@ in {
     };
   };
 
-  environment.systemPackages = with pkgs; [curl];
+  environment.systemPackages = [pkgs.curl hermesWebappLink] ++ hermesDesktopPackages;
+  environment.variables.HERMES_CUA_DRIVER_CMD = cuaDriverCommand;
+  fonts.packages = [pkgs.dejavu_fonts];
   system.stateVersion = "26.11";
 }
