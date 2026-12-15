@@ -23,7 +23,6 @@ jobs:
           - hypruse
           - v2raya
           - douyin-data-review
-          - magpie
           - configured-emacs
           - wofi-pass
     steps:

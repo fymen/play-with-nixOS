@@ -7,7 +7,6 @@
   ...
 }:
 let
-  magpie = pkgs.callPackage ../../packages/magpie.nix { };
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   yxer = pkgs.callPackage ../../packages/yxer.nix { };
   # Pause Strata while Motion uses the GPU.
@@ -158,17 +157,12 @@ in
   # home.file.".config/face.jpg".source = ../../config/face.jpg;
 
   # Keep a declarative CLI entry available for narrowly scoped local deployment.
-  home.file.".local/bin/magpie".source = lib.getExe magpie;
-  home.file.".local/share/applications/magpie.desktop".source = "${magpie}/share/applications/magpie.desktop";
-  home.file.".local/share/icons/hicolor/scalable/apps/magpie.svg".source = "${magpie}/share/icons/hicolor/scalable/apps/magpie.svg";
-
   home.file.".local/bin/douyin-open-cli".source = lib.getExe douyin-open-cli;
   home.file.".local/bin/yxer".source = lib.getExe yxer;
 
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
-    magpie
     douyin-open-cli
     yxer
     strataQwen4

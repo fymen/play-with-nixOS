@@ -1,9 +1,6 @@
 { config, inputs, lib, osConfig, pkgs, ... }:
 let
   localLlama = osConfig.services.llama-cpp.settings;
-  magpieUrl = "http://127.0.0.1:3425/v1";
-  magpieModel = "codex/gpt-6.2-sol";
-  magpieContext = 500000;
   strataUrl = "http://127.0.0.1:8095/v1";
   strataModel = "qwen4-35b-a3b-compact";
   strataContext = 65536;
@@ -89,19 +86,13 @@ in
     # Deep-merge stable preferences; leave onboarding, OAuth and session state alone.
     settings = {
       model = {
-        default = magpieModel;
-        provider = "magpie";
+        default = "gpt-6-luna";
+        provider = "openai-codex";
         api_mode = "codex_responses";
-        base_url = magpieUrl;
+        base_url = null;
         api_key = null;
-        context_length = magpieContext;
+        context_length = null;
         streaming = true;
-      };
-
-      providers.magpie = {
-        api = magpieUrl;
-        api_mode = "codex_responses";
-        models.${magpieModel}.context_length = magpieContext;
       };
 
       providers.strata = {
