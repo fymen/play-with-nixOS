@@ -1,5 +1,6 @@
 {
   lib,
+  release,
   stdenvNoCC,
   fetchurl,
   patchelf,
@@ -7,11 +8,11 @@
 }:
 stdenvNoCC.mkDerivation rec {
   pname = "strata-control";
-  version = "0.1.75.2";
+  version = release.componentVersion;
 
   src = fetchurl {
-    url = "https://github.com/Niko1221/Strata/releases/download/v0.2.28/strata-control-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-9kLAlmTW/E+4z+pZfZM1N8XPwGJqxBCIGzbxOZrkmYs=";
+    url = "https://github.com/Niko1221/Strata/releases/download/v${release.version}/strata-control-${version}-linux-x86_64.tar.gz";
+    hash = "sha256-9kcS0vmY4rvCJNeVju/3POiZISbQDsmmTUOl2otCSZc=";
   };
 
   sourceRoot = ".";

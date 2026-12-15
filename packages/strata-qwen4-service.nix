@@ -2,9 +2,13 @@
   pkgs,
 }:
 let
-  control = pkgs.callPackage ./strata-control.nix { };
-  engine = pkgs.callPackage ./strata-q4-lite.nix { };
-  modelRevision = "e41f3637798568c4e0f7844bf14c217bbbe0f69e";
+  release = {
+    version = "0.2.30";
+    componentVersion = "0.1.79";
+  };
+  control = pkgs.callPackage ./strata-control.nix { inherit release; };
+  engine = pkgs.callPackage ./strata-q4-lite.nix { inherit release; };
+  modelRevision = "7075570aadec5c33168c9295521d032bc2b83c48";
   tokenizerFiles = pkgs.lib.mapAttrs (name: hash: pkgs.fetchurl {
     url = "https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/${modelRevision}/tokenizer/${name}";
     inherit name hash;
@@ -24,14 +28,24 @@ let
       export STRATA_CONTROL_INSTALL=1 STRATA_NO_ACQUIRE=1
       export STRATA_COMPONENTS_DIR="${engine}/share/strata/components"
       export NIX_LD="${pkgs.stdenv.cc.bintools.dynamicLinker}"
-      export NIX_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc ]}:/run/opengl-driver/lib"
+      export NIX_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc pkgs.zlib ]}:/run/opengl-driver/lib"
       export LD_LIBRARY_PATH="$NIX_LD_LIBRARY_PATH"
       data="$HOME/.local/share/strata-qwen4"
       export XDG_CONFIG_HOME="$data/config"
       export XDG_DATA_HOME="$data/share"
       export XDG_CACHE_HOME="$data/cache"
       export XDG_STATE_HOME="$data/state"
-      export STRATA_INSTALL_DIR="$data/control"
+      case "''${STRATA_ENGINE:-main}" in
+        main)
+          export STRATA_QWEN4_ON_MAIN=1 STRATA_INSTALL_DIR="$data/control-main"
+          reserve_flag=--vram-reserve-mib
+          ;;
+        q4-lite)
+          export STRATA_QWEN4_ON_MAIN=0 STRATA_INSTALL_DIR="$data/control"
+          reserve_flag=--vram-reserve
+          ;;
+        *) echo "STRATA_ENGINE must be main or q4-lite" >&2; exit 2 ;;
+      esac
       profile="$STRATA_INSTALL_DIR/strata-qwen4-35b-a3b-compact.json"
 
       case "''${1:-}" in
@@ -40,21 +54,32 @@ let
           (
             cd "$data/models"
             sha256sum --check <<'HASHES'
-      57bd0ebba1813cbbc0677803fe63ea35a09bb6131273da765a8a2dde979a4829  Qwen4-35B-A3B-Compact.strata
+      8719b8a8062958b26345759020c6f72317ef1a1acd83df2387ca032cf226cbf7  Qwen4-35B-A3B-Compact-v3.strata
       2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60  Qwen4-35B-A3B-PLE-Q4.gguf
       HASHES
           )
+          # Control 0.1.79 expects the unversioned name for both generations.
+          weights="$data/packs/compact-v3"
+          mkdir -p "$weights"
+          ln -sfnT "$data/models/Qwen4-35B-A3B-Compact-v3.strata" "$weights/Qwen4-35B-A3B-Compact.strata"
+          ln -sfnT "$data/models/Qwen4-35B-A3B-PLE-Q4.gguf" "$weights/Qwen4-35B-A3B-PLE-Q4.gguf"
           # This is the first raw tokenizer directory checked by Qwen4 setup.
           raw="$data/packs/qwen4-35b-a3b-compact/tokenizer-hf"
           mkdir -p "$raw"
           ${pkgs.lib.concatStringsSep "\n    " (pkgs.lib.mapAttrsToList (name: src:
             ''install -m 600 "${src}" "$raw/${name}"''
           ) tokenizerFiles)}
-          "${control}/share/strata/control/python/bin/python3" \
+          # Control treats even local converter subprocesses as acquisition.
+          # Permit them only in a network-isolated prepare process.
+          prepare_cmd=()
+          if [[ "$STRATA_QWEN4_ON_MAIN" == 1 ]]; then
+            prepare_cmd=(${pkgs.util-linux}/bin/unshare --user --map-root-user --net env -u STRATA_NO_ACQUIRE)
+          fi
+          "''${prepare_cmd[@]}" "${control}/share/strata/control/python/bin/python3" \
             "${control}/share/strata/control/setup.py" \
             --family qwen4-35b-a3b --model Compact --ple q4 \
-            --gguf-dir "$data/models" --data-dir "$data" \
-            --backend cuda --cuda 13 --context 65536 --kv k8v4 --parallel 1 \
+            --gguf-dir "$weights" --data-dir "$data" \
+            --backend cuda --cuda 13 --context 65536 --kv int8 --parallel 1 \
             --vision no --mtp off --loop off --effort off \
             --host 127.0.0.1 --port 8095 --no-browser --no-start --yes
           if ! tokenizer="$(jq -er '.tokenizer | select(type == "string" and length > 0)' "$profile")"; then
@@ -78,7 +103,7 @@ let
             }
             temp="$(mktemp "$profile.XXXXXX")"
             trap 'rm -f -- "$temp"' EXIT
-            jq --arg reserve "$reserve" '
+            jq --arg reserve "$reserve" --arg flag "$reserve_flag" '
               def reserve_flag: . == "--vram-reserve" or . == "--vram-reserve-mib";
               def strip_reserve:
                 . as $args | [
@@ -87,7 +112,7 @@ let
                       and ($i == 0 or ($args[$i - 1] | reserve_flag | not)))
                   | $args[$i]
                 ];
-              .args |= (strip_reserve + ["--vram-reserve", $reserve])
+              .args |= (strip_reserve + [$flag, $reserve])
               | if has("user_args") then .user_args |= strip_reserve else . end
             ' "$profile" > "$temp"
             mv -f -- "$temp" "$profile"
@@ -105,12 +130,14 @@ let
   };
   unit = pkgs.writeTextDir "share/systemd/user/strata-qwen4.service" ''
     [Unit]
-    Description=Strata Qwen4 local inference
-    ConditionPathExists=%h/.local/share/strata-qwen4/control/strata-qwen4-35b-a3b-compact.json
+    Description=Strata ${release.version} Qwen4 local inference
+    ConditionPathExists=|%h/.local/share/strata-qwen4/control-main/strata-qwen4-35b-a3b-compact.json
+    ConditionPathExists=|%h/.local/share/strata-qwen4/control/strata-qwen4-35b-a3b-compact.json
 
     [Service]
     Environment=STRATA_NIX_VRAM_RESERVE_MIB=2304
     EnvironmentFile=-%h/.local/share/strata-qwen4/vram-override.env
+    EnvironmentFile=-%h/.local/share/strata-qwen4/engine.env
     ExecStart=${launcher}/bin/strata-qwen4 serve
     UMask=0077
     NoNewPrivileges=yes
@@ -121,6 +148,7 @@ let
   '';
 in
 pkgs.symlinkJoin {
-  name = "strata-qwen4-service";
+  pname = "strata-qwen4-service";
+  inherit (release) version;
   paths = [ launcher unit ];
 }

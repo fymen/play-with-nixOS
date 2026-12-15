@@ -9,8 +9,8 @@
 let
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   yxer = pkgs.callPackage ../../packages/yxer.nix { };
-  # Pause Strata while Motion uses the GPU.
-  strataAutostart = false;
+  # Set to false to reserve the GPU for Motion across reboots.
+  strataAutostart = true;
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
   cudaPkgs = import inputs.nixpkgs {
@@ -281,6 +281,21 @@ in
     # The desktop user's lingering manager reaches default.target at boot.
     "systemd/user/default.target.wants/strata-qwen4.service".source = strataUnit;
   };
+
+  # Retire the temporary user links once Home Manager owns the launcher.
+  home.activation.strataManagedLinks = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    old="$HOME/.local/share/strata-qwen4/nix-service"
+    units="$HOME/.local/share/systemd/user"
+    if [[ "$(readlink "$HOME/.local/bin/strata-qwen4")" == "$old/bin/strata-qwen4" ]]; then
+      run unlink "$HOME/.local/bin/strata-qwen4"
+    fi
+    if [[ "$(readlink "$units/strata-qwen4.service")" == "$old/share/systemd/user/strata-qwen4.service" ]]; then
+      if [[ "$(readlink "$units/default.target.wants/strata-qwen4.service")" == ../strata-qwen4.service ]]; then
+        run unlink "$units/default.target.wants/strata-qwen4.service"
+      fi
+      run unlink "$units/strata-qwen4.service"
+    fi
+  '';
 
   services.udiskie = {
     enable = true;

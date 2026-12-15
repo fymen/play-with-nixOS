@@ -5,9 +5,9 @@
 When enabled, Strata runs as the desktop user's lingering systemd service,
 =strata-qwen4=.
 Its OpenAI compatible endpoint is =http://127.0.0.1:8095/v1= and the served
-model is =qwen4-35b-a3b-compact=. The Compact and PLE-Q4 weights remain in
+model is =qwen4-35b-a3b-compact=. The Compact v3 and PLE-Q4 weights remain in
 =~/.local/share/strata-qwen4/models=. The launcher prepares 65,536 tokens with
-=k8v4= KV cache and one inference slot. It serves only on loopback.
+=int8= KV cache and one inference slot. It serves only on loopback.
 
 Hermes uses the named =strata= provider in =config/hermes.nix=, with a
 1,024 token output cap per request. The =codex-luna= alias retains the original
@@ -35,10 +35,10 @@ to restore auto-start. Start the user unit explicitly if it is still inactive:
 
 * Prepare a fresh installation
 
-Place these two files from the fixed [[https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/e41f3637798568c4e0f7844bf14c217bbbe0f69e][Hugging Face revision]] in
+Place these two files from the fixed [[https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/7075570aadec5c33168c9295521d032bc2b83c48][Hugging Face revision]] in
 =~/.local/share/strata-qwen4/models/=:
 
-- =Qwen4-35B-A3B-Compact.strata=
+- =Qwen4-35B-A3B-Compact-v3.strata=
 - =Qwen4-35B-A3B-PLE-Q4.gguf=
 
 Build the launcher with =nix build --no-update-lock-file .#strata-qwen4-service=,
@@ -46,12 +46,27 @@ then run =./result/bin/strata-qwen4 prepare= (or =strata-qwen4 prepare= if it is
 already installed). Nix fetches and verifies the four pinned tokenizer
 resources at build time. The launcher verifies the two weights and prepares
 the profile and tokenizer locally. Preparation neither downloads model files
-nor starts inference.
+nor starts inference. The default main engine converts the dense weights
+in a network namespace under =packs/compact-v3/main/= and writes its
+profile to =control-main/=. The q4-lite profile lives in =control/= and
+shares the original model files.
+
+Prepare the fallback once with =STRATA_ENGINE=q4-lite strata-qwen4 prepare=.
+To switch the user service to that prepared fallback, run:
+
+#+begin_src sh
+printf 'STRATA_ENGINE=q4-lite\n' > ~/.local/share/strata-qwen4/engine.env
+systemctl --user restart strata-qwen4
+#+end_src
+
+Use =STRATA_ENGINE=main= in the same file and restart to switch back.
+The service reads this file at startup. For manual launcher commands,
+set the environment variable on the command line.
 
 To check the fresh preparation path using the existing weight files, run
 the following after building the launcher. On Linux this runs the check with
-an isolated network namespace and a temporary home containing only weight
-symlinks.
+an isolated network namespace and a temporary home. It links the weights
+and needs free space in the home partition for a fresh conversion.
 
 #+begin_src sh
 unshare --user --map-root-user --net \
@@ -59,7 +74,25 @@ unshare --user --map-root-user --net \
   ~/.local/share/strata-qwen4/models
 #+end_src
 
-* Verification on the RTX 4070 Ti SUPER
+* Engine comparison on the RTX 4070 Ti SUPER (2026-12-15)
+
+Strata 0.2.30, Compact v3, int8 KV, 65,536 tokens, one slot and
+2,304 MiB reserved. Timings measure the first nonblank streamed content
+on loopback with reasoning off, synthetic repeated words and zero reused
+tokens. The short row gives the median of three requests after warmup.
+
+| Input | Output | q4-lite | main |
+|-------+--------+---------+------|
+| 161 | 16 | 121 ms | 293 ms |
+| 21500 | 512 | 5.57 s | 4.79 s |
+| 58172 | 512 | 14.91 s twice | 12.90 s, 12.73 s |
+| 64300 | 1024 | 16.35 s | 13.92 s |
+
+Both engines completed all requests without new GPU Xid errors.
+The largest main request finished in 23.47 s. A short follow-up took
+497 ms to first text. The converted main files used an extra 5.1 GiB.
+
+* Historical verification on the RTX 4070 Ti SUPER
 
 The OpenAI API reported 65,536 tokens. The engine kept all experts on GPU and
 reported up to 0.51 GiB of KV cache. Tests with synthetic prompts of 8,328,
@@ -95,33 +128,3 @@ First text took 17.53 s (previously 17.45 s), and the full request took
 System available RAM stayed above 18.6 GiB, service swap stayed at
 zero, and system swap writes rose by about 1 MiB at restart, then held
 steady through the test.
-
-Restore the pre-reserve 64K profile and restart while keeping Hermes
-compatible with:
-
-#+begin_src sh
-~/.local/share/strata-qwen4/rollback-vram-a/restore
-#+end_src
-
-That script leaves a local override of the unit's reserve setting.
-To go back to the Nix default of 2,304 MiB, remove that override and
-restart:
-
-#+begin_src sh
-rm ~/.local/share/strata-qwen4/vram-override.env
-systemctl --user restart strata-qwen4
-#+end_src
-
-* Rollback on desktop
-
-Restore the original 4K Strata profile and restart the service with:
-
-#+begin_src sh
-~/.local/share/strata-qwen4/rollback-4k/restore
-#+end_src
-
-Hermes requires a real window of at least 64,000 tokens on this provider.
-Before using the 4K profile with Hermes, select =/model codex-luna= for the
-session. To restore the old Hermes default persistently, revert the switch
-commit and activate desktop, then restore the 4K profile. The original model
-weights and OAuth credential store are reused.
