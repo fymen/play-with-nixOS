@@ -11,6 +11,12 @@
   realityInbound = lib.findFirst (inbound: inbound.tag == "reality") null xrayInbounds;
 in {
   imports = [./hardware-configuration.nix ../../system/system.nix];
+  boot.kernelModules = ["tcp_bbr" "sch_fq"];
+  boot.kernel.sysctl = {
+    "net.core.default_qdisc" = "fq";
+    "net.ipv4.tcp_congestion_control" = "bbr";
+  };
+
   networking = {
     hostName = "racknerd-vps";
     useDHCP = false;

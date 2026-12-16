@@ -95,6 +95,12 @@ in {
     ../../system/system.nix
   ];
 
+  boot.kernelModules = ["tcp_bbr" "sch_fq"];
+  boot.kernel.sysctl = {
+    "net.core.default_qdisc" = "fq";
+    "net.ipv4.tcp_congestion_control" = "bbr";
+  };
+
   networking.hostName = "oracle-vps";
   networking.useDHCP = true;
   networking.firewall = {
