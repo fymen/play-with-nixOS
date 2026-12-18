@@ -238,6 +238,13 @@ in
     moduleParams.nvidia.NVreg_TemporaryFilePath = "/home/nvidia-vram";
   };
 
+  # Let NVIDIA restore VRAM and the active VT before logind signals wake
+  # to Hypridle, which immediately asks Hyprland to power on the display.
+  systemd.services.nvidia-resume.before =
+    lib.mkIf (!config.hardware.nvidia.powerManagement.kernelSuspendNotifier) [
+      "suspend.target"
+    ];
+
   security.pam.services = {
     login.enableGnomeKeyring = true;
 
