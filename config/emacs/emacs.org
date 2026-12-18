@@ -1903,7 +1903,7 @@ TRAMP 会话的转录保存在运行 Emacs 的本机，路径为
                     :sort nil)))
 
 (use-package agent-shell
-  :commands (agent-shell agent-shell-omp-start)
+  :commands (agent-shell)
   :bind (("C-c x o" . my/agent-shell-project-session)
          ("C-c x n" . agent-shell-new-shell)
          ("C-c x r" . agent-shell-send-dwim)

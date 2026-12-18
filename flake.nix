@@ -24,12 +24,6 @@
     
     # Pin the source archive directly to avoid GitHub API rate limits.
     codex-desktop-linux.url = "https://codeload.github.com/ilysenko/codex-desktop-linux/tar.gz/ced5b577ab24df0360959fe86a83a26b97eabfbd";
-    omp = {
-      # Fetch pinned source without the rate-limited GitHub API.
-      url = "github:can1357/oh-my-pi";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
 
     hypruse = {
       url = "github:IlyasKhallouki/hypruse";

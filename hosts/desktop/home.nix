@@ -26,7 +26,6 @@ in
   imports = [
     ../../config/hermes.nix
     ../../config/voxtype.nix
-    inputs.omp.homeManagerModules.default
     ../../config/desktop-home.nix
   ];
 
@@ -54,8 +53,6 @@ in
       toolkit-accessibility = true;
     };
   };
-
-  programs.omp.enable = true;
 
   # Keep Codex's mutable settings (models, login and other MCP servers) intact.
   # Register the pinned Hyprland server again when its Nix store path changes.
