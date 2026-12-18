@@ -5,8 +5,6 @@ let
   portalDir = "/run/current-system/sw/share/xdg-desktop-portal/portals";
 in
 {
-  imports = [ ./v2raya.nix ];
-
   nix.settings = {
     substituters = [
       "https://nix-community.cachix.org"
@@ -88,8 +86,6 @@ in
   };
 
   home-manager.users.${username} = {
-    home.packages = [ pkgs.herdr-desktop ];
-
     # NixOS owns the portal services and backend registration.
     xdg.portal.enable = lib.mkForce false;
     home.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = portalDir;

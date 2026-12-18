@@ -161,7 +161,6 @@ in
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
-    gemini-cli
     douyin-open-cli
     yxer
     strataQwen4
@@ -180,15 +179,9 @@ in
     nvtopPackages.nvidia # Monitor GPU process
     fd # Alternative to "find"
     lazygit # Magit alternative
-    glow # Markdown viewer in command line
-
-    grc # Colorize command output
 
     ydotool # Desktop automation tool, move mouse or something
 
-    hyfetch
-
-    font-manager
     # Terminal
     tmux
 
@@ -266,7 +259,6 @@ in
 
     wl-clipboard
     cliphist
-    pinta
 
     hugo
     localsend
