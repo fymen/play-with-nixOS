@@ -193,10 +193,6 @@
               config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "strata-q4-lite-cuda13";
             };
           };
-          orca-ade = (import nixpkgs {
-            inherit system;
-            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "orca-ade";
-          }).callPackage ./packages/orca-ade.nix { };
           rex = (import nixpkgs {
             inherit system;
             config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "rex";
