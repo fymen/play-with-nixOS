@@ -164,7 +164,6 @@ in
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
-    mihomo
     gemini-cli
     douyin-open-cli
     yxer
@@ -298,53 +297,6 @@ in
       run unlink "$units/strata-qwen4.service"
     fi
   '';
-
-  # Opt-in proxy only. Keep the editable config and API secret outside the store.
-  systemd.user.services.mihomo = {
-    Unit.Description = "Mihomo with Zashboard (loopback only)";
-    Service = {
-      UMask = "0077";
-      NoNewPrivileges = true;
-      Environment = "SAFE_PATHS=${pkgs.zashboard}";
-      UnsetEnvironment = "http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY";
-      ExecStartPre = pkgs.writeShellScript "mihomo-init" ''
-        set -eu
-        dir="$HOME/.config/mihomo"
-        ${pkgs.coreutils}/bin/mkdir -p "$dir"
-        if [ ! -e "$dir/config.yaml" ]; then
-          secret=$(${pkgs.openssl}/bin/openssl rand -hex 32)
-          tmp=$(${pkgs.coreutils}/bin/mktemp "$dir/config.XXXXXXXX")
-          ${pkgs.coreutils}/bin/cat > "$tmp" <<EOF
-        mixed-port: 17890
-        bind-address: 127.0.0.1
-        allow-lan: false
-        external-controller: 127.0.0.1:19090
-        secret: "$secret"
-        mode: rule
-        tun:
-          enable: false
-        dns:
-          enable: false
-        proxies:
-          - {name: Local-20171, type: http, server: 127.0.0.1, port: 20171}
-        proxy-groups:
-          - {name: Proxy, type: select, proxies: [DIRECT, Local-20171]}
-        rules:
-          - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
-          - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
-          - IP-CIDR6,::1/128,DIRECT,no-resolve
-          - IP-CIDR6,fd7a:115c:a1e0::/48,DIRECT,no-resolve
-          - MATCH,Proxy
-        EOF
-          ${pkgs.coreutils}/bin/mv -n "$tmp" "$dir/config.yaml"
-        fi
-      '';
-      ExecStart = "${lib.getExe pkgs.mihomo} -d %h/.config/mihomo -ext-ui ${pkgs.zashboard}";
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
 
   services.udiskie = {
     enable = true;

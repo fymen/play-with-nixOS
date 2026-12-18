@@ -1,6 +1,6 @@
 { config, pkgs, username, ... }:
 let
-  # The locked dae 2.1.1 predates the native API used by Zashboard.
+  # Pin the dae core separately from the version in nixpkgs.
   dae = pkgs.stdenvNoCC.mkDerivation {
     pname = "dae";
     version = "2.1.3";
