@@ -10,7 +10,7 @@ let
   douyin-open-cli = pkgs.callPackage ../../packages/douyin-open-cli.nix { };
   yxer = pkgs.callPackage ../../packages/yxer.nix { };
   # Set to false to reserve the GPU for Motion across reboots.
-  strataAutostart = true;
+  strataAutostart = false;
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
   cudaPkgs = import inputs.nixpkgs {
