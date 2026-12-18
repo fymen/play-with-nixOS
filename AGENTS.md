@@ -4,8 +4,9 @@
 
 Declarative NixOS systems and Home Manager environments for `desktop`, `laptop`,
 `vps`, `oracle-vps`, `racknerd-vps`, and `104-vps` (all `x86_64-linux`).
-Read [agents.org](agents.org) for detailed guidance and the matching guide under
-`skills/{nixos-config,emacs-config,hyprland-desktop}/SKILL.md`. For package
+Consult [agents.org](agents.org) for architecture and unusual workflows.
+Use the relevant guide under `skills/` for NixOS packages/services, Emacs
+literate configuration or Hyprland behavior. For package
 searches, follow the [Nix package search brief](skills/nixos-config/SKILL.md#nix-搜包简报).
 Current code and `Makefile` take precedence over historical documentation.
 
@@ -32,31 +33,10 @@ Current code and `Makefile` take precedence over historical documentation.
   dependencies. Edit active Org source blocks, never generated init/store files.
   Encrypted secrets enter services through runtime paths, not plaintext Nix strings.
 
-## Key Directories
-
-- `hosts/`: host-specific system/user composition, hardware, variables, secrets.
-- `system/`: shared system settings/services; `modules/`: reusable driver options.
-- `config/`: Home Manager applications, graphical-session services, desktop assets.
-- `packages/`: custom derivations/patches; `scripts/`: packaged helpers and Python tests.
-- `deploy/xianyu-ubuntu/`: separate Ubuntu Docker Compose deployment, not a flake host.
-- `docs/`, root `Readme.org`, and `skills/`: operational notes and focused workflows;
-  `samples/` contains examples, not the main development environment.
-
 ## Development Commands
 
-Run from the repository root; select the affected host explicitly:
-
-```sh
-nix develop --no-update-lock-file
-make                              # Help only
-make eval HOST=desktop             # Evaluate without activation
-make build HOST=desktop            # Build; no activation, lock update, or result link
-make check-host HOST=desktop       # Script tests + focused lint + host evaluation
-make check                        # Flake checks + evaluation of all six hosts
-python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
-statix check config/misc.nix       # Example focused lint
-alejandra path/to/changed.nix      # Format only relevant files
-```
+Select the affected host explicitly. Use `make eval HOST=desktop` for evaluation,
+`make build HOST=desktop` for a build without activation and `make check-host HOST=desktop` for focused checks. See [Makefile](Makefile) for other targets.
 
 `make test HOST=desktop` **temporarily activates the system**, not unit tests.
 `make install HOST=desktop` permanently switches it. `make test_deploy HOST=oracle-vps`

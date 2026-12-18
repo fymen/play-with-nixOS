@@ -36,7 +36,7 @@ This is a NixOS flake-based configuration managing multiple hosts with home-mana
 本文件 =agents.org= 是仓库项目约定的完整说明。若新增 =AGENTS.md=，应将其作为
 简短入口并链接到本文件，避免维护重复且可能不一致的指令副本。
 
-验证 Nix 配置前先读当前 =Makefile=：=make= 只显示帮助，
+使用构建或部署目标时，按需核对当前 =Makefile=：=make= 只显示帮助，
 =make eval HOST=<host>= 求值，=make build HOST=<host>= 只构建，均不更新锁文件。
 =make test=、=make install= 和部署目标会激活系统；=make boot= 仅准备下次启动。
 
@@ -143,7 +143,6 @@ These are informational, not errors:
 - stylix (theming)
 - agenix (secrets)
 - emacs-overlay
-- nix-openclaw
 - mysecrets (private encrypted secrets and public keys)
 
 ** Required Environment Variables

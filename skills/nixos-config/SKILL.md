@@ -5,7 +5,7 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 # NixOS 与 Home Manager 配置
 
-从仓库根目录执行命令。先读 `agents.org`、`flake.nix` 和目标主机的实际 imports；文档与实现不一致时，以实现为准。检查已有 diff，保留用户正在进行的修改。
+从仓库根目录执行命令。涉及配置归属或主机组合时查 `flake.nix` 和对应 imports，需要架构背景时查 `agents.org`。文档与实现不一致时，以实现为准。检查已有 diff，保留用户正在进行的修改。
 
 ## 确定配置归属
 
@@ -39,7 +39,7 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 ## 验证与激活
 
-先读 `Makefile`。当前目标的实际副作用是：
+使用构建或部署目标时核对 `Makefile` 的对应配方。
 
 - `make`、`make all`：只显示帮助，无系统变更。
 - `make eval HOST=<host>`：只求值；`make build HOST=<host>`：只构建，不激活、不更新锁文件。
