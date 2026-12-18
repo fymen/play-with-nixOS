@@ -49,6 +49,7 @@ in
   dconf.enable = true;
 
   dconf.settings = {
+    "org/gnome/system/proxy".mode = "none";
     "org/gnome/desktop/interface" = {
       toolkit-accessibility = true;
     };

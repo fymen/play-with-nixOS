@@ -1,0 +1,41 @@
+global {
+  wan_interface: eno1
+  tproxy_port: 12347
+  tproxy_port_protect: true
+  auto_config_kernel_parameter: false
+  auto_config_firewall_rule: false
+  disable_waiting_network: true
+  dial_mode: domain
+  bootstrap_resolver: '223.5.5.5:53'
+  log_level: warn
+}
+dns {
+  upstream {
+    cf: 'https://1.1.1.1:443/dns-query'
+    tencent: 'https://doh.pub:443/dns-query'
+    ali: 'https://dns.alidns.com:443/dns-query'
+  }
+  routing {
+    request {
+      node(name_regex: '.*') -> ali
+      qname(suffix: local, suffix: lan, suffix: home.arpa, suffix: ts.net, suffix: in-addr.arpa, suffix: ip6.arpa) -> asis
+      qname(geosite:tailscale, geosite:tencent, geosite:cn) -> ali
+      qname(geosite:geolocation-!cn) -> cf
+      fallback: ali
+    }
+    response {
+      upstream(ali) && ip(geoip:private) && qname(geosite:cn) -> tencent
+      fallback: accept
+    }
+  }
+}
+routing {
+  # NixOS installs mandatory bypasses ahead of the editable rules.
+  dport(53) -> direct
+  # Cloudflare DoH follows the US node even before its DNS cache is warm.
+  dip(1.1.1.1) && dport(443) -> proxy
+  domain(full: dns.alidns.com, full: doh.pub, geosite:tailscale, geosite:tencent, geosite:cn) -> direct
+  domain(geosite:geolocation-!cn) -> proxy
+  dip(geoip:cn) -> direct
+  fallback: direct
+}

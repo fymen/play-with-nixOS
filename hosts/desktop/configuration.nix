@@ -18,6 +18,7 @@ in
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
+      ./dae.nix
       ../../system/system.nix
       ../../system/system-packages.nix
       ../../system/desktop-packages.nix
@@ -198,10 +199,6 @@ in
 
 
 
-  # Explicit HTTP/SOCKS forwarding only; transparent proxy stays disabled
-  # in v2rayA's application settings. Keep the service itself proxy-free.
-  networking.proxy.default = "http://127.0.0.1:20171/";
-  networking.proxy.noProxy = "127.0.0.1,localhost,::1,internal.domain,104.233.232.14,23.238.90.9";
   # Prefer working DNS servers over the router's unreliable DHCP DNS.
   networking.networkmanager.insertNameservers = [
     "1.1.1.1"

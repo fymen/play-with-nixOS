@@ -1,0 +1,91 @@
+--- a/internal/prober/mark_linux.go
++++ b/internal/prober/mark_linux.go
+@@ -3 +3,13 @@
+-import "syscall"
++import (
++	"os"
++	"syscall"
++)
++
++// The entry worker is routed by pname(daestudio-probe) -> must_direct.
++// Never mask a failed socket operation in the panel or another process.
++func entryMarkError(err error, comm string) error {
++	if (err == syscall.EPERM || err == syscall.EACCES) && comm == workerName+"\n" {
++		return nil
++	}
++	return err
++}
+@@ -16 +28,5 @@
+-		return err
++		if err == nil {
++			return nil
++		}
++		comm, _ := os.ReadFile("/proc/self/comm")
++		return entryMarkError(err, string(comm))
+--- a/internal/prober/worker.go
++++ b/internal/prober/worker.go
+@@ -9,0 +10 @@
++	"net/netip"
+@@ -25,4 +26,5 @@
+-	Node    model.Node `json:",omitzero"`
+-	Nodes   []model.Node
+-	Timeout time.Duration
+-	Mark    int
++	Resolved map[string][]netip.Addr
++	Node     model.Node `json:",omitzero"`
++	Nodes    []model.Node
++	Timeout  time.Duration
++	Mark     int
+@@ -50 +52 @@
+-	return json.NewEncoder(out).Encode(probeEntry(context.Background(), req.Node, req.Timeout, req.Mark))
++	return json.NewEncoder(out).Encode(probeEntry(context.Background(), req.Node, req.Timeout, req.Mark, req.Resolved))
+@@ -56 +58 @@
+-		results[i] = probeEntry(ctx, req.Nodes[i], req.Timeout, req.Mark)
++		results[i] = probeEntry(ctx, req.Nodes[i], req.Timeout, req.Mark, req.Resolved)
+@@ -81,0 +84,3 @@
++	// Resolve under normal dae DNS policy before must_direct bypasses it.
++	// Preserve the original hostname for SNI and all public IPs for retries.
++	req.Resolved = resolveBatch(ctx, req.Nodes)
+@@ -118,0 +124,20 @@
++
++func resolveBatch(ctx context.Context, nodes []model.Node) map[string][]netip.Addr {
++	resolved := make(map[string][]netip.Addr)
++	var hosts []string
++	for _, n := range nodes {
++		if _, seen := resolved[n.Address]; !seen {
++			hosts = append(hosts, n.Address)
++			resolved[n.Address] = nil
++		}
++	}
++	addresses := make([][]netip.Addr, len(hosts))
++	parallel(ctx, len(hosts), batchConcurrency, func(i int) {
++		// On failure the worker repeats the original lookup with its own timeout.
++		addresses[i], _ = resolvePublicProbeIPs(ctx, hosts[i])
++	})
++	for i, host := range hosts {
++		resolved[host] = addresses[i]
++	}
++	return resolved
++}
+--- a/internal/prober/entry.go
++++ b/internal/prober/entry.go
+@@ -182 +182 @@
+-func probeEntry(parent context.Context, n model.Node, timeout time.Duration, mark int) Result {
++func probeEntry(parent context.Context, n model.Node, timeout time.Duration, mark int, resolved map[string][]netip.Addr) Result {
+@@ -194 +194 @@
+-	ips, err := resolvePublicProbeIPs(ctx, n.Address)
++	ips, err := entryIPs(ctx, n.Address, resolved)
+@@ -282,0 +283,13 @@
++
++func entryIPs(ctx context.Context, host string, resolved map[string][]netip.Addr) ([]netip.Addr, error) {
++	ips := resolved[host]
++	if len(ips) == 0 {
++		return resolvePublicProbeIPs(ctx, host)
++	}
++	for _, ip := range ips {
++		if !ip.IsValid() || isDisallowedProbeAddr(ip.Unmap()) {
++			return nil, fmt.Errorf("禁止探测内网或保留地址")
++		}
++	}
++	return ips, nil
++}
