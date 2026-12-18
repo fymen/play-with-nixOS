@@ -55,7 +55,6 @@
       inherit username;
       homeDirectory = "/home/${username}";
       packages = [
-        (pkgs.callPackage ../packages/browseros-neo.nix { })
         pkgs.bubblewrap
         pkgs.devenv
       ];
