@@ -67,7 +67,7 @@
           system = "x86_64-linux";
           username = "oscar";
           useHomeManager = true;
-          useStylix = true;
+          useStylix = false;
           useAgenix = true;
         };
         vps = {

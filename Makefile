@@ -6,6 +6,10 @@ LOCAL_HOST := $(shell hostname)
 HOST ?= $(LOCAL_HOST)
 ALLOW_HOST_MISMATCH ?= 0
 DEPLOY_HOST ?= $(if $(filter racknerd-vps oracle-vps 104-vps,$(HOST)),root@$(HOST))
+ifeq ($(HOST),laptop)
+DEPLOY_HOST := $(or $(DEPLOY_HOST),oscar@192.168.1.7)
+DEPLOY_ELEVATION := --ask-sudo-password
+endif
 BUILD_HOST ?=
 # nixos-rebuild treats --build-host localhost as SSH, not a local build.
 BUILD_HOST_FLAGS = $(if $(filter-out localhost,$(strip $(BUILD_HOST))),--build-host '$(BUILD_HOST)')
@@ -35,6 +39,7 @@ help:
 	  'Local activation requires HOST to match the hostname unless ALLOW_HOST_MISMATCH=1.' \
 	  'clean / cleanup remove rollback history; neither activates a system.' \
 	  'Deployment: make test_deploy HOST=oracle-vps (or make deploy HOST=oracle-vps)' \
+	  'Vivobook: make deploy HOST=laptop (prompts for remote sudo password)' \
 	  'RackNerd, Oracle and 104 use their configured SSH aliases. For vps, set DEPLOY_HOST explicitly.' \
 	  'BUILD_HOST empty or localhost builds locally; set user@builder for remote builds.' \
 	  'Override deployment variables: DEPLOY_HOST=user@address BUILD_HOST=user@builder'
@@ -100,6 +105,6 @@ test_deploy deploy:
 	  exit 1; \
 	fi
 	@printf 'Deploying %s to %s (%s)\n' '$(HOST)' '$(DEPLOY_HOST)' '$(REBUILD_ACTION)'
-	nixos-rebuild $(REBUILD_ACTION) --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) --verbose
+	nixos-rebuild $(REBUILD_ACTION) --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) $(DEPLOY_ELEVATION) --verbose
 
 .PHONY: help all check check-host eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages test_deploy deploy

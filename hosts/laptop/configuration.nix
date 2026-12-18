@@ -1,224 +1,85 @@
-# Edit this configuration file to define what should be installed on
-# your system.  Help is available in the configuration.nix(5) man page
-# and in the NixOS manual (accessible by running ‘nixos-help’).
+{ pkgs, username, ... }:
+
 {
-  config,
-  pkgs,
-  inputs,
-  lib,
-  host,
-  username,
-  ...
-}:
-let
-  inherit (import ./variables.nix)
-    wallpaper
-  ;
-in
-{
-  imports =
-    [ # Include the results of the hardware scan.
-      ./hardware-configuration.nix
-      ../../system/system.nix
-      ../../system/system-packages.nix
-      ../../system/desktop-packages.nix
-      ../../system/desktop-base.nix
-      inputs.codex-desktop-linux.nixosModules.default
-      # ../../system/window-systems
-      ../../system/fonts.nix
-      ../../system/tailscale.nix
-      # ../../system/virtualisation.nix
-      ../../modules/amd-drivers.nix
-      ../../modules/intel-drivers.nix
-      ../../modules/nvidia-drivers.nix
-      ../../modules/nvidia-prime-drivers.nix
+  imports = [
+    ./hardware-configuration.nix
+    ./secrets
+  ];
 
-      ./secrets
-    ];
-
-  boot.loader = {
-    timeout = 3;
-
-    grub = {
-      enable = true;
-      efiSupport = true;
-      efiInstallAsRemovable = true; # Otherwise /boot/EFI/BOOT/BOOTX64.EFI isn't generated
-      devices = ["nodev"];
-      useOSProber = true;
-    };
+  # ASUS Vivobook M5402RA, dual boot with Windows on a separate ESP.
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
+  boot.initrd.luks.devices.cryptroot = {
+    device = "/dev/disk/by-partlabel/NIXOS-LUKS";
+    allowDiscards = true;
   };
-  boot.initrd.kernelModules = [];
+  boot.kernelParams = [ "amd_pstate=active" ];
+  hardware.cpu.amd.updateMicrocode = true;
+  hardware.graphics.enable = true;
+  services.asusd.enable = true;
 
-  networking.hostName = "${host}"; # Define your hostname.
-  # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
+  services.fstrim.enable = true;
+  services.btrfs.autoScrub = {
+    enable = true;
+    interval = "monthly";
+    fileSystems = [ "/" ];
+  };
 
+  networking.hostName = "vivobook-nixos";
+  networking.networkmanager.enable = true;
+  time.timeZone = "Asia/Shanghai";
   time.hardwareClockInLocalTime = true;
 
-  # Styling Options
-  stylix = {
+  services.openssh = {
     enable = true;
-    image = ../../config/wallpapers/${wallpaper};
-    base16Scheme = "${pkgs.base16-schemes}/share/themes/gruvbox-dark-medium.yaml";
-
-    # base16Scheme = {
-    #   base00 = "232136";
-    #   base01 = "2a273f";
-    #   base02 = "393552";
-    #   base03 = "6e6a86";
-    #   base04 = "908caa";
-    #   base05 = "e0def4";
-    #   base06 = "e0def4";
-    #   base07 = "56526e";
-    #   base08 = "eb6f92";
-    #   base09 = "f6c177";
-    #   base0A = "ea9a97";
-    #   base0B = "3e8fb0";
-    #   base0C = "9ccfd8";
-    #   base0D = "c4a7e7";
-    #   base0E = "f6c177";
-    #   base0F = "56526e";
-    # };
-
-    polarity = "dark";
-    opacity.terminal = 0.8;
-    cursor.package = pkgs.bibata-cursors;
-    cursor.name = "Bibata-Modern-Ice";
-    cursor.size = 24;
-    fonts = {
-      monospace = {
-        package = pkgs.nerd-fonts.jetbrains-mono;
-        name = "JetBrainsMono Nerd Font Mono";
-      };
-      sansSerif = {
-        package = pkgs.montserrat;
-        name = "Montserrat";
-      };
-      serif = {
-        package = pkgs.montserrat;
-        name = "Montserrat";
-      };
-      sizes = {
-        applications = 12;
-        terminal = 15;
-        desktop = 11;
-        popups = 12;
-      };
+    openFirewall = true;
+    settings = {
+      PubkeyAuthentication = true;
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+      PermitRootLogin = "no";
+      X11Forwarding = false;
     };
   };
 
-
-
-
-  # Configure network proxy if necessary
-  networking.proxy.default = "http://127.0.0.1:20171/";
-  networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
-  security = {
-    sudo.wheelNeedsPassword = true;
-
-    pam.services = {
-      # Hyprlock uses fprintd directly alongside password authentication.
-      hyprlock.fprintAuth = false;
-      greetd.fprintAuth = false;
-      sudo.fprintAuth = false;
-    };
-  };
-
-  services.fprintd.enable = true;
-
-  services.udev.extraRules = ''
-    ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
-  '';
-
-  # Extra Module Options
-  drivers.amdgpu.enable = true;
-  drivers.nvidia-prime = {
-    enable = false;
-    intelBusID = "";
-    nvidiaBusID = "";
-  };
-  drivers.intel.enable = false;
-
-  drivers.nvidia.enable = false;
-
-  security.polkit.enable = true;
-  environment.pathsToLink = [ "/share/applications" ];
-
-  # Enable CUPS to print documents.
-  services.printing.enable = false;
-
-  # Enable touchpad support (enabled default in most desktopManager).
-  # services.xserver.libinput.enable = true;
-
-  # Define a user account. Don't forget to set a password with ‘passwd’.
-  users.users."${username}" = {
+  users.users.${username} = {
     isNormalUser = true;
-    description = "${username}";
-    extraGroups = [ "networkmanager" "wheel" ];
-    packages = with pkgs; [
-      #  thunderbird
-    ];
-    shell = pkgs.bashInteractive;
-  };
-
-  programs.codexDesktopLinux.enable = true;
-
-  # Allow unfree packages
-  nixpkgs = {
-    config.allowUnfree = true;
-    overlays = [
-      inputs.emacs-overlay.overlay
-      (import ../../packages/codex-overlay.nix)
+    uid = 1001;
+    extraGroups = [ "wheel" ];
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBjK6DOt7/zGUdDUpKTf1oB37+nZp8fiIBYcGAeDxS5y oscar@laptop"
     ];
   };
+  security.sudo.wheelNeedsPassword = true;
 
-  programs.nix-ld.enable = true;
-  programs.nix-ld.libraries = with pkgs; [
-    clang-tools
+  nix.settings = {
+    substituters = [
+      "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
+      "https://cache.nixos.org"
+    ];
+    experimental-features = [ "nix-command" "flakes" ];
+    trusted-users = [ "root" "@wheel" ];
+  };
+
+  services.displayManager.sddm.enable = true;
+  services.desktopManager.plasma6.enable = true;
+  fonts.packages = with pkgs; [
+    noto-fonts
+    noto-fonts-cjk-sans
+    noto-fonts-color-emoji
   ];
-
-  # List packages installed in system profile. To search, run:
-  # $ nix search wget
   environment.systemPackages = with pkgs; [
-    brightnessctl
-    acpi
-
-    # coreutils
-    # binutils
-
-    # gcc
-    # gnumake
-
-    # system call monitoring
-    strace # system call monitoring
-    ltrace # library call monitoring
-    lsof # list open files
-
-    # system tools
-    sysstat
-    lm_sensors # for `sensors` command
-    ethtool
-    iftop
-    pciutils # lspci
-    usbutils # lsusb
+    git
+    vim
+    wget
+    curl
+    htop
+    btop
+    pciutils
+    usbutils
+    firefox
+    sbctl
   ];
 
-  #modules.windowSystem.wayland.enable = true;
-  # Client routing can be configured declaratively:
-  # services.tailscale.useRoutingFeatures = "client";
-  # services.tailscale.extraSetFlags = [ "--exit-node-allow-lan-access" "--exit-node=<node>" ];
-
-  # Open ports in the firewall.
-  # networking.firewall.allowedTCPPorts = [ ... ];
-  # networking.firewall.allowedUDPPorts = [ ... ];
-  # Or disable the firewall altogether.
-  # networking.firewall.enable = false;
-
-  # This value determines the NixOS release from which the default
-  # settings for stateful data, like file locations and database versions
-  # on your system were taken. It‘s perfectly fine and recommended to leave
-  # this value at the release version of the first install of this system.
-  # Before changing this value read the documentation for this option
-  # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
-  system.stateVersion = "25.05"; # Did you read the comment?
-
+  system.stateVersion = "26.11";
 }
