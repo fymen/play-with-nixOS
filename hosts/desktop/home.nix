@@ -360,6 +360,11 @@ in
     };
   };
 
+  # Keep mimeapps.list writable for other applications.
+  home.activation.defaultFileManager = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    run ${pkgs.xdg-utils}/bin/xdg-mime default org.gnome.Nautilus.desktop inode/directory
+  '';
+
   # xdg.mimeApps = {
   #   enable = true;
 
