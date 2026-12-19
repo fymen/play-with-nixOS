@@ -312,10 +312,14 @@ in
   ];
 
   # Join the tailnet interactively with `tailscale up --accept-dns=false`.
-  # Keep local DNS/proxy behavior; selecting an exit node remains opt-in.
+  # Offer this host as an exit node without changing its own DNS or exit.
   services.tailscale = {
-    useRoutingFeatures = "client";
-    extraSetFlags = [ "--operator=${username}" "--accept-dns=false" ];
+    useRoutingFeatures = "both";
+    extraSetFlags = [
+      "--operator=${username}"
+      "--accept-dns=false"
+      "--advertise-exit-node"
+    ];
   };
 
   # Open ports in the firewall.

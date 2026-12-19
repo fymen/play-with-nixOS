@@ -7,11 +7,18 @@ in
 
   # Restore /var/lib/honk before first start, including the private config,
   # GeoIP and GeoSite files, and Doona settings in state/honk.db.
+  # Keep wan_interface: eno1 and lan_interface: tailscale0 in Doona's config.dae.
   systemd.services.honk-core = {
-    description = "Honk transparent proxy on eno1 with embedded Doona";
+    description = "Honk transparent proxy for desktop and Tailscale exit traffic";
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" "sys-subsystem-net-devices-eno1.device" ];
-    after = [ "network-online.target" "sys-subsystem-net-devices-eno1.device" ];
+    # Honk retries binding tailscale0 if it appears late or is recreated.
+    # Keep local proxying available even if tailscaled fails to start.
+    after = [
+      "network-online.target"
+      "sys-subsystem-net-devices-eno1.device"
+      "tailscaled.service"
+    ];
     path = [ pkgs.iproute2 pkgs.nftables pkgs.util-linux pkgs.kmod pkgs.procps ];
     serviceConfig = {
       Type = "notify";
