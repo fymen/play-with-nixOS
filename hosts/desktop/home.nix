@@ -48,6 +48,10 @@ in
   dconf.enable = true;
 
   dconf.settings = {
+    "moe/tsukimi" = {
+      mpv-hwdec = 1; # auto-safe
+      is-rec2100-pq-enabled = true;
+    };
     "org/gnome/system/proxy".mode = "none";
     "org/gnome/desktop/interface" = {
       toolkit-accessibility = true;
