@@ -10,7 +10,13 @@
       scale = 1.5,
       bitdepth = 10,
       cm = "hdr",
+      sdr_max_luminance = 100,
+      sdrbrightness = 1.0,
+      sdrsaturation = 1.0,
     })
+
+    -- Composite the pointer with the desktop to avoid an overly bright HDR cursor.
+    hl.config({ cursor = { no_hardware_cursors = 1 } })
   '';
 
   wallpaper = "enrique.jpg";

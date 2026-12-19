@@ -3,6 +3,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ./media.nix
     ./secrets
     ../../system/tailscale.nix
   ];
