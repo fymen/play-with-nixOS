@@ -1,4 +1,0 @@
-  pname(NetworkManager, tailscaled, '.tailscaled-wra', '.v2rayA-wrapped', v2raya, ssh, sshd, sing-box, xray, v2ray, v2rayN) -> must_direct
-  l4proto(udp) && sport(41641, 68, 546) -> must_direct
-  dip(100.64.0.0/10, 'fd7a:115c:a1e0::/48', geoip:private) -> must_direct
-  dip(224.0.0.0/3, 'ff00::/8', 'fe80::/10', 'fc00::/7') -> must_direct

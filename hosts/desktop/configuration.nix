@@ -18,7 +18,7 @@ in
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
-      ./dae.nix
+      ./honk.nix
       ../../system/system.nix
       ../../system/system-packages.nix
       ../../system/desktop-packages.nix
