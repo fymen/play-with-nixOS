@@ -322,5 +322,27 @@ in
       font-size: x-large;
       color: #${config.lib.stylix.colors.base05};
     }
-  '';
+  '' + lib.optionalString (config.lib ? theme) (let
+    c = config.lib.theme.colors;
+  in ''
+    .control-center, .widget-title, .widget-dnd { background: #${c.panel}; color: #${c.accent}; }
+    .control-center, .notification-content, .notification-action { border-color: #${c.outline}; }
+    .notification-content, .widget-title>button, .widget-volume, .widget-backlight,
+    .notification-action:first-child, .notification-action:last-child, .per-app-volume {
+      background: #${c.surface};
+      color: #${c.text};
+    }
+    .control-center .notification-row:hover, .control-center .notification-row:focus,
+    .notification-default-action:hover .notification-content { background: #${c.hover}; opacity: 1; }
+    .notification .notification-action:hover, .widget-title>button:hover {
+      background: #${c.selected};
+      color: #${c.onSelected};
+    }
+    .summary { color: #${c.highlight}; }
+    .body, .time { color: #${c.secondary}; }
+    .widget-dnd>switch { background: #${c.disabled}; }
+    .widget-dnd>switch:checked { background: #${c.accent}; border-color: #${c.accent}; }
+    .widget-volume>box>button { background: #${c.audio}; color: #${c.onAccent}; }
+    .close-button { background: #${c.destructive}; color: #${c.onAccent}; }
+  '');
 }

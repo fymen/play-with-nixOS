@@ -258,7 +258,7 @@ in
           path = "/home/${username}/Pictures/Wallpapers/sylvanas_1500x2070.jpeg";
           size = 150;
           border_size = 4;
-          border_color = "rgb(0C96F9)";
+          border_color = "rgb(${config.lib.theme.colors.accent or "0C96F9"})";
           rounding = -1; # Negative means circle
           position = "0, 200";
           halign = "center";

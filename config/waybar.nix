@@ -313,6 +313,38 @@ with lib;
         #battery { margin-top: 1px; margin-bottom: 1px; }
         #clock { padding: 0px 10px 0px 14px; }
       '')
+      (optionalString (config.lib ? theme) (let
+        c = config.lib.theme.colors;
+      in ''
+        window#waybar, #workspaces, #tray { background: #${c.background}; }
+        #window, #cpu, #memory, #custom-notification, #custom-exit,
+        #idle_inhibitor, #pulseaudio, #battery, #custom-startmenu, #clock {
+          background: #${c.surface};
+          color: #${c.text};
+        }
+        #cpu, #pulseaudio { color: #${c.info}; }
+        #memory { color: #${c.memory}; }
+        #custom-notification { color: #${c.notification}; }
+        #custom-exit { color: #${c.destructive}; }
+        #custom-startmenu, #clock { color: #${c.accent}; }
+        #workspaces button, .modules-left #workspaces button {
+          opacity: 1;
+          background: #${c.surface};
+          color: #${c.secondary};
+        }
+        .modules-left #workspaces button:hover, #custom-startmenu:hover,
+        #custom-notification:hover, #pulseaudio:hover, #clock:hover {
+          background: #${c.hover};
+          color: #${c.onSelected};
+        }
+        .modules-left #workspaces button.active, .modules-left #workspaces button.focused {
+          background: linear-gradient(110deg, #${c.gradientStart}, #${c.highlight});
+          color: #${c.onAccent};
+        }
+        .modules-left #workspaces button.urgent { background: #${c.error}; color: #${c.onAccent}; }
+        tooltip { background: #${c.panel}; border-color: #${c.outline}; }
+        tooltip label { color: #${c.text}; }
+      ''))
     ];
   };
 }

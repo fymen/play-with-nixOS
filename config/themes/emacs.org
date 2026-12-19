@@ -1,0 +1,21 @@
+* Desktop theme
+#+begin_src emacs-lisp :tangle yes
+;;; early-init.el --- Desktop colors -*- lexical-binding: t; -*-
+;; Apply after the shared Catppuccin setup. Keep its syntax and package faces.
+(defun desktop-apply-theme-faces ()
+  (custom-theme-set-faces
+   'user
+   '(default ((t (:background "#@background@" :foreground "#@text@"))))
+   '(fringe ((t (:background "#@background@"))))
+   '(cursor ((t (:background "#@accent@"))))
+   '(region ((t (:background "#@selected@" :foreground "#@onSelected@"))))
+   '(highlight ((t (:background "#@hover@" :foreground "#@highlight@"))))
+   '(hl-line ((t (:background "#@surface@"))))
+   '(mode-line ((t (:background "#@selected@" :foreground "#@onSelected@" :box nil))))
+   '(mode-line-inactive ((t (:background "#@panel@" :foreground "#@secondary@" :box nil))))
+   '(vertical-border ((t (:foreground "#@border@"))))
+   '(minibuffer-prompt ((t (:foreground "#@accent@" :weight bold))))
+   '(link ((t (:foreground "#@link@" :underline t))))))
+
+(add-hook 'after-init-hook #'desktop-apply-theme-faces)
+#+end_src

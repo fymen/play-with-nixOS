@@ -18,6 +18,7 @@ in
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
+      ../../config/themes
       ./honk.nix
       ../../system/system.nix
       ../../system/system-packages.nix
@@ -161,13 +162,15 @@ in
 
   time.hardwareClockInLocalTime = true;
 
-  # Styling Options
+  modules.theme = {
+    enable = true;
+    palette = "macchiato";
+    accent = "mauve";
+  };
+
   stylix = {
     enable = true;
     image = ../../config/wallpapers/${wallpaper};
-
-    # Keep application colors stable when switching wallpapers.
-    base16Scheme = "${pkgs.base16-schemes}/share/themes/catppuccin-macchiato.yaml";
 
     polarity = "dark";
     opacity.terminal = 1.0;
