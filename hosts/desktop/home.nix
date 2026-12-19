@@ -49,14 +49,26 @@ in
 
   dconf.settings = {
     "moe/tsukimi" = {
+      threads = 4; # Concurrent media library requests
       mpv-hwdec = 1; # auto-safe
       is-rec2100-pq-enabled = true;
+      mpv-cache-size = 1200; # MiB
+      mpv-cache-time = 180; # seconds
+      mpv-config = true;
+      mpv-config-path = "${config.xdg.configHome}/tsukimi/mpv";
     };
     "org/gnome/system/proxy".mode = "none";
     "org/gnome/desktop/interface" = {
       toolkit-accessibility = true;
     };
   };
+
+  # Keep streaming settings separate from the standalone mpv profile.
+  home.file."${config.xdg.configHome}/tsukimi/mpv/mpv.conf".text = ''
+    # Allow nearby audio/video reads to reuse data without a new HTTP seek.
+    stream-buffer-size=64MiB
+    demuxer-max-back-bytes=128MiB
+  '';
 
   # Keep Codex's mutable settings (models, login and other MCP servers) intact.
   # Register the pinned Hyprland server again when its Nix store path changes.
