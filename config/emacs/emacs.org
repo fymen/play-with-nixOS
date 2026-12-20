@@ -706,7 +706,7 @@ point reaches the beginning or end of the buffer, stop there."
                 '("^\\*eshell.*\\*$" eshell-mode ;eshell as a popup
                   "^\\*shell.*\\*$"  shell-mode  ;shell as a popup
                   "^\\*term.*\\*$"   term-mode   ;term as a popup
-                  "^\\*vterm.*\\*$"  vterm-mode  ;vterm as a popup
+                  "^\\*ghostel\\*\\(?:<[0-9]+>\\)?$" ; leave Rexel terminals alone
                   )))
 
   (setq popper-group-function #'popper-group-by-directory)
@@ -1070,7 +1070,7 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
    :map embark-file-map
    ("S" . my/sudo-find-file)
    ("a" . my/embark-agent-shell-send-file-to)
-   ("M-e" . my/embark-vterm))
+   ("M-e" . my/embark-ghostel))
 
   :init
   ;; Optionally replace the key help with a completing-read interface
@@ -1097,17 +1097,20 @@ Emacs 通过会话 D-Bus 控制 Fcitx5。使用 =fcitx-aggressive-setup= 在 =C-
                      (file-remote-p path 'localname)))
          (concat "/sudo:root@localhost:" path)))))
 
-  (defun my/embark-vterm (file)
-    "Open a terminal in FILE's directory."
-    (interactive "FFile or directory: ")
+  (defun my/embark-ghostel (file)
+    "Start a fresh Ghostel in local FILE's directory or in FILE itself."
+    (interactive "sFile or directory: ")
+    ;; Even expanding a remote ~/ can start a TRAMP connection.
+    (when (or (file-remote-p file)
+              (and (file-remote-p default-directory)
+                   (not (file-name-absolute-p file))))
+      (user-error "Use a TRAMP shell for a remote path"))
     (let* ((path (expand-file-name file))
            (default-directory
             (file-name-as-directory
              (if (file-directory-p path) path (file-name-directory path)))))
-      (when (file-remote-p default-directory)
-        (user-error "Open a remote shell with TRAMP; vterm is local"))
-      (require 'vterm)
-      (vterm t)))
+      (require 'ghostel)
+      (ghostel t)))
 
   (defun my/embark-agent-shell-send-file-to (file)
     "Insert a reference to FILE into a selected Agent Shell session."
