@@ -102,6 +102,7 @@ help:
 	  '  build            Build HOST without activation or lock updates' \
 	  '  check            Run offline script checks and evaluate all hosts' \
 	  '  check-host       Run script tests, focused lint, and evaluate HOST' \
+	  '  check-desktop    Test Hyprland shortcuts, packaged Emacs and Org PDF locally' \
 	  '  doctor           Inspect this host only, without activation or remote probes' \
 	  '  debug            Build with tracing and nix-output-monitor' \
 	  '  test             Temporarily activate HOST (sudo)' \
@@ -132,6 +133,9 @@ check:
 check-host:
 	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint'
 	$(MAKE) eval HOST='$(HOST)'
+
+check-desktop:
+	nix build --no-update-lock-file --no-link -L '.#desktop-tests'
 
 doctor:
 	@python3 -I -B scripts/doctor.py '$(HOST)'
@@ -181,4 +185,4 @@ plan:
 test_deploy deploy:
 	$(deploy_command)
 
-.PHONY: help all check check-host doctor eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages plan test_deploy deploy
+.PHONY: help all check check-host check-desktop doctor eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages plan test_deploy deploy

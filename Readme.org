@@ -49,6 +49,12 @@ or test remote connectivity.
 the running system, pass its path as =DOCTOR_SYSTEM= to =make doctor=.
 The Git change count alone cannot tell whether a configuration was activated.
 
+=make check-desktop= builds a local test using generated Hyprland bindings,
+packaged Emacs, fonts and TeX. It checks duplicate bindings and executables,
+verifies that the PolicyKit agent skips startup without a display, reads
+tangled Lisp and exports a Chinese PDF in a temporary directory.
+It runs without a graphical session or activation.
+
 The laptop restores the desktop exit after 30 seconds of recovery only if
 the running service deselected it after 60 seconds of failure. A service
 restart preserves direct mode. Selecting direct mode again during automatic

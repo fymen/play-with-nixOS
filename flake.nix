@@ -168,6 +168,10 @@
           };
         in {
           configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
+          # Opt-in local integration tests. Public checks need no desktop secrets.
+          desktop-tests = import ./checks/desktop.nix {
+            desktop = inputs.self.nixosConfigurations.desktop;
+          };
           douyin-data-review = pkgs.callPackage ./packages/douyin-data-review.nix { };
           douyin-open-cli = (import nixpkgs {
             inherit system;
