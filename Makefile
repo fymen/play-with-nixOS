@@ -8,6 +8,11 @@ ALLOW_HOST_MISMATCH ?= 0
 # Validate before expanding any recipes, including dry runs. Never infer a
 # remote configuration from the local hostname or a target-specific default.
 remote_goals := $(filter deploy test_deploy plan,$(MAKECMDGOALS))
+ifneq ($(filter doctor,$(MAKECMDGOALS)),)
+ifneq ($(words $(MAKECMDGOALS)),1)
+$(error Run doctor by itself for a read-only health check)
+endif
+endif
 ifneq ($(filter plan,$(remote_goals)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run plan by itself to preview without making changes)
@@ -25,12 +30,18 @@ ifeq ($(remote_goals),)
 HOST ?= $(LOCAL_HOST)
 endif
 
-ifneq ($(filter eval build check-host debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
+ifneq ($(filter eval build check-host doctor debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
 ifneq ($(words $(HOST)),1)
 $(error Specify exactly one HOST explicitly)
 endif
 ifeq ($(filter $(HOSTS),$(HOST)),)
 $(error Unknown HOST. Choose one of $(HOSTS))
+endif
+endif
+
+ifneq ($(filter doctor,$(MAKECMDGOALS)),)
+ifneq ($(HOST),$(LOCAL_HOST))
+$(error Doctor only inspects the local host $(LOCAL_HOST))
 endif
 endif
 
@@ -91,6 +102,7 @@ help:
 	  '  build            Build HOST without activation or lock updates' \
 	  '  check            Run offline script checks and evaluate all hosts' \
 	  '  check-host       Run script tests, focused lint, and evaluate HOST' \
+	  '  doctor           Inspect this host only, without activation or remote probes' \
 	  '  debug            Build with tracing and nix-output-monitor' \
 	  '  test             Temporarily activate HOST (sudo)' \
 	  '  install          Switch to HOST permanently (sudo)' \
@@ -121,13 +133,16 @@ check-host:
 	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint'
 	$(MAKE) eval HOST='$(HOST)'
 
+doctor:
+	@python3 -I -B scripts/doctor.py '$(HOST)'
+
 all: help
 
 eval:
 	nix eval --no-update-lock-file '.#nixosConfigurations.$(HOST).config.system.build.toplevel.drvPath'
 
 build:
-	nix build --no-update-lock-file --no-link '.#nixosConfigurations.$(HOST).config.system.build.toplevel'
+	nix build --no-update-lock-file --no-link --print-out-paths '.#nixosConfigurations.$(HOST).config.system.build.toplevel'
 
 debug:
 	nix build --no-update-lock-file --no-link --show-trace --option eval-cache false '.#nixosConfigurations.$(HOST).config.system.build.toplevel' |& nom
@@ -166,4 +181,4 @@ plan:
 test_deploy deploy:
 	$(deploy_command)
 
-.PHONY: help all check check-host eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages plan test_deploy deploy
+.PHONY: help all check check-host doctor eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages plan test_deploy deploy

@@ -71,6 +71,13 @@ class HostSelectionTests(unittest.TestCase):
             with self.subTest(goal=goal):
                 self.make(goal, "plan", "HOST=laptop", fails=True)
 
+    def test_doctor_only_inspects_the_local_host(self):
+        self.assertEqual(self.make("doctor"), ["python3", "-I", "-B", "scripts/doctor.py", "desktop"])
+        self.assertEqual(self.make("doctor", TEST_HOSTNAME="vivobook-nixos")[-1], "laptop")
+        self.make("doctor", "HOST=laptop", "ALLOW_HOST_MISMATCH=1", fails=True)
+        for goal in ("install", "deploy", "clean"):
+            self.make("doctor", goal, fails=True)
+
     def test_mixed_overrides(self):
         command = self.make("deploy", "HOST=104-vps", HOST="laptop", BUILD_HOST="localhost")
         self.assertEqual(command, self.make("plan", HOST="104-vps"))
