@@ -2,12 +2,58 @@
   pkgs,
   lib,
   config,
+  host,
+  osConfig,
   ...
 }:
 
 let
   betterTransition = "all 0.3s cubic-bezier(.55,-0.68,.48,1.682)";
   inherit (config.modules.desktop.waybar) compact;
+  desktop = host == "desktop";
+  diskSpace = path: {
+    paths = [ path ];
+    interval = 30;
+    format = "{path} {free:Gi}GiB";
+    tooltip-format = "{path}  ·  可用 {free} / {total}  ·  已用 {percentage_used}%";
+    states = { warning = 85; critical = 92; };
+  };
+  timeout = lib.getExe' pkgs.coreutils "timeout";
+  # Report only local service state. Never send hostnames, users or peers to the bar.
+  exitStatus = pkgs.writeShellScript "waybar-exit-status" ''
+    honk=down
+    if ${timeout} 2s ${pkgs.systemd}/bin/systemctl is-active --quiet honk-core.service 2>/dev/null; then
+      honk=up
+    fi
+    ${timeout} 3s ${lib.getExe' osConfig.services.tailscale.package "tailscale"} status --json --peers=false 2>/dev/null |
+      ${lib.getExe pkgs.jq} -cn --arg honk "$honk" '
+        (try input catch {}) as $s |
+        (if $s.BackendState == null then "?"
+         elif $s.BackendState != "Running" or $s.Self.Online != true then "Off"
+         elif $s.Self.ExitNodeOption != true then "On"
+         else "Exit" end) as $ts |
+        (($s.Health // []) | length > 0) as $warn |
+        {
+          text: (if $honk == "up" then "Honk" else "Honk!" end) + " · TS " + $ts,
+          class: (if $honk != "up" or $ts == "Off" then "critical"
+                  elif $ts != "Exit" or $warn then "warning" else "online" end),
+          tooltip: ("Honk " + (if $honk == "up" then "运行中" else "未运行或不可用" end)
+            + "\rTailscale " + ({"?":"状态未知","Off":"离线","On":"在线，未提供出口","Exit":"在线，已提供出口"}[$ts])
+            + (if $warn then "（有健康告警）" else "" end))
+        }'
+  '';
+  # Query the driver only on demand, never on Waybar's refresh timer.
+  gpuInfo = pkgs.writeShellScript "waybar-gpu-info" ''
+    detail="暂时无法读取显卡状态"
+    if stats=$(${timeout} 3s ${lib.getExe' osConfig.hardware.nvidia.package "nvidia-smi"} \
+        --id=0 --query-gpu=memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null); then
+      IFS=', ' read -r used total temp <<< "$stats"
+      if [[ $used =~ ^[0-9]+$ && $total =~ ^[0-9]+$ && $temp =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        detail="显存 $used / $total MiB  ·  温度 ''${temp%.00} °C"
+      fi
+    fi
+    exec ${pkgs.libnotify}/bin/notify-send -e -t 3500 -h string:x-canonical-private-synchronous:waybar-gpu "NVIDIA GPU" "$detail"
+  '';
 in
 with lib;
 {
@@ -20,7 +66,7 @@ with lib;
     };
     package = pkgs.waybar;
     settings = [
-      {
+      ({
         layer = "top";
         height = if compact then 28 else 0;
         position = "top";
@@ -30,16 +76,17 @@ with lib;
 
           "cpu"
           "memory"
+        ] ++ optional desktop "custom/gpu" ++ [
           "ext/workspaces"
           # "hyprland/workspaces"
 
         ];
-        modules-right = [
+        modules-right = optionals desktop [ "disk#root" "disk#home" "custom/exit-node" ] ++ [
           "tray"
           "pulseaudio"
           # "custom/hyprbindings"
           "custom/notification"
-          "battery"
+        ] ++ optional (!desktop) "battery" ++ [
           "idle_inhibitor"
           "custom/exit"
           "clock"
@@ -81,10 +128,6 @@ with lib;
         "cpu" = {
           interval = 5;
           format = " {usage:2}%";
-          tooltip = true;
-        };
-        "disk" = {
-          format = " {free}";
           tooltip = true;
         };
         "network" = {
@@ -169,6 +212,20 @@ with lib;
           on-click = "sleep 0.1 && task-waybar";
           escape = true;
         };
+      } // optionalAttrs desktop {
+        "disk#root" = diskSpace "/";
+        "disk#home" = diskSpace "/home";
+        "custom/exit-node" = {
+          exec = toString exitStatus;
+          return-type = "json";
+          interval = 30;
+        };
+        "custom/gpu" = {
+          format = "GPU";
+          tooltip-format = "点击查看显存和温度";
+          on-click = toString gpuInfo;
+        };
+      } // optionalAttrs (!desktop) {
         "battery" = {
           states = {
             warning = 30;
@@ -192,7 +249,7 @@ with lib;
           on-click = "";
           tooltip = false;
         };
-      }
+      })
     ];
     style = concatStrings [
       ''
@@ -259,7 +316,7 @@ with lib;
           color: #${config.lib.stylix.colors.base00};
           border-radius: 12px;
         }
-        #cpu, #memory {
+        #cpu, #memory, #custom-gpu {
           font-weight: bold;
           margin: 4px 0px;
           margin-left: 7px;
@@ -276,7 +333,7 @@ with lib;
           padding: 0px 30px 0px 15px;
           border-radius: 0px 0px 40px 0px;
         }
-        #custom-hyprbindings, #network, #battery,
+        #custom-hyprbindings, #network, #battery, #disk, #custom-exit-node,
         #custom-notification, #tray, #custom-exit, #idle_inhibitor, #pulseaudio {
           font-weight: bold;
           background: #${config.lib.stylix.colors.base0F};
@@ -304,26 +361,33 @@ with lib;
           color: #${config.lib.stylix.colors.base05};
         }
         #custom-startmenu { font-size: 18px; padding: 0px 14px 0px 10px; }
-        #cpu, #memory, #window,
+        #cpu, #memory, #window, #custom-gpu, #disk, #custom-exit-node,
         #custom-notification, #tray, #custom-exit, #idle_inhibitor, #pulseaudio {
           padding: 0px 10px;
           margin-top: 1px;
           margin-bottom: 1px;
         }
         #battery { margin-top: 1px; margin-bottom: 1px; }
+        #disk.root { border-radius: 12px 0 0 12px; margin-right: 1px; }
+        #disk.home { border-radius: 0 12px 12px 0; }
         #clock { padding: 0px 10px 0px 14px; }
       '')
       (optionalString (config.lib ? theme) (let
         c = config.lib.theme.colors;
       in ''
         window#waybar, #workspaces, #tray { background: #${c.background}; }
-        #window, #cpu, #memory, #custom-notification, #custom-exit,
+        #window, #cpu, #memory, #custom-gpu, #disk, #custom-exit-node, #custom-notification, #custom-exit,
         #idle_inhibitor, #pulseaudio, #battery, #custom-startmenu, #clock {
           background: #${c.surface};
           color: #${c.text};
         }
         #cpu, #pulseaudio { color: #${c.info}; }
         #memory { color: #${c.memory}; }
+        #custom-gpu { color: #${c.accent}; }
+        #disk { color: #${c.secondary}; }
+        #custom-exit-node.online { color: #${c.success}; }
+        #disk.warning, #custom-exit-node.warning { color: #${c.warning}; }
+        #disk.critical, #custom-exit-node.critical { background: #${c.error}; color: #${c.onAccent}; }
         #custom-notification { color: #${c.notification}; }
         #custom-exit { color: #${c.destructive}; }
         #custom-startmenu, #clock { color: #${c.accent}; }
@@ -333,7 +397,7 @@ with lib;
           color: #${c.secondary};
         }
         .modules-left #workspaces button:hover, #custom-startmenu:hover,
-        #custom-notification:hover, #pulseaudio:hover, #clock:hover {
+        #custom-notification:hover, #custom-gpu:hover, #pulseaudio:hover, #clock:hover {
           background: #${c.hover};
           color: #${c.onSelected};
         }
