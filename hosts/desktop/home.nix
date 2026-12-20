@@ -13,19 +13,36 @@ let
   strataAutostart = false;
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
-  hermesPeer = "100.81.103.90";
-  hermesTunnel = pkgs.writeShellScript "104-vps-hermes-tunnel" ''
-    # The lingering user manager can start before the system tailscaled unit.
-    # Wait for this peer's route without holding up default.target.
-    until ${pkgs.iproute2}/bin/ip -4 route get ${hermesPeer} 2>/dev/null |
-        ${pkgs.gnugrep}/bin/grep -qw 'dev tailscale0'; do
-      ${pkgs.coreutils}/bin/sleep 3
-    done
-    exec ${pkgs.openssh}/bin/ssh -NT -F ${config.home.file.".ssh/config".source} \
-      -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-      -L 127.0.0.1:19120:127.0.0.1:9120 -L 127.0.0.1:19119:127.0.0.1:9119 \
-      104-vps-oscar
-  '';
+  vps104Peer = "100.81.103.90";
+  mkVps104Tunnel = name: description: forwards: let
+    tunnel = pkgs.writeShellScript name ''
+      # The lingering user manager can start before the system tailscaled unit.
+      # Wait for this peer's route without holding up default.target.
+      until ${pkgs.iproute2}/bin/ip -4 route get ${vps104Peer} 2>/dev/null |
+          ${pkgs.gnugrep}/bin/grep -qw 'dev tailscale0'; do
+        ${pkgs.coreutils}/bin/sleep 3
+      done
+      exec ${pkgs.openssh}/bin/ssh -NT -F ${config.home.file.".ssh/config".source} \
+        -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
+        ${lib.concatMapStringsSep " " (f: "-L 127.0.0.1:${f.local}:127.0.0.1:${f.remote}") forwards} \
+        104-vps-oscar
+    '';
+  in {
+    Unit = {
+      Description = "${description} via SSH over Tailscale";
+      StartLimitIntervalSec = 0;
+    };
+    Service = {
+      Type = "exec";
+      ExecStart = tunnel;
+      Restart = "always";
+      RestartSec = "5s";
+      RestartSteps = 4;
+      RestartMaxDelaySec = "45s";
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -318,21 +335,16 @@ in
     fi
   '';
 
-  systemd.user.services."104-vps-hermes-tunnel" = {
-    Unit = {
-      Description = "Oscar's 104 VPS Hermes via SSH over Tailscale";
-      StartLimitIntervalSec = 0;
-    };
-    Service = {
-      Type = "exec";
-      ExecStart = hermesTunnel;
-      Restart = "always";
-      RestartSec = "5s";
-      RestartSteps = 4;
-      RestartMaxDelaySec = "45s";
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
+  systemd.user.services."104-vps-hermes-tunnel" =
+    mkVps104Tunnel "104-vps-hermes-tunnel" "Oscar's 104 VPS Hermes" [
+      { local = "19120"; remote = "9120"; }
+      { local = "19119"; remote = "9119"; }
+    ];
+
+  systemd.user.services."104-vps-3x-ui-tunnel" =
+    mkVps104Tunnel "104-vps-3x-ui-tunnel" "104 VPS 3X-UI" [
+      { local = "12053"; remote = "2053"; }
+    ];
 
   services.udiskie = {
     enable = true;
@@ -386,7 +398,7 @@ in
           user = "oscar";
         };
         "104-vps-oscar" = {
-          hostname = hermesPeer;
+          hostname = vps104Peer;
           user = "oscar";
           # Keep the pre-existing SSH host key for the same VPS.
           hostKeyAlias = "104.233.232.14";
