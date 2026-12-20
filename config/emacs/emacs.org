@@ -1342,11 +1342,31 @@ Use a prefix arg to get regular RET. "
             'scimax/org-return)
 #+end_src
 ** org-babel
+默认执行代码前询问，导出时沿用已有结果。只把审阅过的本地项目目录加入
+=my/org-babel-trusted-directories=，避免将下载目录或整个家目录设为可信。
+
 #+begin_src emacs-lisp :tangle yes
+(defcustom my/org-babel-trusted-directories nil
+  "Local project directories where interactive Babel evaluation may skip confirmation."
+  :group 'org-babel
+  :type '(repeat directory)
+  :risky t)
+
+(defun my/org-confirm-babel-evaluate (_language _body)
+  "Ask unless the current file is inside an explicitly trusted local project."
+  (not (and buffer-file-name
+            (not (bound-and-true-p org-babel-exp-reference-buffer))
+            (not (file-remote-p buffer-file-name))
+            (seq-some (lambda (root)
+                        (and (file-name-absolute-p root)
+                             (not (file-remote-p root))
+                             (file-in-directory-p buffer-file-name root)))
+                      (default-value 'my/org-babel-trusted-directories)))))
+
 (setq-default org-src-fontify-natively t         ; Fontify code in code blocks.
               org-adapt-indentation nil          ; Adaptive indentation
               org-src-tab-acts-natively t        ; Tab acts as in source editing
-              org-confirm-babel-evaluate nil     ; No confirmation before executing code
+              org-confirm-babel-evaluate #'my/org-confirm-babel-evaluate
               org-edit-src-content-indentation 0 ; No relative indentation for code blocks
               org-fontify-whole-block-delimiter-line t) ; Fontify whole block
 ;; active Babel languages
@@ -1362,6 +1382,9 @@ Use a prefix arg to get regular RET. "
    (latex . t)
    (emacs-lisp . t)
    ))
+;; Keep :exports and cached results while avoiding implicit execution on export.
+(setf (alist-get :eval org-babel-default-header-args) "never-export"
+      (alist-get :eval org-babel-default-inline-header-args) "never-export")
 (setq org-ditaa-default-exec-mode 'ditaa
       org-plantuml-exec-mode 'plantuml
       org-plantuml-executable-path "plantuml")
