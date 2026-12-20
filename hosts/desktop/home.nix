@@ -44,7 +44,7 @@ in
 
   modules.desktop = {
     hyprland = {
-      inherit (import ./variables.nix) extraMonitorSettings;
+      inherit (import ./variables.nix) extraMonitorSettings hdrMonitor;
       compactAnimations = true;
       # Keep the household Tailscale exit node available while the display is off.
       suspendOnIdle = false;

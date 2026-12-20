@@ -12,6 +12,8 @@ let
   browser = "firefox";
   playerctl = lib.getExe pkgs.playerctl;
   wpctl = lib.getExe' pkgs.wireplumber "wpctl";
+  sdrLevels = lib.optionals (cfg.hdrMonitor != null) (lib.sort builtins.lessThan
+    (lib.unique [ 80 100 120 140 160 180 203 cfg.hdrMonitor.sdr_max_luminance ]));
   sessionService = import ./session-service.nix;
 in
 {
@@ -40,6 +42,28 @@ in
 
 
       hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+      ${lib.optionalString (cfg.hdrMonitor != null) ''
+        -- Reapply the full output rule so changing SDR white preserves HDR and refresh rate.
+        local hdr = ${lib.generators.toLua {} cfg.hdrMonitor}
+        hl.monitor(hdr)
+        local levels = ${lib.generators.toLua { multiline = false; } sdrLevels}
+        local level = ${toString (1 + lib.lists.findFirstIndex (n: n == cfg.hdrMonitor.sdr_max_luminance) 0 sdrLevels)}
+        local function step_sdr(delta)
+          local target = math.max(1, math.min(#levels, level + delta))
+          if target ~= level then
+            level = target
+            hdr.sdr_max_luminance = levels[level]
+            hl.monitor(hdr)
+          end
+          hl.exec_cmd("${pkgs.libnotify}/bin/notify-send -e -t 1200 -h string:x-canonical-private-synchronous:hdr-sdr 'SDR 亮度' '" .. levels[level] .. " nits'")
+        end
+        local function dim_sdr() step_sdr(-1) end
+        local function brighten_sdr() step_sdr(1) end
+        hl.bind("XF86MonBrightnessDown", dim_sdr)
+        hl.bind("XF86MonBrightnessUp", brighten_sdr)
+        hl.bind("SUPER + F5", dim_sdr, { description = "Decrease SDR white level" })
+        hl.bind("SUPER + F6", brighten_sdr, { description = "Increase SDR white level" })
+      ''}
       ${cfg.extraMonitorSettings}
 
       -- Screenshot overlays must cover the monitor without entering the layout.
@@ -181,8 +205,10 @@ in
       hl.bind("XF86AudioPause", hl.dsp.exec_cmd("${playerctl} play-pause"))
       hl.bind("XF86AudioNext", hl.dsp.exec_cmd("${playerctl} next"))
       hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("${playerctl} previous"))
-      hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"))
-      hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set +5%"))
+      ${lib.optionalString (cfg.hdrMonitor == null) ''
+        hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("${lib.getExe pkgs.brightnessctl} set 5%-"))
+        hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("${lib.getExe pkgs.brightnessctl} set +5%"))
+      ''}
       ${lib.optionalString (cfg.internalDisplay != null) ''
         -- On the ASUS Vivobook, Fn+F12 is the MyASUS hotkey.
         hl.bind("XF86Launch1", function()
@@ -210,7 +236,7 @@ in
     (import ../scripts/screenshootin.nix { inherit pkgs; })
     (import ../scripts/task-waybar.nix { inherit pkgs; })
     (import ../scripts/list-hypr-bindings.nix {
-      inherit pkgs terminal browser;
+      inherit pkgs terminal browser sdrLevels;
       inherit (cfg) internalDisplay showVoxtypeBinding;
       clipboardText = config.modules.clipboardHistory.recordText or true;
     })

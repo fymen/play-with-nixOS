@@ -1,4 +1,4 @@
-{ pkgs, terminal, browser, internalDisplay, showVoxtypeBinding, clipboardText }:
+{ pkgs, terminal, browser, internalDisplay, showVoxtypeBinding, clipboardText, sdrLevels }:
 
 pkgs.writeShellScriptBin "list-hypr-bindings" ''
   yad --width=800 --height=650 \
@@ -19,7 +19,11 @@ pkgs.writeShellScriptBin "list-hypr-bindings" ''
   " + Q" "Kill Focused Window" "killactive" \
   " + SHIFT + N" "Reload SwayNC Styling" "swaync-client -rs" \
   " + Y" "${if clipboardText then "Clipboard History" else "Image Clipboard History"}" "cliphist" \
-  ${pkgs.lib.optionalString (internalDisplay != null) ''
+  "Volume - / +" "Hold to adjust volume by 5% (max 100%)" "wpctl" \
+  "Mute" "Toggle sound once per press" "wpctl" \
+  ${pkgs.lib.optionalString (sdrLevels != []) ''
+    "Brightness - / + or  + F5 / F6" "SDR white in HDR" "${pkgs.lib.concatMapStringsSep " / " toString sdrLevels} nits" \
+  ''}${pkgs.lib.optionalString (internalDisplay != null) ''
     "Fn + F12" "Turn Off Internal Display" "${internalDisplay}" \
     " + CTRL + F11" "Set Internal Display to 60 Hz" "${internalDisplay}" \
     " + CTRL + F12" "Set Internal Display to 120 Hz" "${internalDisplay}" \

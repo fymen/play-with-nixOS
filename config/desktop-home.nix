@@ -29,6 +29,11 @@
         default = "";
         description = "Lua configuration for displays attached to this host.";
       };
+      hdrMonitor = lib.mkOption {
+        type = with lib.types; nullOr (attrsOf (oneOf [ str number bool ]));
+        default = null;
+        description = "Hyprland HDR monitor rule whose SDR luminance is controlled by the brightness keys.";
+      };
       compactAnimations = lib.mkEnableOption "shorter Hyprland animations";
       batteryDisplayTimeout = lib.mkEnableOption "the shorter display timeout when running on battery";
       suspendOnIdle = lib.mkOption {
