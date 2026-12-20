@@ -49,7 +49,9 @@ in
       default = "saved";
     };
   };
-  boot.initrd.kernelModules = [];
+  # Load the CMOS clock before stage 2 applies the Windows-compatible LOCAL
+  # offset. A late rtc0 probe otherwise resets the system clock as if RTC were UTC.
+  boot.initrd.kernelModules = [ "rtc_cmos" ];
 
   networking.hostName = "desktop"; # Define your hostname.
 
