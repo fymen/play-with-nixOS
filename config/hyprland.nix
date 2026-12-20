@@ -11,6 +11,7 @@ let
   terminal = "kitty -o remember_window_size=no -e tmux";
   browser = "firefox";
   playerctl = lib.getExe pkgs.playerctl;
+  wpctl = lib.getExe' pkgs.wireplumber "wpctl";
   sessionService = import ./session-service.nix;
 in
 {
@@ -173,9 +174,9 @@ in
       hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
       hl.bind("ALT + Tab", hl.dsp.window.cycle_next())
       hl.bind("ALT + Tab", hl.dsp.window.alter_zorder({ mode = "top" }))
-      hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"))
-      hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"))
-      hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { repeating = true })
+      hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("${wpctl} set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true })
+      hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("${wpctl} set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { repeating = true })
+      hl.bind("XF86AudioMute", hl.dsp.exec_cmd("${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle"))
       hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("${playerctl} play-pause"))
       hl.bind("XF86AudioPause", hl.dsp.exec_cmd("${playerctl} play-pause"))
       hl.bind("XF86AudioNext", hl.dsp.exec_cmd("${playerctl} next"))
