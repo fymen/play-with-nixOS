@@ -1,0 +1,19 @@
+routing {
+  pname(NetworkManager, tailscaled, '.tailscaled-wra', '.v2rayA-wrapped', v2raya, ssh, sshd, sing-box, xray, v2ray, v2rayN) -> direct(must)
+  l4proto(udp) && sport(41641, 68, 546) -> direct(must)
+  dip(100.64.0.0/10, 'fd7a:115c:a1e0::/48', geoip:private) -> direct(must)
+  dip(224.0.0.0/3, 'ff00::/8', 'fe80::/10', 'fc00::/7') -> direct(must)
+
+  # [Auto:NodeDomains] 代理节点入口域名强制直连（防回环）
+  domain(@nodeDomains@) -> direct(must)
+  pname(tsukimi, '.tsukimi-wrappe') -> hk
+  dport(53) -> direct
+  # Keep the Cloudflare upstream on the proxy even with a cold cache.
+  dip(1.1.1.1) && dport(443) -> proxy
+  domain(full: dns.alidns.com, full: doh.pub, geosite:tailscale, geosite:tencent, geosite:cn) -> direct
+  domain(suffix: dmit.io) -> direct
+  domain(geosite:geolocation-!cn) -> proxy
+  dip(geoip:cn) -> direct
+
+  fallback: self-build
+}

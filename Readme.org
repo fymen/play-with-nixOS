@@ -57,6 +57,27 @@ verifies that the PolicyKit agent skips startup without a display, reads
 tangled Lisp and exports a Chinese PDF in a temporary directory.
 It runs without a graphical session or activation.
 
+* Desktop Honk rules
+
+Edit =config/honk/dns.dae= and =config/honk/routing.dae= in this repository.
+Keep =@nodeDomains@= in both templates. The installer substitutes the private
+node exceptions on the host. Doona retains the subscriptions, groups, panel
+settings and GeoSite/GeoIP updates. Keep the group names =proxy=, =hk= and
+=self-build= available. The entry file retains the Tailscale DNS listener.
+
+Restore the complete private =/var/lib/honk= directory on a replacement host.
+On first migration the installer checks the original inline policy for an
+exact match apart from comments and indentation. It saves the original as
+=config.before-nix-rules.bak= and publishes two private files in a versioned
+=nix-rules-*= directory using a single change to the entry file's includes.
+Keep these files out of Git. Include targets must reside under the entry
+directory. Editing a generated file directly will block the next switch.
+
+NixOS validates the private candidate before switching and installs it at
+activation. Changing policy files alone does not restart the exit node.
+Honk reads the installed rules on its next configuration load. Keep edits
+to the private entry and Doona saves separate from system activation.
+
 * CI and VPS deployment
 
 Pull requests run the public checks. Master pushes reuse the same checks

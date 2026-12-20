@@ -1,0 +1,22 @@
+dns {
+    upstream {
+        cf: 'https://1.1.1.1:443/dns-query' -> proxy
+        tencent: 'https://doh.pub:443/dns-query' -> direct
+        ali: 'https://dns.alidns.com:443/dns-query' -> direct
+    }
+    routing {
+        request {
+            qname(suffix: ssrdog.com) -> cf
+            # [Auto:NodeDomains] 代理节点入口域名走直连 DNS 解析（防死锁）
+            qname(@nodeDomains@) -> ali
+            qname(suffix: local, suffix: lan, suffix: home.arpa, suffix: ts.net, suffix: in-addr.arpa, suffix: ip6.arpa) -> asis
+            qname(geosite:tailscale, geosite:tencent, geosite:cn) -> ali
+            qname(geosite:geolocation-!cn) -> cf
+            fallback: cf
+        }
+        response {
+            upstream(ali) && ip(geoip:private) && qname(geosite:cn) -> tencent
+            fallback: accept
+        }
+    }
+}

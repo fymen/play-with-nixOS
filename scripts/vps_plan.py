@@ -11,7 +11,7 @@ HOSTS = ("vps", *DEPLOY)
 # Explicit exclusions only. Shared inputs, workflows and unfamiliar paths build all.
 LOCAL_DIRS = (
     "docs/", "skills/", "hosts/desktop/", "hosts/laptop/", "checks/",
-    "config/emacs/", "config/themes/", "config/wallpapers/", "config/wlogout/",
+    "config/emacs/", "config/honk/", "config/themes/", "config/wallpapers/", "config/wlogout/",
 )
 LOCAL_FILES = {
     "AGENTS.md", "Readme.org", "agents.org", "scripts/doctor.py",
@@ -21,7 +21,8 @@ LOCAL_FILES = {
     "config/rofi.nix", "config/session-service.nix", "config/swaync.nix",
     "config/v2rayn-autostart.nix", "config/voxtype.nix", "config/waybar.nix", "config/wlogout.nix",
     "system/desktop-base.nix", "system/desktop-packages.nix", "packages/honk-core.nix",
-    "scripts/honk_dns.py", "scripts/tailscale_exit_failover.py", "scripts/list-hypr-bindings.nix",
+    "scripts/honk_dns.py", "scripts/honk_rules.py", "scripts/tailscale_exit_failover.py",
+    "scripts/list-hypr-bindings.nix",
 }
 
 

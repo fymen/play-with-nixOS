@@ -1,6 +1,12 @@
 { pkgs, ... }:
 let
   honk = import ../../packages/honk-core.nix { inherit pkgs; };
+  installRules = pkgs.writeShellScript "install-honk-rules" ''
+    set -eu
+    exec ${pkgs.python3}/bin/python3 -I -B ${../../scripts/honk_rules.py} \
+      /var/lib/honk ${pkgs.lib.getExe honk} \
+      ${../../config/honk/dns.dae} ${../../config/honk/routing.dae} "$@"
+  '';
   # On Linux Tailscale forwards peer DNS to the first resolver it sees.
   exitResolv = pkgs.writeText "tailscaled-resolv.conf" "nameserver 127.0.0.1\n";
 in
@@ -13,8 +19,20 @@ in
     "${exitResolv}:/etc/resolv.conf"
   ];
 
-  # Restore /var/lib/honk before first start, including the private config,
-  # GeoIP and GeoSite files, and Doona settings in state/honk.db.
+  # Restore /var/lib/honk before activation, including the private config,
+  # generated fragments, GeoIP/GeoSite and Doona settings in state/honk.db.
+  # Validate against private groups before a switch. Never embed the entry
+  # file in the store or restart the exit node to publish an equivalent split.
+  system.preSwitchChecks.honkRules = ''
+    ${installRules} --check
+  '';
+  system.activationScripts.honkRules = {
+    deps = [ "etc" ];
+    text = ''
+      ${installRules}
+    '';
+  };
+
   # Keep wan_interface: eno1 and lan_interface: tailscale0 in Doona's config.dae.
   systemd.services.honk-core = {
     description = "Honk transparent proxy for desktop and Tailscale exit traffic";
@@ -28,8 +46,7 @@ in
       "tailscaled.service"
     ];
     path = [ pkgs.iproute2 pkgs.nftables pkgs.util-linux pkgs.kmod pkgs.procps ];
-    # Doona owns the private file. Add only the missing DNS listener and
-    # refuse to silently replace a different listener on a future restart.
+    # The listener stays in the entry file, including on older generations.
     preStart = ''
       ${pkgs.python3}/bin/python3 -I ${../../scripts/honk_dns.py} /var/lib/honk/config.dae
     '';
