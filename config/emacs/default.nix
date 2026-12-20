@@ -82,7 +82,7 @@ in {
       # agent-shell speaks ACP through this adapter, rather than the Codex CLI.
       codex-acp
       metaAgentShell
-      pi-coding-agent
+      (callPackage ../../packages/pi-coding-agent.nix {})
       codex
       (callPackage ../../packages/rex.nix {})
 
