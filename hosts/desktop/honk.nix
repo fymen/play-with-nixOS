@@ -31,24 +31,7 @@ in
     # Doona owns the private file. Add only the missing DNS listener and
     # refuse to silently replace a different listener on a future restart.
     preStart = ''
-      ${pkgs.python3}/bin/python3 -I - <<'PY'
-      import os, pathlib, re, tempfile
-      path = pathlib.Path("/var/lib/honk/config.dae")
-      config = path.read_text()
-      blocks = list(re.finditer(r"(?m)^[ \t]*dns[ \t]*\{[ \t]*\n", config))
-      if len(blocks) != 1:
-          raise SystemExit("Expected one dns block in config.dae")
-      start = blocks[0].end()
-      listener = "tcp+udp://127.0.0.1:53"
-      bind = re.search(r"(?m)^[ \t]*bind[ \t]*:[ \t]*(\S+)", config[start:].split("}", 1)[0])
-      if bind:
-          if bind[1].strip("'\"") != listener:
-              raise SystemExit("Honk DNS listener conflicts with tailscaled resolver")
-      else:
-          with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as tmp:
-              tmp.write(config[:start] + f"    bind: '{listener}'\n" + config[start:])
-          os.replace(tmp.name, path)
-      PY
+      ${pkgs.python3}/bin/python3 -I ${../../scripts/honk_dns.py} /var/lib/honk/config.dae
     '';
     serviceConfig = {
       Type = "notify";
