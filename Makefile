@@ -2,17 +2,86 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-LOCAL_HOST := $(shell hostname)
-HOST ?= $(LOCAL_HOST)
+HOSTS := desktop laptop vps oracle-vps racknerd-vps 104-vps
 ALLOW_HOST_MISMATCH ?= 0
-DEPLOY_HOST ?= $(if $(filter racknerd-vps oracle-vps 104-vps,$(HOST)),root@$(HOST))
-ifeq ($(HOST),laptop)
-DEPLOY_HOST := $(or $(DEPLOY_HOST),oscar@192.168.1.7)
-DEPLOY_ELEVATION := --ask-sudo-password
+
+# Validate before expanding any recipes, including dry runs. Never infer a
+# remote configuration from the local hostname or a target-specific default.
+remote_goals := $(filter deploy test_deploy plan,$(MAKECMDGOALS))
+ifneq ($(filter plan,$(remote_goals)),)
+ifneq ($(words $(MAKECMDGOALS)),1)
+$(error Run plan by itself to preview without making changes)
 endif
-BUILD_HOST ?=
+endif
+ifneq ($(origin HOST),undefined)
+override HOST := $(strip $(value HOST))
+endif
+ifneq ($(origin DEPLOY_HOST),undefined)
+override DEPLOY_HOST := $(value DEPLOY_HOST)
+endif
+override BUILD_HOST := $(value BUILD_HOST)
+LOCAL_HOST := $(patsubst vivobook-nixos,laptop,$(shell hostname))
+ifeq ($(remote_goals),)
+HOST ?= $(LOCAL_HOST)
+endif
+
+ifneq ($(filter eval build check-host debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
+ifneq ($(words $(HOST)),1)
+$(error Specify exactly one HOST explicitly)
+endif
+ifeq ($(filter $(HOSTS),$(HOST)),)
+$(error Unknown HOST. Choose one of $(HOSTS))
+endif
+endif
+
+ifneq ($(filter test install boot,$(MAKECMDGOALS)),)
+ifneq ($(HOST),$(LOCAL_HOST))
+ifneq ($(ALLOW_HOST_MISMATCH),1)
+$(error Refusing local activation of $(HOST) on $(LOCAL_HOST). Set ALLOW_HOST_MISMATCH=1 for an intentional migration)
+endif
+endif
+endif
+
+ifneq ($(remote_goals),)
+default.laptop := oscar@192.168.1.7
+default.oracle-vps := root@oracle-vps
+default.racknerd-vps := root@racknerd-vps
+default.104-vps := root@104-vps
+DEPLOY_HOST ?= $(default.$(HOST))
+DEPLOY_ELEVATION := $(if $(filter laptop,$(HOST)),--ask-sudo-password)
+
+# Compare known aliases and addresses without opening an SSH connection.
+# Custom SSH destinations are allowed when no other host claims them.
+aliases.laptop := vivobook-nixos mylaptop 192.168.1.7 100.85.105.99
+aliases.vps := 47.79.20.252
+aliases.oracle-vps := 130.162.149.210
+aliases.racknerd-vps := 23.238.90.9
+aliases.104-vps := raksmart-vps 104.233.232.14
+ssh_name = $(shell endpoint='$(subst ','"'"',$(1))'; \
+  pattern='^([a-zA-Z0-9_.][a-zA-Z0-9_.-]*@)?([a-zA-Z0-9_][a-zA-Z0-9_.-]*|[0-9a-fA-F:]*:[0-9a-fA-F:]+|\[[0-9a-fA-F:]+\])$$'; \
+  if [[ $$endpoint =~ $$pattern ]]; then name=$${endpoint#*@}; name=$${name%.}; printf '%s' "$${name,,}"; fi)
+destination := $(call ssh_name,$(DEPLOY_HOST))
+ifeq ($(destination),)
+$(error Missing or invalid DEPLOY_HOST. Provide a host or user@address for HOST=$(HOST))
+endif
+other_hosts := $(filter-out $(HOST),$(HOSTS))
+ifneq ($(filter localhost 127.% ::1 [::1],$(destination)),)
+$(error Refusing a loopback DEPLOY_HOST. Use a local activation target)
+endif
+ifneq ($(filter $(foreach h,$(other_hosts),$(h) $(aliases.$(h))),$(destination)),)
+$(error DEPLOY_HOST belongs to a different host than HOST=$(HOST))
+endif
+ifneq ($(BUILD_HOST),)
+ifeq ($(call ssh_name,$(BUILD_HOST)),)
+$(error Invalid BUILD_HOST. Provide a host or user@builder)
+endif
+endif
 # nixos-rebuild treats --build-host localhost as SSH, not a local build.
-BUILD_HOST_FLAGS = $(if $(filter-out localhost,$(strip $(BUILD_HOST))),--build-host '$(BUILD_HOST)')
+BUILD_HOST_FLAGS := $(if $(filter-out localhost,$(BUILD_HOST)),--build-host '$(BUILD_HOST)')
+deploy_command = nixos-rebuild $(if $(filter test_deploy,$@),test,switch) \
+  --flake '.\#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' \
+  $(BUILD_HOST_FLAGS) $(DEPLOY_ELEVATION) --verbose
+endif
 
 help:
 	@printf '%s\n' \
@@ -31,16 +100,17 @@ help:
 	  '  archive          Archive the locked flake inputs' \
 	  '  list-generations Show system generation history' \
 	  '  list-packages    Query available packages with nix-env' \
-	  '  clean          Delete system history older than 7d and run GC' \
-	  '  cleanup            Delete old system/user generations and run GC' \
+	  '  clean            Delete system history older than 7d and run GC' \
+	  '  cleanup          Delete old system/user generations and run GC' \
 	  '  test_deploy      Temporarily activate HOST on DEPLOY_HOST' \
 	  '  deploy           Switch HOST on DEPLOY_HOST permanently' \
-	  'HOST defaults to racknerd-vps for deployment, otherwise the local hostname.' \
+	  '  plan             Preview the permanent deployment command without SSH' \
+	  'Remote targets require HOST. Local targets default to the hostname (vivobook-nixos maps to laptop).' \
 	  'Local activation requires HOST to match the hostname unless ALLOW_HOST_MISMATCH=1.' \
 	  'clean / cleanup remove rollback history; neither activates a system.' \
 	  'Deployment: make test_deploy HOST=oracle-vps (or make deploy HOST=oracle-vps)' \
 	  'Vivobook: make deploy HOST=laptop (prompts for remote sudo password)' \
-	  'RackNerd, Oracle and 104 use their configured SSH aliases. For vps, set DEPLOY_HOST explicitly.' \
+	  'RackNerd, Oracle and 104 use their configured SSH aliases. For vps and desktop, set DEPLOY_HOST explicitly.' \
 	  'BUILD_HOST empty or localhost builds locally; set user@builder for remote builds.' \
 	  'Override deployment variables: DEPLOY_HOST=user@address BUILD_HOST=user@builder'
 
@@ -65,10 +135,6 @@ debug:
 install: REBUILD_ACTION = switch
 
 test install boot:
-	@if [[ '$(HOST)' != '$(LOCAL_HOST)' && '$(ALLOW_HOST_MISMATCH)' != 1 ]]; then \
-	  printf 'Refusing local activation of %s on %s. Set ALLOW_HOST_MISMATCH=1 to proceed intentionally.\n' '$(HOST)' '$(LOCAL_HOST)' >&2; \
-	  exit 1; \
-	fi
 	sudo nixos-rebuild $(or $(REBUILD_ACTION),$@) --flake '.#$(HOST)' --no-update-lock-file
 
 update:
@@ -94,17 +160,10 @@ list-generations:
 list-packages:
 	nix-env -qa
 
-# Command-line HOST takes precedence over this deployment default.
-test_deploy deploy: HOST = racknerd-vps
-test_deploy: REBUILD_ACTION = test
-deploy: REBUILD_ACTION = switch
+plan:
+	@printf '%s\n' "$(deploy_command)"
 
 test_deploy deploy:
-	@if [[ -z '$(strip $(DEPLOY_HOST))' ]]; then \
-	  printf 'Set DEPLOY_HOST=user@address to deploy HOST=%s.\n' '$(HOST)' >&2; \
-	  exit 1; \
-	fi
-	@printf 'Deploying %s to %s (%s)\n' '$(HOST)' '$(DEPLOY_HOST)' '$(REBUILD_ACTION)'
-	nixos-rebuild $(REBUILD_ACTION) --flake '.#$(HOST)' --no-update-lock-file --target-host '$(DEPLOY_HOST)' $(BUILD_HOST_FLAGS) $(DEPLOY_ELEVATION) --verbose
+	$(deploy_command)
 
-.PHONY: help all check check-host eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages test_deploy deploy
+.PHONY: help all check check-host eval build debug test install boot update update-secrets archive cleanup clean list-generations list-packages plan test_deploy deploy

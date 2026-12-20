@@ -6,13 +6,14 @@ The host imports no desktop or Home Manager modules. Build on the desktop.
 ```sh
 make eval HOST=racknerd-vps
 make build HOST=racknerd-vps
-make test_deploy
-make deploy
+make plan HOST=racknerd-vps
+make test_deploy HOST=racknerd-vps
+make deploy HOST=racknerd-vps
 ```
 
-Both deployment targets default to `root@racknerd-vps`. The desktop SSH alias
-uses the local proxy, and the laptop uses a direct connection. On another
-machine, configure that SSH alias or set `DEPLOY_HOST=root@23.238.90.9`.
+With `HOST=racknerd-vps`, the default destination is `root@racknerd-vps`.
+The desktop uses the local proxy and the laptop connects directly. On another
+machine, configure the SSH alias or set `DEPLOY_HOST=root@23.238.90.9`.
 SSH uses the owner's existing Ed25519 key. The migration preserves the host
 keys. Password SSH is disabled.
 

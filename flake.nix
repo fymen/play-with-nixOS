@@ -200,7 +200,10 @@
           pkgs = import nixpkgs { system = "x86_64-linux"; };
           python = pkgs.python3.withPackages (ps: [ ps.defusedxml ps.requests ]);
         in
-        pkgs.runCommand "offline-script-tests" { nativeBuildInputs = [ python ]; } ''
+        pkgs.runCommand "offline-script-tests" {
+          nativeBuildInputs = [ python pkgs.gnumake ];
+          REPO_MAKEFILE = ./Makefile;
+        } ''
           export PYTHONDONTWRITEBYTECODE=1
           export HOME="$TMPDIR"
           python -m unittest discover -s ${./scripts} -p 'test_*.py'

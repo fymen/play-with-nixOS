@@ -1,0 +1,99 @@
+"""Offline deployment regression tests. Never run a rebuild or contact SSH."""
+
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+MAKEFILE = Path(os.environ.get("REPO_MAKEFILE", Path(__file__).resolve().parents[1] / "Makefile"))
+
+
+class HostSelectionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        # No nixos-rebuild, sudo or SSH on the test PATH, even when testing plan.
+        (self.root / "bash").symlink_to(shutil.which("bash"))
+        hostname = self.root / "hostname"
+        hostname.write_text(f"#!{shutil.which('bash')}\necho \"$TEST_HOSTNAME\"\n")
+        hostname.chmod(0o700)
+
+    def make(self, goal, *args, fails=False, **env):
+        cmd = [shutil.which("make"), "--no-print-directory", "-f", MAKEFILE]
+        if goal != "plan":
+            cmd.append("-n")
+        result = subprocess.run(
+            [*cmd, goal, *args],
+            cwd=self.root,
+            env={"PATH": str(self.root), "TEST_HOSTNAME": "desktop", **env},
+            capture_output=True, text=True, timeout=5,
+        )
+        if fails:
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("Makefile", result.stderr)
+            self.assertNotIn("nixos-rebuild", result.stdout)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return shlex.split(result.stdout)
+
+    def test_deployment_requires_explicit_configuration_and_target(self):
+        for goal in ("plan", "deploy", "test_deploy"):
+            for args in ((), ("HOST=",), ("HOST=unknown",), ("HOST=laptop vps",),
+                         ("HOST=vps",), ("HOST=desktop",), ("HOST=laptop", "DEPLOY_HOST=")):
+                with self.subTest(goal=goal, args=args):
+                    self.make(goal, *args, fails=True)
+
+    def test_host_defaults_match_for_environment_and_command_line(self):
+        for host, destination in {
+            "laptop": "oscar@192.168.1.7",
+            "104-vps": "root@104-vps",
+            "oracle-vps": "root@oracle-vps",
+            "racknerd-vps": "root@racknerd-vps",
+        }.items():
+            for goal, action in (("deploy", "switch"), ("test_deploy", "test")):
+                with self.subTest(host=host, goal=goal):
+                    command = self.make(goal, HOST=host)
+                    self.assertEqual(command, self.make(goal, f"HOST={host}"))
+                    self.assertEqual(command[:4], ["nixos-rebuild", action, "--flake", f".#{host}"])
+                    self.assertEqual(command[command.index("--target-host") + 1], destination)
+                    self.assertEqual("--ask-sudo-password" in command, host == "laptop")
+                    self.assertNotIn("--build-host", command)
+                    if goal == "deploy":
+                        self.assertEqual(command, self.make("plan", HOST=host))
+
+    def test_plan_cannot_be_combined_with_activation(self):
+        for goal in ("deploy", "test_deploy", "install", "boot"):
+            with self.subTest(goal=goal):
+                self.make(goal, "plan", "HOST=laptop", fails=True)
+
+    def test_mixed_overrides(self):
+        command = self.make("deploy", "HOST=104-vps", HOST="laptop", BUILD_HOST="localhost")
+        self.assertEqual(command, self.make("plan", HOST="104-vps"))
+        command = self.make("test_deploy", "DEPLOY_HOST=user@alternate", HOST="vps",
+                            BUILD_HOST="builder@other")
+        self.assertIn("user@alternate", command)
+        self.assertEqual(command[command.index("--build-host") + 1], "builder@other")
+
+    def test_reject_known_conflicts_and_malformed_ssh_values(self):
+        for dest in ("root@104-vps", "racknerd-vps", "root@RAKSMART-VPS.", "root@localhost",
+                     "root@130.162.149.210", "-oProxyCommand", "foo' test", "foo bar"):
+            with self.subTest(dest=dest):
+                self.make("deploy", "HOST=laptop", DEPLOY_HOST=dest, fails=True)
+        self.make("test_deploy", "DEPLOY_HOST=oscar@mylaptop", HOST="oracle-vps", fails=True)
+        self.make("plan", HOST="104-vps", BUILD_HOST="foo; exit", fails=True)
+
+    def test_local_mapping_and_activation_guard(self):
+        for goal in ("test", "install", "boot"):
+            self.assertIn(".#laptop", self.make(goal, TEST_HOSTNAME="vivobook-nixos"))
+            self.assertIn(".#desktop", self.make(goal))
+            self.make(goal, "HOST=laptop", fails=True)
+            self.assertIn(".#laptop", self.make(goal, "HOST=laptop", "ALLOW_HOST_MISMATCH=1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

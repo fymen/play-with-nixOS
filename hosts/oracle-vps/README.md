@@ -56,7 +56,7 @@ make deploy HOST=oracle-vps       # Permanent switch
 Both commands use the existing lock file. Override `DEPLOY_HOST` or `BUILD_HOST`
 when needed. Leave `BUILD_HOST` empty (the default) or set it to `localhost`
 for a local build without SSH; set `BUILD_HOST=user@builder` for a remote build.
-Without `HOST`, these deployment targets select `racknerd-vps`.
+Both targets require an explicit `HOST`. Preview with `make plan HOST=oracle-vps`.
 SSH options can be passed through `NIX_SSHOPTS`; if the local SSH configuration
 has permission errors, bypass it with `NIX_SSHOPTS='-F /dev/null'` and set
 `DEPLOY_HOST=root@130.162.149.210` to use the address directly.
