@@ -9,8 +9,28 @@
   ];
 
   # ASUS Vivobook M5402RA, dual boot with Windows on a separate ESP.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader = {
+    timeout = 8;
+    efi.canTouchEfiVariables = true;
+    grub = {
+      enable = true;
+      device = "nodev";
+      efiSupport = true;
+      # Keep kernels on the NixOS ESP so GRUB need not unlock LUKS.
+      copyKernels = true;
+      configurationLimit = 10;
+      # Chainload the original Microsoft loader without mounting the Windows ESP.
+      extraEntries = ''
+        menuentry "Windows Boot Manager" --class windows {
+          insmod part_gpt
+          insmod fat
+          insmod chain
+          search --no-floppy --fs-uuid --set=root CC56-5F9E
+          chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+        }
+      '';
+    };
+  };
   boot.initrd.luks.devices.cryptroot = {
     device = "/dev/disk/by-partlabel/NIXOS-LUKS";
     allowDiscards = true;
