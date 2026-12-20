@@ -2,30 +2,41 @@
   pkgs,
   config,
   lib,
-  host,
   ...
 }: let
   wofiPass = pkgs.callPackage ../packages/wofi-pass.nix {
     rofi = config.programs.rofi.finalPackage;
   };
 
-  copyPassword = pkgs.writeShellScript "wofi-pass-copy" ''
-    # Keep clipboard ownership for at most 45 seconds.
-    ${pkgs.coreutils}/bin/timeout 45 ${pkgs.wl-clipboard}/bin/wl-copy --foreground
+  copyPassword = pkgs.writeShellScriptBin "pass-copy-sensitive" ''
+    # Read from stdin only. Keep clipboard ownership for at most 45 seconds.
+    exec ${pkgs.coreutils}/bin/timeout 45 ${pkgs.wl-clipboard}/bin/wl-copy --foreground --sensitive
+  '';
+  menuCopy = pkgs.writeShellScript "wofi-pass-copy" ''
+    ${lib.getExe copyPassword}
     status=$?
     if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
       exit "$status"
     fi
   '';
 in {
-  home.packages = [wofiPass];
+  home.packages = [ wofiPass ];
+  # Keep password input independent of project-specific PATH entries in Emacs.
+  home.file.".local/libexec/pass-copy-sensitive".source = lib.getExe copyPassword;
   xdg.configFile."wofi-pass/config".text = ''
     PASS_FIELD_USERNAME="login"
-    CMD_COPY="${copyPassword}"
+    CMD_COPY="${menuCopy}"
   '';
 
   programs.password-store = {
     enable = true;
+    # CLI `pass -c` uses its own Wayland clipboard command, independently of wofi-pass.
+    package = pkgs.pass.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        substituteInPlace src/password-store.sh \
+          --replace-fail 'local copy_cmd=( wl-copy )' 'local copy_cmd=( ${pkgs.wl-clipboard}/bin/wl-copy --sensitive )'
+      '';
+    });
     # See the “Environment variables” section of pass(1) and the extension man pages for more information about the available keys.
     settings = {
       PASSWORD_STORE_DIR = "${config.home.homeDirectory}/.password-store";

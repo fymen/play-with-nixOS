@@ -48,8 +48,8 @@
                     (unless (zerop (call-process "wl-paste" nil t nil "--no-newline"))
                       (user-error "The Wayland clipboard has no readable text"))
                     (buffer-string))))
-        (kill-new text)
-        (yank))
+        ;; Re-copying via kill-new would strip a Wayland sensitive marker.
+        (insert-for-yank text))
     (clipboard-yank)))
 (global-set-key (kbd "C-S-v") #'my/wayland-clipboard-paste)
 
@@ -1998,10 +1998,45 @@ QT_QPA_PLATFORM=wayland flameshot gui --raw > \"$tmp\" &&
 #+begin_src emacs-lisp :tangle yes :lexical no
 #+end_src
 ** Password store
+Wayland 下显式复制仅通过标准输入传给 =pass-copy-sensitive=，不经过
+Emacs 的 kill ring。可用 =M-x password-store-clear= 提前结束本次复制。
+
 #+begin_src emacs-lisp :tangle yes :lexical no
 (use-package password-store
   :defer t
-  )
+  :config
+  (defvar my/password-store-owner nil)
+
+  (defun my/password-store-stop-copy (&rest _)
+    ;; Release only our offer, leaving later copies from other programs intact.
+    (when (process-live-p my/password-store-owner)
+      (signal-process my/password-store-owner 'SIGTERM))
+    (setq my/password-store-owner nil))
+
+  (defun my/password-store-copy-sensitive (original entry secret field)
+    (if (not (getenv "WAYLAND_DISPLAY"))
+        (funcall original entry secret field)
+      (unless (and (stringp secret) (> (length secret) 0))
+        (user-error "Empty password-store field"))
+      (my/password-store-stop-copy)
+      (let ((default-directory "/"))
+        (setq my/password-store-owner
+              (make-process
+               :name "pass-copy-sensitive"
+               :command (list (expand-file-name "~/.local/libexec/pass-copy-sensitive"))
+               :connection-type 'pipe :coding 'utf-8-unix
+               :noquery t :buffer nil
+               :sentinel (lambda (proc _event)
+                           (when (and (eq proc my/password-store-owner)
+                                      (eq (process-status proc) 'exit)
+                                      (not (memq (process-exit-status proc) '(0 124))))
+                             (message "Could not copy password-store field")))))
+        (process-send-string my/password-store-owner secret)
+        (process-send-eof my/password-store-owner))))
+
+  (advice-add 'password-store-clear :before #'my/password-store-stop-copy)
+  (advice-add 'password-store--save-field-in-kill-ring
+              :around #'my/password-store-copy-sensitive))
 #+end_src
 ** gnupg
 #+begin_src emacs-lisp :tangle yes :lexical no
