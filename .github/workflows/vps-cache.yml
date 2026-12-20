@@ -8,18 +8,46 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: vps-cache-and-deployment
   cancel-in-progress: false
 
 jobs:
-  cache:
+  checks:
     if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/ci.yml
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+  plan:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    outputs:
+      hosts: ${{ steps.plan.outputs.hosts }}
+      deploy: ${{ steps.plan.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select changed systems since their last deployment
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/vps_plan.py "$BEFORE" >> "$GITHUB_OUTPUT"
+
+  cache:
+    needs: [checks, plan]
+    if: needs.plan.outputs.hosts != '[]'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        host: [vps, oracle-vps, racknerd-vps, 104-vps]
+        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -49,7 +77,8 @@ jobs:
             | grep -Fx "StorePath: $SYSTEM_PATH"
 
   promote:
-    needs: cache
+    needs: [checks, plan, cache]
+    if: needs.plan.outputs.deploy != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -58,11 +87,18 @@ jobs:
         with:
           fetch-depth: 0
       - name: Advance VPS deployment branches
+        env:
+          DEPLOY_HOSTS: ${{ needs.plan.outputs.deploy }}
         run: |
+          refs=()
+          for host in $DEPLOY_HOSTS; do
+            case "$host" in
+              104-vps|oracle-vps|racknerd-vps) refs+=("$GITHUB_SHA:refs/heads/deploy/$host") ;;
+              *) exit 1 ;;
+            esac
+          done
+          (( ${#refs[@]} > 0 )) || exit 1
           master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
           if [[ "$master" == "$GITHUB_SHA" ]]; then
-            git push --atomic origin \
-              "$GITHUB_SHA:refs/heads/deploy/104-vps" \
-              "$GITHUB_SHA:refs/heads/deploy/oracle-vps" \
-              "$GITHUB_SHA:refs/heads/deploy/racknerd-vps"
+            git push --atomic origin "${refs[@]}"
           fi

@@ -221,6 +221,15 @@
           touch "$out"
         '';
 
+      checks.x86_64-linux.workflow-lint =
+        let pkgs = import nixpkgs { system = "x86_64-linux"; };
+        in pkgs.runCommand "workflow-lint" { nativeBuildInputs = [ pkgs.actionlint ]; } ''
+          mkdir -p .git .github
+          cp -r ${./.github/workflows} .github/workflows
+          actionlint .github/workflows/*.yml
+          touch "$out"
+        '';
+
       devShells.x86_64-linux.default =
         let pkgs = import nixpkgs { system = "x86_64-linux"; };
         in pkgs.mkShell {

@@ -131,7 +131,7 @@ check:
 	nix flake check --no-update-lock-file
 
 check-host:
-	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint'
+	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint' '.#checks.x86_64-linux.workflow-lint'
 	$(MAKE) eval HOST='$(HOST)'
 
 check-desktop:

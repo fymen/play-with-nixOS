@@ -10,8 +10,10 @@ to select a host explicitly.
 lock updates, or a =result= symlink. =make debug= builds with tracing and a summary
 powered by [[https://github.com/maralorn/nix-output-monitor][nix-output-monitor]]; it does not activate the result.
 
-=make check= evaluates all hosts and runs the flake checks. Use
-=make check-host HOST=laptop= to run the checks and evaluate a single host.
+=make check= evaluates all six hosts and runs the flake checks. Use
+=make check-host HOST=laptop= for the offline Python tests, workflow lint,
+bootstrap lint and a single host evaluation. Full evaluation requires access
+to the locked private inputs.
 
 =make test= temporarily activates the local configuration, =make install= switches
 permanently, and =make boot= prepares the next boot. These targets require =HOST=
@@ -54,6 +56,22 @@ packaged Emacs, fonts and TeX. It checks duplicate bindings and executables,
 verifies that the PolicyKit agent skips startup without a display, reads
 tangled Lisp and exports a Chinese PDF in a temporary directory.
 It runs without a graphical session or activation.
+
+* CI and VPS deployment
+
+Pull requests run the public checks. Master pushes reuse the same checks
+before building and publishing the affected VPS systems. Only successful
+checks and verified cache entries for the current master commit can advance
+deployment branches. Public checks parse Nix sources without loading the
+desktop's private input. Run =make check= and =make check-desktop= locally
+for full host evaluation and desktop integration.
+
+[[file:scripts/vps_plan.py][The planner]] compares each managed VPS with its own deployment branch so
+pending changes survive a skipped run. Known desktop and documentation changes
+alone need no VPS builds. Shared or unfamiliar paths trigger all four.
+=vps= only uses the cache and compares against the previous master revision.
+Run the VPS workflow manually on master for a full rebuild after a missed cache
+run. This workflow can advance all three deployment branches.
 
 The laptop restores the desktop exit after 30 seconds of recovery only if
 the running service deselected it after 60 seconds of failure. A service

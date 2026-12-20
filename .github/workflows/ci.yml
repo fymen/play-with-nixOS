@@ -2,12 +2,19 @@ name: Nix checks
 
 on:
   pull_request:
-  push:
-    branches: [master]
   workflow_dispatch:
+  # Master pushes run this job once, as a prerequisite of the VPS workflow.
+  workflow_call:
+    secrets:
+      CACHIX_AUTH_TOKEN:
+        required: true
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   checks:
@@ -29,7 +36,13 @@ jobs:
         run: |
           nix build --no-update-lock-file --no-link -L --print-out-paths \
             .#checks.x86_64-linux.script-tests \
+            .#checks.x86_64-linux.workflow-lint \
             .#checks.x86_64-linux.bootstrap-lint > "$RUNNER_TEMP/nix-check-paths"
+
+      - name: Parse tracked Nix sources without evaluating private inputs
+        run: |
+          git ls-files -z -- '*.nix' ':!hosts/*/secrets/*' |
+            xargs -0 -r -n1 nix-instantiate --parse -- > /dev/null
 
       - name: Push checks to the fymen cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
