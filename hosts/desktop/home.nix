@@ -13,6 +13,7 @@ let
   strataAutostart = false;
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
+  hermesPeer = "100.81.103.90";
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -354,11 +355,25 @@ in
           hostname = "130.162.149.210";
           user = "oscar";
         };
-        "racknerd-vps" = {
-          hostname = "23.238.90.9";
-          user = "root";
+        "104-vps-oscar" = {
+          hostname = hermesPeer;
+          user = "oscar";
+          # Keep the pre-existing SSH host key for the same VPS.
+          hostKeyAlias = "104.233.232.14";
+          bindInterface = "tailscale0";
+          identitiesOnly = true;
           identityFile = "~/.ssh/id_ed25519";
-          proxyCommand = "${lib.getExe' pkgs.netcat-openbsd "nc"} -X connect -x 127.0.0.1:20171 %h %p";
+          batchMode = true;
+          connectTimeout = 12;
+          strictHostKeyChecking = "yes";
+          updateHostKeys = false;
+          forwardAgent = false;
+        };
+        "racknerd-vps" = {
+          # Hostname, user and identity come from config/desktop-home.nix.
+          proxyJump = "104-vps-oscar";
+          identitiesOnly = true;
+          connectTimeout = 20;
         };
         "raksmart-vps" = {
           hostname = "104.233.232.14";

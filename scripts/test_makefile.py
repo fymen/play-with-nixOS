@@ -85,6 +85,9 @@ class HostSelectionTests(unittest.TestCase):
             with self.subTest(dest=dest):
                 self.make("deploy", "HOST=laptop", DEPLOY_HOST=dest, fails=True)
         self.make("test_deploy", "DEPLOY_HOST=oscar@mylaptop", HOST="oracle-vps", fails=True)
+        for jump in ("104-vps-oscar", "oscar@100.81.103.90"):
+            with self.subTest(jump=jump):
+                self.make("plan", HOST="racknerd-vps", DEPLOY_HOST=jump, fails=True)
         self.make("plan", HOST="104-vps", BUILD_HOST="foo; exit", fails=True)
 
     def test_local_mapping_and_activation_guard(self):

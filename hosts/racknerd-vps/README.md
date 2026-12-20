@@ -12,8 +12,10 @@ make deploy HOST=racknerd-vps
 ```
 
 With `HOST=racknerd-vps`, the default destination is `root@racknerd-vps`.
-The desktop uses the local proxy and the laptop connects directly. On another
-machine, configure the SSH alias or set `DEPLOY_HOST=root@23.238.90.9`.
+The desktop uses `104-vps-oscar` over Tailscale as its SSH jump host. That peer
+must be online even when the Hermes tunnel is stopped. The laptop connects
+directly. On another machine, configure the SSH alias or set
+`DEPLOY_HOST=root@23.238.90.9`.
 SSH uses the owner's existing Ed25519 key. The migration preserves the host
 keys. Password SSH is disabled.
 

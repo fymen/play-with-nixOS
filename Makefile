@@ -56,7 +56,7 @@ aliases.laptop := vivobook-nixos mylaptop 192.168.1.7 100.85.105.99
 aliases.vps := 47.79.20.252
 aliases.oracle-vps := 130.162.149.210
 aliases.racknerd-vps := 23.238.90.9
-aliases.104-vps := raksmart-vps 104.233.232.14
+aliases.104-vps := raksmart-vps 104-vps-oscar 104.233.232.14 100.81.103.90
 ssh_name = $(shell endpoint='$(subst ','"'"',$(1))'; \
   pattern='^([a-zA-Z0-9_.][a-zA-Z0-9_.-]*@)?([a-zA-Z0-9_][a-zA-Z0-9_.-]*|[0-9a-fA-F:]*:[0-9a-fA-F:]+|\[[0-9a-fA-F:]+\])$$'; \
   if [[ $$endpoint =~ $$pattern ]]; then name=$${endpoint#*@}; name=$${name%.}; printf '%s' "$${name,,}"; fi)
