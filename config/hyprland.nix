@@ -310,9 +310,10 @@ in
           on-timeout = "hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
           on-resume = "hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
         }
+      ] ++ lib.optionals cfg.suspendOnIdle [
         {
           timeout = 1800;
-          on-timeout =  "systemctl suspend";
+          on-timeout = "${pkgs.systemd}/bin/systemctl suspend";
         }
       ];
     };

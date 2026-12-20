@@ -31,6 +31,11 @@
       };
       compactAnimations = lib.mkEnableOption "shorter Hyprland animations";
       batteryDisplayTimeout = lib.mkEnableOption "the shorter display timeout when running on battery";
+      suspendOnIdle = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Let Hypridle suspend this host after 30 minutes of inactivity.";
+      };
       internalDisplay = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;

@@ -46,6 +46,8 @@ in
     hyprland = {
       inherit (import ./variables.nix) extraMonitorSettings;
       compactAnimations = true;
+      # Keep the household Tailscale exit node available while the display is off.
+      suspendOnIdle = false;
       showVoxtypeBinding = true;
     };
     waybar.compact = true;
