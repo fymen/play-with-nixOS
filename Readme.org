@@ -32,6 +32,11 @@ Check custom =DEPLOY_HOST=user@address= destinations before running either targe
 Remote deployments with =HOST=vps= or =HOST=desktop= require an explicit
 =DEPLOY_HOST=. Builds run locally unless =BUILD_HOST=user@builder= is set.
 
+The laptop restores the desktop exit after 30 seconds of recovery only if
+the running service deselected it after 60 seconds of failure. A service
+restart preserves direct mode. Selecting direct mode again during automatic
+fallback leaves no observable change in Tailscale preferences.
+
 * Some features
 Some modules that I used in this profile.
 |                      | wayland                | Xorg             |

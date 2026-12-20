@@ -40,6 +40,7 @@
     after = [ "tailscaled.service" ];
     path = [ pkgs.tailscale ];
     serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 -I -u ${../../scripts/tailscale_exit_failover.py}";
       Restart = "always";
       RestartSec = "5s";
       NoNewPrivileges = true;
@@ -47,76 +48,6 @@
       ProtectHome = true;
       PrivateTmp = true;
     };
-    script = ''
-      exec ${pkgs.python3}/bin/python3 -u - <<'PYTHON'
-      import json
-      import subprocess
-      import time
-
-      DESKTOP = "100.120.123.64"
-      NODE_ID = "nVxSyh24gR11CNTRL"
-
-      def tailscale(*args):
-          return subprocess.run(
-              ["tailscale", *args], capture_output=True, text=True, timeout=5
-          )
-
-      def read_json(*args):
-          result = tailscale(*args)
-          result.check_returncode()
-          return json.loads(result.stdout)
-
-      def probe():
-          status = read_json("status", "--json")
-          if status.get("BackendState") != "Running":
-              return None
-          prefs = read_json("debug", "prefs")
-          selected = prefs.get("ExitNodeID") or prefs.get("ExitNodeIP")
-          if selected and selected not in (NODE_ID, DESKTOP):
-              return None
-          peer = next((p for p in (status.get("Peer") or {}).values()
-                       if p.get("ID") == NODE_ID), {})
-          reachable = (
-              peer.get("ExitNodeOption")
-              and DESKTOP in peer.get("TailscaleIPs", [])
-              and tailscale("ping", "--tsmp", "--c=1", "--timeout=3s", DESKTOP).returncode == 0
-          )
-          if selected and not reachable:
-              return "direct"
-          if not selected and reachable:
-              return "desktop"
-          return None
-
-      def main():
-          pending = None
-          while True:
-              start = time.monotonic()
-              try:
-                  action = probe()
-                  now = time.monotonic()
-                  if action != pending:
-                      pending = action
-                      since = now
-                      if action:
-                          print("Waiting to switch to", action)
-                  if action and now - since >= (60 if action == "direct" else 30):
-                      if action == "direct":
-                          args = ["--exit-node=", "--exit-node-allow-lan-access=false"]
-                      else:
-                          args = ["--exit-node=" + DESKTOP, "--exit-node-allow-lan-access=true"]
-                      tailscale("set", *args).check_returncode()
-                      print("Switched to", action)
-                      pending = None
-              except (subprocess.SubprocessError, ValueError, OSError) as exc:
-                  # A local daemon error is not evidence that desktop is down.
-                  pending = None
-                  print("Tailscale check or switch failed:", type(exc).__name__)
-              time.sleep(max(1, 5 - (time.monotonic() - start)))
-
-      if __name__ == "__main__":
-          main()
-      PYTHON
-    '';
   };
 
   services.openssh = {
