@@ -1514,6 +1514,9 @@ Use a prefix arg to get regular RET. "
    (plist-put org-format-latex-options :background 'auto)))
 #+end_src
 ** Latex
+普通文档默认用 =article-cn=，书籍可显式指定 =#+LATEX_CLASS: ctexbook=。
+XeLaTeX 禁用外部命令，代码块保留原文并在长行处换行。
+
 #+begin_src emacs-lisp :tangle yes
 (use-package ox-latex
   :ensure nil
@@ -1526,40 +1529,23 @@ Use a prefix arg to get regular RET. "
 
   (setq org-latex-with-hyperref t)
 
-  (setq org-latex-pdf-process '("xelatex -8bit -shell-escape  %f"
-                                "xelatex -8bit -shell-escape  %f"))
-
-  (add-to-list 'org-latex-packages-alist '("" "minted"))
-  (setq org-latex-listings 'minted)
-  (setq org-latex-minted-options
-        '(
-          ("style" "solarized-dark")
-          ("frame" "lines")
-          ("linenos" "")
-          ("fontsize" "\\scriptsize")
-          ))
+  (setq org-latex-compiler "xelatex"
+        org-latex-default-class "article-cn"
+        org-latex-src-block-backend 'verbatim
+        org-latex-pdf-process
+        (make-list 2 "xelatex -no-shell-escape -interaction=nonstopmode -halt-on-error -file-line-error -output-directory=%o %f"))
 
   (add-to-list 'org-latex-classes
                '("article-cn"
                  "\\documentclass[11pt]{article}
                 [DEFAULT-PACKAGES]
                 [PACKAGES]
-                \\usepackage{fontspec}
-
-                \\XeTeXlinebreaklocale ``zh''
-                \\XeTeXlinebreakskip = 0pt plus 1pt minus 0.1pt
-                \\newcommand\\fontnamehei{Source Han Sans SC Normal}
-                \\newcommand\\fontnamesong{Source Han Serif SC Light}
-                \\newcommand\\fontnamekai{AR PL KaitiM GB}
-                \\newcommand\\fontnamemono{FreeMono}
-                \\newcommand\\fontnameroman{FreeSans}
-                \\setmainfont[BoldFont=\\fontnamehei]{\\fontnamesong}
-                \\setsansfont[BoldFont=\\fontnamehei]{\\fontnamekai}
-                \\setmonofont{\\fontnamemono}
-                \\setromanfont[BoldFont=\\fontnamehei]{\\fontnamesong}
-                \\makeatletter
-                \\def\\verbatim@font{\\rmfamily\\small} %verbatim中使用roman字体族
-                \\makeatother"
+                \\usepackage{xeCJK}
+                \\setCJKmainfont[ItalicFont={AR PL UKai CN}]{Source Han Serif SC}
+                \\setCJKsansfont{Source Han Sans SC}
+                \\setCJKmonofont{WenQuanYi Micro Hei Mono}
+                \\usepackage{fvextra}
+                \\RecustomVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\\small,breaklines,breakanywhere}"
 
                  ("\\section{%s}" . "\\section*{%s}")
                  ("\\subsection{%s}" . "\\subsection*{%s}")
@@ -1567,9 +1553,9 @@ Use a prefix arg to get regular RET. "
                  ("\\paragraph{%s}" . "\\paragraph*{%s}")
                  ("\\subparagraph{%s}" . "\\subparagraph*{%s}")))
 
-    (add-to-list 'org-latex-classes
+  (add-to-list 'org-latex-classes
                '("ctexbook"
-                 "\\documentclass[UTF8]{ctexbook}
+                 "\\documentclass[UTF8,11pt]{ctexbook}
                 [DEFAULT-PACKAGES]
                 [PACKAGES]"
 

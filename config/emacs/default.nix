@@ -86,7 +86,8 @@ in {
       codex
       (callPackage ../../packages/rex.nix {})
 
-      texliveSmall
+      # Org's standard preamble, the Chinese article/book classes and wrapped code.
+      (texliveSmall.withPackages (ps: with ps; [ wrapfig capt-of ctex xecjk fvextra ]))
 
       ditaa
       plantuml
