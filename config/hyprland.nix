@@ -15,6 +15,15 @@ let
   sdrLevels = lib.optionals (cfg.hdrMonitor != null) (lib.sort builtins.lessThan
     (lib.unique [ 80 100 120 140 160 180 203 cfg.hdrMonitor.sdr_max_luminance ]));
   sessionService = import ./session-service.nix;
+  polkitDisplay = pkgs.writeShellScript "polkit-wayland-ready" ''
+    # An abruptly terminated compositor can leave its socket and target behind.
+    [ -n "''${WAYLAND_DISPLAY:-}" ] || exit 1
+    ${pkgs.coreutils}/bin/timeout -k 1s 3s ${pkgs.wayland-utils}/bin/wayland-info >/dev/null 2>&1 && exit 0
+    case "$?" in
+      124|137) exit 255 ;; # A slow compositor can recover. Allow a retry.
+      *) exit 1 ;;         # ExecCondition skips this start, including on a stale socket.
+    esac
+  '';
 in
 {
   wayland.windowManager.hyprland = {
@@ -225,8 +234,16 @@ in
   systemd.user.services = {
     desktop-network-applet = sessionService "NetworkManager tray indicator"
       "${pkgs.networkmanagerapplet}/bin/nm-applet --indicator";
-    desktop-polkit-agent = sessionService "Desktop PolicyKit authentication agent"
-      "${pkgs.lxqt.lxqt-policykit}/bin/lxqt-policykit-agent";
+    # Hyprland restarts its session target on login, even if the previous
+    # compositor exited without running its shutdown hook.
+    desktop-polkit-agent = lib.recursiveUpdate
+      (sessionService "Desktop PolicyKit authentication agent"
+        "${pkgs.lxqt.lxqt-policykit}/bin/lxqt-policykit-agent")
+      {
+        Unit.PartOf = [ "graphical-session.target" "hyprland-session.target" ];
+        Service.ExecCondition = "${polkitDisplay}";
+        Install.WantedBy = [ "hyprland-session.target" ];
+      };
   };
 
   # Scripts
