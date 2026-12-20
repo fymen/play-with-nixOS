@@ -17,5 +17,5 @@
     hl.config({ cursor = { no_hardware_cursors = 1 } })
   '';
 
-  wallpaper = "enrique.jpg";
+  wallpaper = "Rainnight.jpg";
 }

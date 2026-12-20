@@ -2,12 +2,14 @@
   pkgs,
   lib,
   username,
+  host,
   config,
   ...
 }:
 
 let
   cfg = config.modules.desktop.hyprland;
+  lockAvatar = if host == "desktop" then "rainnight-owl.png" else "sylvanas_1500x2070.jpeg";
   terminal = "kitty -o remember_window_size=no -e tmux";
   browser = "firefox";
   playerctl = lib.getExe pkgs.playerctl;
@@ -299,7 +301,7 @@ in
       # ];
       image = [
         {
-          path = "/home/${username}/Pictures/Wallpapers/sylvanas_1500x2070.jpeg";
+          path = "/home/${username}/Pictures/Wallpapers/${lockAvatar}";
           size = 150;
           border_size = 4;
           border_color = "rgb(${config.lib.theme.colors.accent or "0C96F9"})";
