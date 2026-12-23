@@ -207,7 +207,7 @@
         pkgs.runCommand "offline-script-tests" {
           nativeBuildInputs = [ python pkgs.gnumake ];
           REPO_MAKEFILE = ./Makefile;
-          RELAY_MONITOR = ./hosts/racknerd-vps/monitor.py;
+          RELAY_MONITOR = ./system/relay-monitor/monitor.py;
         } ''
           export PYTHONDONTWRITEBYTECODE=1
           export HOME="$TMPDIR"

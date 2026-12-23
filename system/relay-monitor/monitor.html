@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RackNerd · 转发监控</title>
+<title>@relayName@ · 转发监控</title>
 <style>
 :root{color-scheme:dark;--base:#232136;--panel:#2a273f;--line:#403d52;--soft:#b6b1ce;--ink:#e0def4;--rose:#ea9a97;--foam:#9ccfd8;--gold:#f6c177;--iris:#c4a7e7}
 *{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink);font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -24,7 +24,7 @@ progress{accent-color:var(--iris);height:7px;width:100%;display:block;margin-top
 <main>
 <header>
 <div class="row"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#393552"/><path d="M32 32A16 16 0 0 1 17 9a16 16 0 1 0 15 23" fill="#ea9a97"/><path d="M19 25h5l4-9 4 11 3-5h6" fill="none" stroke="#9ccfd8" stroke-width="2.6" stroke-linejoin="round"/></svg>
-<div><h1>RackNerd <span class="muted"> / 转发监控</span></h1><small>VLESS · WebSocket &amp; REALITY</small></div></div>
+<div><h1>@relayName@ <span class="muted"> / 转发监控</span></h1><small>VLESS · @protocols@</small></div></div>
 <div id="status" role="status">正在连接…</div>
 </header>
 <section class="grid">
@@ -50,8 +50,8 @@ progress{accent-color:var(--iris);height:7px;width:100%;display:block;margin-top
 <footer>北京时间 · 每 10 秒刷新 · 自部署起统计，仅计 Xray 入站流量，不等同于主机商账单。一个账号可多人共用，TCP 连接数包含握手中的客户端。</footer>
 </main>
 <script>
-const $=id=>document.getElementById(id), tags=['websocket','reality'], add=(a,b)=>a+b;
-let view='hours', data;
+const $=id=>document.getElementById(id), add=(a,b)=>a+b;
+let view='hours', data, tags=[];
 function bytes(n){
  if(!Number.isFinite(n))return '—';
  const i=Math.min(4,Math.floor(Math.log2(Math.max(1,n))/10));
@@ -81,7 +81,7 @@ function accountStatus(d,k,live){
  return '离线';
 }
 function update(d){
- data=d;
+ data=d;tags=d.tags||[];
  const live=d.ready && Date.now()/1000-d.ts<40;
  $('status').className=live?'ok':'warn';
  $('status').textContent=(live?'● 采集正常  ':'● 采集异常  ')+(d.ts?stamp(d.ts):'');
@@ -94,11 +94,11 @@ function update(d){
  $('split').textContent=[0,1].map(i=>(i?'↓ ':'↑ ')+bytes(tags.reduce((s,k)=>s+(d.today[k]?.[i]||0),0))).join('   ');
  $('month').textContent=bytes(total(d.month));
  if(d.limit>0){let n=100*total(d.month)/2**30/d.limit;$('limit').textContent='占 '+d.limit+' GiB 的 '+n.toFixed(1)+'%';$('limit').className=n>=80?'warn':''}
- $('protocol').innerHTML=tags.map((k,i)=>'<tr><td>'+['WebSocket','REALITY'][i]+'</td><td>'+(live?d.connections[i]:'—')+'</td><td>'+bytes(total(d.today,[k]))+'</td><td>'+bytes(total(d.month,[k]))+'</td></tr>').join('');
+ $('protocol').innerHTML=tags.map((k,i)=>'<tr><td>'+({websocket:'WebSocket',reality:'REALITY'})[k]+'</td><td>'+(live?d.connections[i]:'—')+'</td><td>'+bytes(total(d.today,[k]))+'</td><td>'+bytes(total(d.month,[k]))+'</td></tr>').join('');
  const users=[...new Set([...Object.keys(d.aliases||{}),...Object.keys(d.seen),...Object.keys(d.month),...(d.online||[])])].filter(k=>/^client-[0-9]+$/.test(k)).sort();
  $('accounts').innerHTML=users.map(k=>'<tr><td><b></b><br><small>'+k+'</small></td><td>'+accountStatus(d,k,live)+'</td><td>'+bytes(d.today[k]?.[0]||0)+'</td><td>'+bytes(d.today[k]?.[1]||0)+'</td><td>'+bytes(total(d.month,[k]))+'</td><td>'+(d.seen[k]?stamp(d.seen[k]):'—')+'</td></tr>').join('')||'<tr><td colspan="6">等待首个账号产生流量</td></tr>';
  users.forEach((k,i)=>{$('accounts').rows[i].querySelector('b').textContent=d.aliases?.[k]||'历史账号'});
- $('services').innerHTML=Object.entries({'cf-relay-xray':'Xray','cf-relay-tunnel':'Tunnel'}).map(([k,v])=>'<span class="'+(d.services?.[k]==='active'?'ok':'warn')+'">● '+v+'</span>').join('');
+ $('services').innerHTML=Object.keys(d.services||{}).map(k=>'<span class="'+(d.services?.[k]==='active'?'ok':'warn')+'">● '+(k==='cf-relay-tunnel'?'Tunnel':'Xray')+'</span>').join('');
  $('resources').innerHTML=Object.entries({cpu:'CPU',memory:'内存',disk:'磁盘'}).map(([k,v])=>'<div class="meter"><div class="spread">'+v+'<small>'+(d[k]??'—')+'%</small></div><progress max="100" value="'+(d[k]||0)+'"></progress></div>').join('');
  chart();
 }

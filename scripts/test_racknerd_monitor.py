@@ -5,7 +5,7 @@ import sqlite3
 import unittest
 from pathlib import Path
 
-source = Path(os.environ.get("RELAY_MONITOR", Path(__file__).resolve().parents[1] / "hosts/racknerd-vps/monitor.py"))
+source = Path(os.environ.get("RELAY_MONITOR", Path(__file__).resolve().parents[1] / "system/relay-monitor/monitor.py"))
 spec = importlib.util.spec_from_file_location("relay_monitor", source)
 monitor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(monitor)
@@ -93,3 +93,19 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(report["today"]["client-1"], [0, 0])
         self.assertEqual(report["today"]["client-2"], [3, 17])
         self.assertEqual(report["seen"]["client-2"], self.now + 10)
+
+    def test_reality_only_host(self):
+        from unittest.mock import patch
+
+        stats = {"stat": [
+            {"name": "inbound>>>reality>>>traffic>>>uplink", "value": "42"},
+            {"name": "inbound>>>websocket>>>traffic>>>uplink", "value": "9"},
+        ]}
+        with patch.object(monitor, "TAGS", ("reality",)):
+            totals, _ = monitor.counters(stats, {})
+            self.assertEqual(totals, {"reality": [42, 0]})
+            monitor.record(self.db, self.now, "one", totals, set())
+            self.assertEqual(monitor.record(self.db, self.now + 10, "one",
+                                            {"reality": [62, 30]}, set()), [2, 3])
+            self.assertEqual(monitor.report(self.db, self.now + 10)["today"],
+                             {"reality": [20, 30]})

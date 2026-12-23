@@ -11,11 +11,12 @@ import subprocess
 import threading
 import time
 
-TAGS = ("websocket", "reality")
-SERVICES = ("cf-relay-xray", "cf-relay-tunnel")
+WEBSOCKET = os.getenv("WEBSOCKET", "1") == "1"
+TAGS = ("websocket", "reality") if WEBSOCKET else ("reality",)
+SERVICES = ("cf-relay-xray", "cf-relay-tunnel") if WEBSOCKET else ("xray",)
 ZONE = dt.timezone(dt.timedelta(hours=8))
 STEP = 10
-PORT = 9091
+PORT = int(os.getenv("MONITOR_PORT", "9091"))
 REALITY_PORT = int(os.getenv("REALITY_PORT", "443"))
 LIMIT = float(os.getenv("MONTHLY_GIB", "0"))
 ACCOUNT = re.compile(r"client-[0-9]+")
@@ -134,14 +135,15 @@ def system():
     mem = {line.split(":")[0]: int(line.split()[1]) for line in
            Path("/proc/meminfo").read_text().splitlines() if line.startswith(("MemTotal:", "MemAvailable:"))}
     disk = shutil.disk_usage("/")
-    tcp = run("ss", "-Hnt", "state", "established", f"( sport = :{REALITY_PORT} or sport = :10000 )")
+    ports = {"websocket": 10000, "reality": REALITY_PORT}
+    query = " or ".join(f"sport = :{ports[tag]}" for tag in TAGS)
+    tcp = run("ss", "-Hnt", "state", "established", f"( {query} )")
     # Cloudflare Tunnel forwards WebSocket sessions to the loopback backend.
     clients = [line.split()[2] for line in tcp.splitlines()]
     return dict(services={k: v["ActiveState"] for k, v in status.items()},
                 memory=round(100*(1-mem["MemAvailable"]/mem["MemTotal"])),
                 disk=round(100*disk.used/disk.total),
-                connections=[sum(s.endswith(":10000") for s in clients),
-                             sum(s.endswith(f":{REALITY_PORT}") for s in clients)]), status[SERVICES[0]]["InvocationID"]
+                connections=[sum(s.endswith(f":{ports[t]}") for s in clients) for t in TAGS]), status[SERVICES[0]]["InvocationID"]
 
 
 def cpu():
@@ -170,7 +172,7 @@ def collect(aliases):
                 print("Sample failed:", type(error).__name__, flush=True)
                 info["ready"] = False
             now = int(time.time())
-            info.update(report(db, now), ts=now, limit=LIMIT, aliases=aliases)
+            info.update(report(db, now), ts=now, limit=LIMIT, aliases=aliases, tags=TAGS)
             snapshot = json.dumps(info).encode()
             time.sleep(max(1, STEP-(time.monotonic()-start)))
 
