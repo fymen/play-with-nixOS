@@ -2,6 +2,25 @@
   "log": {
     "loglevel": "warning"
   },
+  "api": {
+    "tag": "metrics-api",
+    "listen": "127.0.0.1:62789",
+    "services": ["StatsService"]
+  },
+  "stats": {},
+  "policy": {
+    "levels": {
+      "0": {
+        "statsUserOnline": true,
+        "statsUserUplink": true,
+        "statsUserDownlink": true
+      }
+    },
+    "system": {
+      "statsInboundUplink": true,
+      "statsInboundDownlink": true
+    }
+  },
   "inbounds": [
     {
       "tag": "websocket",

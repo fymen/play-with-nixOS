@@ -90,6 +90,18 @@ the Cloudflare edge address in `share.py` if it changes. REALITY uses the IPv6 a
 from `cloudflare.json` and the port from `xray-template.json`.
 The optional `--identity` selects a different owner identity file.
 
+## Read-only relay dashboard
+
+On RackNerd, `racknerd-monitor.service` samples every 10 seconds and keeps
+35 days of traffic history in `/var/lib/racknerd-monitor/history.sqlite`.
+Totals start at the first sample and use Beijing time. They measure Xray
+traffic and may differ from provider billing. Monthly quota alerts are
+disabled until `MONTHLY_GIB` is set to a positive value in `monitor.nix`.
+
+An account appears online if Xray lists it or traffic increased in the last
+60 seconds. Otherwise it appears idle for up to five minutes after the last
+traffic increase, then offline. Shared credentials count as one account.
+
 ## In-place migration notes
 
 The original Ubuntu `/etc` is archived on the VPS at
