@@ -7,6 +7,7 @@
 }:
 with lib; let
   cfg = config.modules.editors.emacs;
+  piAgent = pkgs.callPackage ../../packages/pi-coding-agent.nix {};
   metaAgentShell = (pkgs.emacsPackagesFor pkgs.emacs-pgtk).callPackage ../../packages/meta-agent-shell.nix {};
 
 in {
@@ -82,7 +83,8 @@ in {
       # agent-shell speaks ACP through this adapter, rather than the Codex CLI.
       codex-acp
       metaAgentShell
-      (callPackage ../../packages/pi-coding-agent.nix {})
+      piAgent
+      (pi-acp.override { pi-coding-agent = piAgent; })
       codex
       (callPackage ../../packages/rex.nix {})
 
