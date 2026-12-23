@@ -10,6 +10,19 @@
   ...
 }:
 let
+  # Keep project and model paths stable, including absolute links in Strata packs.
+  dataBind = path: {
+    device = "/data/${path}";
+    fsType = "none";
+    options = [
+      "bind"
+      "nofail"
+      "x-systemd.requires-mounts-for=/data"
+      "x-systemd.before=local-fs.target"
+    ];
+  };
+  motionDir = "projects/anime/martial-motion";
+  strataDir = "/home/${username}/.local/share/strata-qwen4";
   inherit (import ./variables.nix)
     wallpaper
   ;
@@ -36,6 +49,17 @@ in
 
       ./secrets
     ];
+
+  fileSystems."/data" = {
+    device = "/dev/disk/by-uuid/23a0e80c-fdc2-4b44-b8c7-5a55537b9abf";
+    fsType = "ext4";
+    options = [ "nofail" "x-systemd.device-timeout=10s" "nodev" "nosuid" ];
+  };
+
+  fileSystems."/home/${username}/${motionDir}/generated" = dataBind "${motionDir}/generated";
+  fileSystems."/home/${username}/${motionDir}/archive" = dataBind "${motionDir}/archive";
+  fileSystems."${strataDir}/models" = dataBind "models/strata-qwen4/models";
+  fileSystems."${strataDir}/packs" = dataBind "models/strata-qwen4/packs";
 
   boot.loader = {
     timeout = 3;
