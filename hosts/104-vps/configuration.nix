@@ -110,7 +110,7 @@ in {
       settings = {
         model = {
           provider = "openai-codex";
-          default = "gpt-6.2-sol";
+          default = "gpt-6.3-astra";
         };
         agent = {
           reasoning_effort = "medium";

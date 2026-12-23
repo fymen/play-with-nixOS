@@ -9,10 +9,10 @@ model is =qwen4-35b-a3b-compact=. The Compact v3 and PLE-Q4 weights remain in
 =~/.local/share/strata-qwen4/models=. The launcher prepares 65,536 tokens with
 =int8= KV cache and one inference slot. It serves only on loopback.
 
-Hermes uses the named =strata= provider in =config/hermes.nix=, with a
-1,024 token output cap per request. The =codex-luna= alias retains the original
-OAuth route as a manual option. The existing auxiliary compression route still
-uses Codex.
+Hermes defaults to =gpt-6.3-astra= through Codex OAuth for both chat and
+context compression. The =codex-astra= alias and the legacy =codex-luna=
+alias select the same model. The optional =strata= provider in
+=config/hermes.nix= caps output at 1,024 tokens per request.
 
 ** Temporary pause for Motion rendering
 

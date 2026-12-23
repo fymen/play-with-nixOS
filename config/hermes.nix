@@ -1,5 +1,9 @@
 { config, inputs, lib, osConfig, pkgs, ... }:
 let
+  codex = {
+    model = "gpt-6.3-astra";
+    provider = "openai-codex";
+  };
   localLlama = osConfig.services.llama-cpp.settings;
   strataUrl = "http://127.0.0.1:8095/v1";
   strataModel = "qwen4-35b-a3b-compact";
@@ -86,8 +90,8 @@ in
     # Deep-merge stable preferences; leave onboarding, OAuth and session state alone.
     settings = {
       model = {
-        default = "gpt-6-luna";
-        provider = "openai-codex";
+        default = codex.model;
+        inherit (codex) provider;
         api_mode = "codex_responses";
         base_url = null;
         api_key = null;
@@ -104,10 +108,9 @@ in
 
       model_aliases = {
         # OAuth stays in the Hermes credential store.
-        codex-luna = {
-          model = "gpt-6-luna";
-          provider = "openai-codex";
-        };
+        codex-astra = codex;
+        # Keep existing shortcuts working after the model migration.
+        codex-luna = codex;
         # Clear the old alias from the merged config when its router is disabled.
         inkling = if osConfig.services.llama-cpp.enable then {
           model = "inkling";
@@ -190,8 +193,7 @@ in
       };
 
       auxiliary.compression = {
-        provider = "openai-codex";
-        model = "gpt-6-luna";
+        inherit (codex) provider model;
         base_url = null;
         api_key = null;
         timeout = 120;
