@@ -7,7 +7,6 @@
   publicIPv4 = "23.238.90.9";
   directRelay = (builtins.fromJSON (builtins.readFile ./cloudflare.json)).direct_ipv6;
   xrayInbounds = (builtins.fromJSON (builtins.readFile ./xray-template.json)).inbounds;
-  relayInbound = lib.findFirst (inbound: inbound.tag == "websocket") null xrayInbounds;
   realityInbound = lib.findFirst (inbound: inbound.tag == "reality") null xrayInbounds;
 in {
   imports = [./hardware-configuration.nix ../../system/system.nix];
@@ -42,8 +41,7 @@ in {
     resolvconf.enable = false;
     firewall.allowedTCPPorts = [22];
     firewall.extraCommands = ''
-      iptables -A nixos-fw -i eth0 -d ${publicIPv4} -p tcp --dport ${toString realityInbound.port} -j nixos-fw-accept
-      ip6tables -A nixos-fw -i eth0 -d ${directRelay.content} -p tcp --dport 443 -j nixos-fw-accept
+      ip6tables -A nixos-fw -i eth0 -d ${directRelay.content} -p tcp --dport ${toString realityInbound.port} -j nixos-fw-accept
     '';
   };
   environment.etc."resolv.conf".text = ''
@@ -57,32 +55,6 @@ in {
       PermitRootLogin = "prohibit-password";
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
-    };
-  };
-  services.caddy = {
-    enable = true;
-    globalConfig = ''
-      auto_https disable_redirects
-      servers {
-        protocols h1 h2
-      }
-    '';
-    virtualHosts.${directRelay.name} = {
-      # Caddy adds brackets to the listener and uses the raw host for ACME.
-      listenAddresses = [directRelay.content];
-      extraConfig = ''
-        tls {
-          issuer acme {
-            disable_http_challenge
-          }
-        }
-        handle ${relayInbound.streamSettings.wsSettings.path} {
-          reverse_proxy ${relayInbound.listen}:${toString relayInbound.port}
-        }
-        handle {
-          respond 404
-        }
-      '';
     };
   };
   users.users.root.openssh.authorizedKeys.keys = [
@@ -100,11 +72,11 @@ in {
     restartTriggers = [./xray-template.json config.age.secrets.cf-relay-xray.file];
     script = ''
       umask 077
-      ${pkgs.jq}/bin/jq --arg publicIPv4 "${publicIPv4}" \
+      ${pkgs.jq}/bin/jq --arg realityIPv6 "${directRelay.content}" \
         --slurpfile secret "$CREDENTIALS_DIRECTORY/clients.json" '
           (.inbounds[] | select(.tag == "websocket")).settings.clients = $secret[0].clients
           | (.inbounds[] | select(.tag == "reality")) |= (
-              .listen = $publicIPv4
+              .listen = $realityIPv6
               | .settings.clients = ($secret[0].clients | map(. + {flow: "xtls-rprx-vision"}))
               | .streamSettings.realitySettings.privateKey = $secret[0].reality.privateKey
               | .streamSettings.realitySettings.shortIds = $secret[0].reality.shortIds
