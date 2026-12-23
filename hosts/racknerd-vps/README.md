@@ -92,6 +92,18 @@ The optional `--identity` selects a different owner identity file.
 
 ## Read-only relay dashboard
 
+Open [RackNerd monitoring](http://127.0.0.1:9091/) on desktop. The user unit
+uses the existing SSH jump through 104 over Tailscale. Both the dashboard
+(9091) and Xray StatsService (62789) bind to loopback. Local users can
+access the dashboard without a separate password. Keep both ports private.
+
+Check or reconnect the desktop tunnel without restarting Xray.
+
+```sh
+systemctl --user status racknerd-monitor-tunnel.service
+systemctl --user restart racknerd-monitor-tunnel.service
+```
+
 On RackNerd, `racknerd-monitor.service` samples every 10 seconds and keeps
 35 days of traffic history in `/var/lib/racknerd-monitor/history.sqlite`.
 Totals start at the first sample and use Beijing time. They measure Xray

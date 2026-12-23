@@ -14,7 +14,7 @@ let
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
   vps104Peer = "100.81.103.90";
-  mkVps104Tunnel = name: description: forwards: let
+  mkJumpTunnel = host: name: description: forwards: let
     tunnel = pkgs.writeShellScript name ''
       # The lingering user manager can start before the system tailscaled unit.
       # Wait for this peer's route without holding up default.target.
@@ -25,7 +25,7 @@ let
       exec ${pkgs.openssh}/bin/ssh -NT -F ${config.home.file.".ssh/config".source} \
         -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
         ${lib.concatMapStringsSep " " (f: "-L 127.0.0.1:${f.local}:127.0.0.1:${f.remote}") forwards} \
-        104-vps-oscar
+        ${lib.optionalString (host != "104-vps-oscar") "-o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "}${host}
     '';
   in {
     Unit = {
@@ -43,6 +43,7 @@ let
     Install.WantedBy = [ "default.target" ];
   };
 
+  mkVps104Tunnel = mkJumpTunnel "104-vps-oscar";
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -334,6 +335,11 @@ in
       run unlink "$units/strata-qwen4.service"
     fi
   '';
+
+  systemd.user.services.racknerd-monitor-tunnel =
+    mkJumpTunnel "racknerd-vps" "racknerd-monitor-tunnel" "RackNerd relay monitor" [
+      { local = "9091"; remote = "9091"; }
+    ];
 
   systemd.user.services."104-vps-hermes-tunnel" =
     mkVps104Tunnel "104-vps-hermes-tunnel" "Oscar's 104 VPS Hermes" [
