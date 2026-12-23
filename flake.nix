@@ -172,6 +172,11 @@
           };
         in {
           configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
+          relay-tools = pkgs.buildEnv {
+            name = "relay-tools";
+            paths = [ pkgs.python3 pkgs.age pkgs.openssl.bin pkgs.qrencode ];
+            pathsToLink = [ "/bin" ];
+          };
           # Opt-in local integration tests. Public checks need no desktop secrets.
           desktop-tests = import ./checks/desktop.nix {
             desktop = inputs.self.nixosConfigurations.desktop;

@@ -3,6 +3,27 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 HOSTS := desktop laptop vps oracle-vps racknerd-vps 104-vps
+relay_goals := user-list user-add user-rotate user-remove user-export
+ifneq ($(filter $(relay_goals),$(MAKECMDGOALS)),)
+ifneq ($(words $(MAKECMDGOALS)),1)
+$(error Run one user operation by itself, never alongside deployment)
+endif
+ifneq ($(words $(value HOST)),1)
+$(error Specify HOST=104-vps or HOST=racknerd-vps)
+endif
+ifeq ($(filter 104-vps racknerd-vps,$(value HOST)),)
+$(error Specify HOST=104-vps or HOST=racknerd-vps)
+endif
+# Do not treat the login name in the inherited USER variable as a client.
+override export RELAY_CLIENT := $(if $(filter command line,$(origin USER)),$(value USER))
+override export RELAY_NAME := $(if $(filter command line,$(origin NAME)),$(value NAME))
+override export RELAY_OUTPUT := $(if $(filter command line,$(origin OUTPUT)),$(value OUTPUT))
+override export RELAY_IDENTITY := $(if $(filter command line,$(origin IDENTITY)),$(value IDENTITY))
+endif
+.PHONY: $(relay_goals)
+$(relay_goals):
+	@nix shell --no-update-lock-file .#relay-tools -c python3 -I scripts/relay_users.py $(HOST) $(@:user-%=%)
+
 ALLOW_HOST_MISMATCH ?= 0
 
 # Validate before expanding any recipes, including dry runs. Never infer a
@@ -98,6 +119,9 @@ help:
 	@printf '%s\n' \
 	  'Usage: make <target> [HOST=desktop|laptop|vps|oracle-vps|racknerd-vps|104-vps]' \
 	  '  help / all       Show this help (default; no system changes)' \
+	  '  user-list / user-add NAME=... / user-rotate USER=client-N / user-remove USER=client-N' \
+	  '  user-export USER=client-N|all [OUTPUT=...]  Export private VLESS links and QR codes' \
+	  '  User commands require HOST=104-vps or HOST=racknerd-vps. Local only, never deploy.' \
 	  '  eval             Evaluate HOST without building or changing the lock' \
 	  '  build            Build HOST without activation or lock updates' \
 	  '  check            Run offline script checks and evaluate all hosts' \

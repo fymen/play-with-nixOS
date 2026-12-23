@@ -41,6 +41,15 @@ class HostSelectionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
         return shlex.split(result.stdout)
 
+    def test_relay_operations_are_local_and_host_scoped(self):
+        for args in ((), ("HOST=desktop",), ("HOST=104-vps", "deploy"),
+                     ("HOST=racknerd-vps", "user-export")):
+            self.make("user-list", *args, fails=True)
+        for host in ("104-vps", "racknerd-vps"):
+            cmd = self.make("user-rotate", "HOST=" + host, "USER=client-1")
+            self.assertEqual(cmd[-3:], ["scripts/relay_users.py", host, "rotate"])
+            self.assertNotIn("nixos-rebuild", cmd)
+
     def test_deployment_requires_explicit_configuration_and_target(self):
         for goal in ("plan", "deploy", "test_deploy"):
             for args in ((), ("HOST=",), ("HOST=unknown",), ("HOST=laptop vps",),
