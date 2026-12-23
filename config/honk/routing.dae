@@ -7,6 +7,8 @@ routing {
   # [Auto:NodeDomains] 代理节点入口域名强制直连（防回环）
   domain(@nodeDomains@) -> direct(must)
   pname(tsukimi, '.tsukimi-wrappe') -> hk
+  domain(suffix: gate.com) -> hk
+
   dport(53) -> direct
   # Keep the Cloudflare upstream on the proxy even with a cold cache.
   dip(1.1.1.1) && dport(443) -> proxy
