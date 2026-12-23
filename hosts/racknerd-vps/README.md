@@ -31,7 +31,7 @@ port 10000. The VPS firewall exposes SSH and IPv6 TCP port 443.
 contains its clients and REALITY credentials. `secrets/tunnel-token.age` authenticates the existing
 Cloudflare Tunnel. Agenix decrypts using the preserved SSH host key, and
 systemd credentials supply each secret to its DynamicUser service. Re-encrypt
-both secrets when replacing the host key, using `secrets/secrets.nix`.
+all three secrets (including `aliases.age`) when replacing the host key, using `secrets/secrets.nix`.
 
 The Cloudflare control-plane state is declared in `cloudflare.json`.
 Reconcile the existing Tunnel and DNS with an operator-owned API token.
@@ -64,6 +64,31 @@ with the RackNerd REALITY public key and short ID.
 The direct IPv6 listener belongs exclusively to Xray. WebSocket is available
 only through Cloudflare Tunnel. The existing DNS-only AAAA record is optional
 and is not needed by the exported REALITY profiles.
+
+### Client identities and private exports
+
+Give each user a random UUID in the encrypted `xray.age` clients array.
+Use a permanent `email` label such as `client-4` on that entry. Both
+transports share the label. Never recycle a label or change it during a
+UUID rotation. The monitor keeps history by label across reorderings.
+Map labels to display names in the encrypted `aliases.age` JSON object.
+The dashboard service receives only this alias file. Removing an alias
+does not revoke a credential. Remove the corresponding Xray client to
+revoke access and deploy the change during a restart window.
+
+To export share links and QR codes without rotating UUIDs, run
+the export locally with age, OpenSSL, Python 3 and qrencode on PATH.
+Choose a new directory outside the checkout.
+
+```sh
+python3 -I hosts/racknerd-vps/share.py ~/.local/share/racknerd/export-new
+```
+
+Each label gets a private directory with two VLESS links in `links.txt`
+and one PNG per transport. Send only the intended user's files. Check
+the Cloudflare edge address in `share.py` if it changes. REALITY uses the IPv6 address
+from `cloudflare.json` and the port from `xray-template.json`.
+The optional `--identity` selects a different owner identity file.
 
 ## In-place migration notes
 

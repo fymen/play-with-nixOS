@@ -74,10 +74,17 @@ in {
       umask 077
       ${pkgs.jq}/bin/jq --arg realityIPv6 "${directRelay.content}" \
         --slurpfile secret "$CREDENTIALS_DIRECTORY/clients.json" '
-          (.inbounds[] | select(.tag == "websocket")).settings.clients = $secret[0].clients
+          # Keep the same accounting identity across both transports.
+          $secret[0].clients as $clients
+          | if (($clients | length) > 0
+                and all($clients[]; (.email | test("^client-[1-9][0-9]*$")))
+                and (($clients | unique_by(.email) | length) == ($clients | length))
+                and (($clients | unique_by(.id) | length) == ($clients | length)))
+            then . else error("Invalid or duplicate client identity") end
+          | (.inbounds[] | select(.tag == "websocket")).settings.clients = $clients
           | (.inbounds[] | select(.tag == "reality")) |= (
               .listen = $realityIPv6
-              | .settings.clients = ($secret[0].clients | map(. + {flow: "xtls-rprx-vision"}))
+              | .settings.clients = ($clients | map(. + {flow: "xtls-rprx-vision"}))
               | .streamSettings.realitySettings.privateKey = $secret[0].reality.privateKey
               | .streamSettings.realitySettings.shortIds = $secret[0].reality.shortIds
             )
