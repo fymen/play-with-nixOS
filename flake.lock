@@ -171,6 +171,23 @@
         "type": "github"
       }
     },
+    "disko": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797949780,
+        "narHash": "sha256-XwF3dhY89Ztg4EbR8qpMmMKSh+DkQxdv7xvbB/QtM/w=",
+        "type": "tarball",
+        "url": "https://codeload.github.com/nix-community/disko/tar.gz/2e99380b326b8007a24c3ab27551a9de8c652e1c"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/nix-community/disko/tar.gz/2e99380b326b8007a24c3ab27551a9de8c652e1c"
+      }
+    },
     "emacs-overlay": {
       "inputs": {
         "nixpkgs": [
@@ -595,6 +612,7 @@
         "agent-skills-nix": "agent-skills-nix",
         "codex-desktop-linux": "codex-desktop-linux",
         "comin": "comin",
+        "disko": "disko",
         "emacs-overlay": "emacs-overlay",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_3",

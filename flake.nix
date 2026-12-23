@@ -30,6 +30,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    disko = {
+      url = "https://codeload.github.com/nix-community/disko/tar.gz/2e99380b326b8007a24c3ab27551a9de8c652e1c";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     agenix = {
       url = "github:ryantm/agenix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -103,7 +107,7 @@
           useStylix = false;
           useAgenix = true;
           allowSystemSubstitutes = true;
-          useComin = true;
+          useComin = false;
         };
       };
 
