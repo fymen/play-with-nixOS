@@ -1,0 +1,56 @@
+#+title: RackNerd 与 104 VPS 转发账号管理
+
+* 使用范围
+
+在仓库根目录运行，每次指定一台主机。下面的 =HOST= 可选 =104-vps= 或 =racknerd-vps= 。
+命令只处理本地工作树里的 Xray 账号，不创建 Linux 用户、不连接 VPS、不触发部署。
+两个主机的编号和 UUID 相互独立。9091 和 9092 面板仍然只读。
+
+使用 Nix 和 GNU Make。首次运行会按 flake.lock 准备 Python、age、OpenSSL 和 qrencode。
+默认用 =~/.ssh/id_ed25519= 解密，可传 =IDENTITY=/绝对路径= 指定另一把有权限的私钥。
+
+* 查看和变更
+
+#+begin_src sh
+make user-list HOST=104-vps
+make user-add HOST=104-vps NAME='Example User'
+#+end_src
+
+列表只显示统计编号、配置状态与别名。active 表示在本地配置中启用，不代表在线。
+新增会分配随机 UUID 和递增的 client-N 编号。以命令实际返回的编号为准。
+同一台主机的启用账号不能重名。先同步仓库，避免不同工作区同时分配编号。
+
+以下是独立的操作示例。核对主机和编号后再选用其中一条。
+
+#+begin_src sh
+make user-rotate HOST=104-vps USER=client-3
+make user-remove HOST=104-vps USER=client-3
+#+end_src
+
+轮换只改 UUID，保留编号、历史统计、别名与 flow。撤销会从 Xray 中移除账号，
+保留 aliases.age 中的历史映射，列表显示 retired。不要手动删除历史映射或复用编号。
+工具禁止删除最后一个账号。新增只改 xray.age 和 aliases.age，轮换和撤销只改 xray.age。
+每个文件在内存中加密、解密核对后原子替换。两文件更新时先保存别名，意外中断后
+可能留下保留编号。用 user-list 和 git status 核对结果。
+
+* 导出
+
+#+begin_src sh
+make user-export HOST=104-vps USER=client-1
+make user-export HOST=racknerd-vps USER=all OUTPUT="$HOME/.local/share/relay/racknerd-new"
+#+end_src
+
+默认生成 =~/.local/share/relay/<host>/export-<随机后缀>/client-N/= 目录。
+指定 OUTPUT 时需使用仓库外尚不存在的目录。每个用户目录含 links.txt 和每条链接的 PNG 二维码。
+目录权限 0700，文件权限 0600。链接和二维码等同登录凭据，只向本人提供对应文件。
+导出不轮换 UUID，也不会删除旧导出。新链接基于本地配置，可能与服务器尚未同步。
+
+- RackNerd 提供 Cloudflare WebSocket 和 IPv6 REALITY，两种入口共用同一个 UUID。
+- 104 提供 IPv4 REALITY。新增账号使用 xtls-rprx-vision，旧账号空 flow 不附加该参数。
+
+* 生效边界
+
+修改后用 =git status --short= 和 =make build HOST=104-vps= 核对目标主机及构建。
+Nix 构建不验证解密后的所有运行参数。实际切换需另行部署，可能重启 Xray 并中断连接。
+若仓库启用了自动部署，推送密文前先确认 CI 和目标主机的部署设置。
+轮换和撤销在服务器加载新配置后才使旧链接失效。部署后用客户端测试并核对面板统计。

@@ -5,6 +5,10 @@ Xray handles REALITY. The read-only monitor listens on loopback and is
 available at http://127.0.0.1:9092 through the desktop SSH tunnel.
 3X-UI and Hermes are retired on this host. Comin remains disabled.
 
+See [shared user management](../../docs/relay-users.org) to list, add,
+rotate, revoke or export REALITY accounts. Start with
+`make user-list HOST=104-vps`. These commands never deploy.
+
 ## Offline checks
 
 Build on desktop. These commands create store outputs without activating a

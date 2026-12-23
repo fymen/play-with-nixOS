@@ -67,7 +67,9 @@ and is not needed by the exported REALITY profiles.
 
 ### Client identities and private exports
 
-Give each user a random UUID in the encrypted `xray.age` clients array.
+Use the [shared user management commands](../../docs/relay-users.org) for
+local changes and private exports. Run `make user-list HOST=racknerd-vps`
+to inspect the checkout. Each client has a random UUID in `xray.age`.
 Use a permanent `email` label such as `client-4` on that entry. Both
 transports share the label. Never recycle a label or change it during a
 UUID rotation. The monitor keeps history by label across reorderings.
@@ -76,7 +78,7 @@ The dashboard service receives only this alias file. Removing an alias
 does not revoke a credential. Remove the corresponding Xray client to
 revoke access and deploy the change during a restart window.
 
-To export share links and QR codes without rotating UUIDs, run
+The original export command remains available. Run
 the export locally with age, OpenSSL, Python 3 and qrencode on PATH.
 Choose a new directory outside the checkout.
 
@@ -86,7 +88,7 @@ python3 -I hosts/racknerd-vps/share.py ~/.local/share/racknerd/export-new
 
 Each label gets a private directory with two VLESS links in `links.txt`
 and one PNG per transport. Send only the intended user's files. Check
-the Cloudflare edge address in `share.py` if it changes. REALITY uses the IPv6 address
+the Cloudflare edge address in `scripts/relay_users.py` if it changes. REALITY uses the IPv6 address
 from `cloudflare.json` and the port from `xray-template.json`.
 The optional `--identity` selects a different owner identity file.
 
