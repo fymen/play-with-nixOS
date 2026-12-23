@@ -151,12 +151,15 @@ def listeners():
     # Inspect the generated alias only. Running ssh -G could run a Match exec hook.
     ssh = read(Path.home() / ".ssh/config")
     block = re.search(r"(?ims)^Host\s+racknerd-vps[ \t]*$(.*?)(?=^Host\s|^Match\s|\Z)", ssh)
-    if block and re.search(r"(?im)^\s*ProxyJump\s+104-vps-oscar\s*$", block[1]):
+    if (block and re.search(r"(?im)^\s*HostName\s+[0-9a-f:]*:[0-9a-f:]+\s*$", block[1])
+            and not re.search(r"(?im)^\s*Proxy(?:Jump|Command)\s+", block[1])):
+        report("RackNerd SSH", "已配置 IPv6 直连，未发起连接")
+    elif block and re.search(r"(?im)^\s*ProxyJump\s+104-vps-oscar\s*$", block[1]):
         report("RackNerd SSH", "已配置 104 跳板，未发起连接")
     elif block and "127.0.0.1:20171" in block[1]:
         report("RackNerd SSH", "仍依赖本地 20171", ("tcp", "127.0.0.1:20171") in sockets)
     else:
-        report("RackNerd SSH", "未识别预期跳板配置", False)
+        report("RackNerd SSH", "未识别 IPv6 直连或跳板配置", False)
 
 
 def display():

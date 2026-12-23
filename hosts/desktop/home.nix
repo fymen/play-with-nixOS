@@ -14,22 +14,37 @@ let
   strataQwen4 = import ../../packages/strata-qwen4-service.nix { inherit pkgs; };
   strataUnit = "${strataQwen4}/share/systemd/user/strata-qwen4.service";
   vps104Peer = "100.81.103.90";
-  mkJumpTunnel = host: name: description: forwards: let
-    tunnel = pkgs.writeShellScript name ''
+  racknerdIPv6 = (builtins.fromJSON (builtins.readFile ../racknerd-vps/cloudflare.json)).direct_ipv6.content;
+  racknerdSSH = {
+    hostKeyAlias = "23.238.90.9";
+    identitiesOnly = true;
+    connectTimeout = 12;
+    strictHostKeyChecking = "yes";
+    updateHostKeys = false;
+    forwardAgent = false;
+  };
+  mkSshTunnel = host: name: description: forwards: let
+    viaTailscale = host == "104-vps-oscar";
+    waitForPeer = lib.optionalString viaTailscale ''
       # The lingering user manager can start before the system tailscaled unit.
       # Wait for this peer's route without holding up default.target.
       until ${pkgs.iproute2}/bin/ip -4 route get ${vps104Peer} 2>/dev/null |
           ${pkgs.gnugrep}/bin/grep -qw 'dev tailscale0'; do
         ${pkgs.coreutils}/bin/sleep 3
       done
-      exec ${pkgs.openssh}/bin/ssh -NT -F ${config.home.file.".ssh/config".source} \
+    '';
+    tunnel = pkgs.writeShellScript name ''
+      ${waitForPeer}exec ${pkgs.openssh}/bin/ssh -NT -F ${config.home.file.".ssh/config".source} \
         -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
         ${lib.concatMapStringsSep " " (f: "-L 127.0.0.1:${f.local}:127.0.0.1:${f.remote}") forwards} \
-        ${lib.optionalString (host != "104-vps-oscar") "-o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "}${host}
+        ${lib.optionalString (!viaTailscale) "-o BatchMode=yes "}${host}
     '';
   in {
     Unit = {
-      Description = "${description} via SSH over Tailscale";
+      Description = "${description} via SSH over ${if viaTailscale then "Tailscale" else "IPv6"}";
+      # Edits to unrelated hosts change the shared SSH config's store path.
+      # Keep live 104 forwards until they reconnect or are explicitly restarted.
+      X-RestartIfChanged = lib.mkIf viaTailscale false;
       StartLimitIntervalSec = 0;
     };
     Service = {
@@ -43,7 +58,7 @@ let
     Install.WantedBy = [ "default.target" ];
   };
 
-  mkVps104Tunnel = mkJumpTunnel "104-vps-oscar";
+  mkVps104Tunnel = mkSshTunnel "104-vps-oscar";
   cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = {
@@ -337,7 +352,7 @@ in
   '';
 
   systemd.user.services.racknerd-monitor-tunnel =
-    mkJumpTunnel "racknerd-vps" "racknerd-monitor-tunnel" "RackNerd relay monitor" [
+    mkSshTunnel "racknerd-vps" "racknerd-monitor-tunnel" "RackNerd relay monitor" [
       { local = "9091"; remote = "9091"; }
     ];
 
@@ -417,11 +432,17 @@ in
           updateHostKeys = false;
           forwardAgent = false;
         };
-        "racknerd-vps" = {
-          # Hostname, user and identity come from config/desktop-home.nix.
+        "racknerd-vps" = racknerdSSH // {
+          # Keep the trusted IPv4 host key when dialing the same server via IPv6.
+          hostname = lib.mkForce racknerdIPv6;
+          # A literal IPv6 destination keeps the remote path IPv6-only.
+          # AddressFamily must also allow the local 127.0.0.1 forward.
+        };
+        "racknerd-vps-via-104" = racknerdSSH // {
+          hostname = racknerdSSH.hostKeyAlias;
+          user = "root";
+          identityFile = "~/.ssh/id_ed25519";
           proxyJump = "104-vps-oscar";
-          identitiesOnly = true;
-          connectTimeout = 20;
         };
         "raksmart-vps" = {
           hostname = "104.233.232.14";

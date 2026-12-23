@@ -88,6 +88,7 @@ class HostSelectionTests(unittest.TestCase):
 
     def test_reject_known_conflicts_and_malformed_ssh_values(self):
         for dest in ("root@104-vps", "racknerd-vps", "root@RAKSMART-VPS.", "root@localhost",
+                     "root@racknerd-vps-via-104", "root@2607:9d00:2000:307::45ce:7c0c",
                      "root@130.162.149.210", "-oProxyCommand", "foo' test", "foo bar"):
             with self.subTest(dest=dest):
                 self.make("deploy", "HOST=laptop", DEPLOY_HOST=dest, fails=True)

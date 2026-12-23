@@ -66,7 +66,7 @@ DEPLOY_ELEVATION := $(if $(filter laptop,$(HOST)),--ask-sudo-password)
 aliases.laptop := vivobook-nixos mylaptop 192.168.1.7 100.85.105.99
 aliases.vps := 47.79.20.252
 aliases.oracle-vps := 130.162.149.210
-aliases.racknerd-vps := 23.238.90.9
+aliases.racknerd-vps := racknerd-vps-via-104 23.238.90.9 2607:9d00:2000:307::45ce:7c0c 2607:9d00:2000:0307::45ce:7c0c
 aliases.104-vps := raksmart-vps 104-vps-oscar 104.233.232.14 100.81.103.90
 ssh_name = $(shell endpoint='$(subst ','"'"',$(1))'; \
   pattern='^([a-zA-Z0-9_.][a-zA-Z0-9_.-]*@)?([a-zA-Z0-9_][a-zA-Z0-9_.-]*|[0-9a-fA-F:]*:[0-9a-fA-F:]+|\[[0-9a-fA-F:]+\])$$'; \

@@ -12,10 +12,10 @@ make deploy HOST=racknerd-vps
 ```
 
 With `HOST=racknerd-vps`, the default destination is `root@racknerd-vps`.
-The desktop uses `104-vps-oscar` over Tailscale as its SSH jump host. That peer
-must be online even when the Hermes tunnel is stopped. The laptop connects
-directly. On another machine, configure the SSH alias or set
-`DEPLOY_HOST=root@23.238.90.9`.
+The desktop connects directly over IPv6 using the existing trusted IPv4
+host key. If IPv6 is unavailable, use `ssh racknerd-vps-via-104` or set
+`DEPLOY_HOST=root@racknerd-vps-via-104` to jump through `104-vps-oscar`
+over Tailscale. The laptop connects directly over IPv4.
 SSH uses the owner's existing Ed25519 key. The migration preserves the host
 keys. Password SSH is disabled.
 
@@ -93,7 +93,7 @@ The optional `--identity` selects a different owner identity file.
 ## Read-only relay dashboard
 
 Open [RackNerd monitoring](http://127.0.0.1:9091/) on desktop. The user unit
-uses the existing SSH jump through 104 over Tailscale. Both the dashboard
+uses direct IPv6 SSH and retries when connectivity returns. Both the dashboard
 (9091) and Xray StatsService (62789) bind to loopback. Local users can
 access the dashboard without a separate password. Keep both ports private.
 

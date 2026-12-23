@@ -58,6 +58,13 @@ class DoctorTests(unittest.TestCase):
         self.assertNotIn("[WARN] Doona", self.output.getvalue())
         self.assertNotIn("[WARN] RackNerd", self.output.getvalue())
 
+    def test_racknerd_direct_with_separate_jump_alias(self):
+        ssh = ("Host racknerd-vps\n  HostName 2607:9d00:2000:307::45ce:7c0c\n"
+               "Host racknerd-vps-via-104\n  ProxyJump 104-vps-oscar\n")
+        with patch.object(doctor, "run", return_value=""), patch.object(doctor, "read", return_value=ssh):
+            doctor.listeners()
+        self.assertIn("IPv6 直连", self.output.getvalue())
+
     def test_exit_status_and_bad_responses_do_not_expose_details(self):
         for data in (None, "invalid", "[]", '{"BackendState":"Running","Self":{"Online":true,'
                      '"ExitNodeOption":true,"HostName":"private"},"Health":["private"]}'):
