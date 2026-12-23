@@ -356,15 +356,9 @@ in
       { local = "9091"; remote = "9091"; }
     ];
 
-  systemd.user.services."104-vps-hermes-tunnel" =
-    mkVps104Tunnel "104-vps-hermes-tunnel" "Oscar's 104 VPS Hermes" [
-      { local = "19120"; remote = "9120"; }
-      { local = "19119"; remote = "9119"; }
-    ];
-
-  systemd.user.services."104-vps-3x-ui-tunnel" =
-    mkVps104Tunnel "104-vps-3x-ui-tunnel" "104 VPS 3X-UI" [
-      { local = "12053"; remote = "2053"; }
+  systemd.user.services."104-vps-monitor-tunnel" =
+    mkVps104Tunnel "104-vps-monitor-tunnel" "104 VPS relay monitor" [
+      { local = "9092"; remote = "9092"; }
     ];
 
   services.udiskie = {

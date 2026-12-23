@@ -143,7 +143,7 @@ def listeners():
                if len(fields := line.split()) >= 5}
     for label, ports in (("Honk DNS", (("tcp", 53), ("udp", 53))),
                          ("Doona", (("tcp", 9090),)),
-                         ("Hermes", (("tcp", 19119), ("tcp", 19120)))):
+                         ("104 VPS monitor", (("tcp", 9092),))):
         missing = [f"{proto}/{port}" for proto, port in ports
                    if (proto, f"127.0.0.1:{port}") not in sockets]
         report(label, "回环缺少 " + ", ".join(missing) if missing else "回环端口已监听", not missing)
@@ -239,7 +239,7 @@ def main(host):
         service("tailscaled")
     if host == "desktop":
         service("honk-core")
-        service("104-vps-hermes-tunnel", user=True)
+        service("104-vps-monitor-tunnel", user=True)
         service("mihomo", user=True, legacy=True)
         service("emacs", user=True)
         service("desktop-polkit-agent", user=True)
