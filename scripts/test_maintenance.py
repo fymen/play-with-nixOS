@@ -53,6 +53,7 @@ class MaintenanceTests(unittest.TestCase):
             ("config/themes/home.nix", {"desktop"}),
             ("config/git.nix", {"desktop", "laptop", "vps", "oracle-vps"}),
             ("docs/architecture.org", set()), ("scripts/test_x.py", set()),
+            ("scripts/rollout.py", set()), ("scripts/rollout-worker.sh", set()),
             ("unknown.nix", set(vps_plan.SYSTEMS)), ("flake.lock", set(vps_plan.SYSTEMS))
         ):
             with self.subTest(path=path):

@@ -19,6 +19,48 @@
 desktop 与 vps 需要显式 DEPLOY_HOST。空值或 localhost 的 BUILD_HOST 表示本地构建。
 预检会统一比较清单中的 IPv6 压缩、展开与方括号形式，拒绝已知的其他主机或回环地址。自定义 SSH 别名、DNS 和实际主机身份仍需独立核对。plan 不连接远端。
 
+* 本机分阶段验证
+
+先看 =make inspect= 和 [[file:agent-workflow.org][任务复核报告]]，核对磁盘、密钥、登录、数据库迁移和激活钩子的影响。保留独立的恢复通道。
+以下命令只检查，不切换系统。将 desktop 换成当前主机的清单名。
+
+#+begin_src sh
+make verify HOST=desktop FORMAT=json
+make cost HOST=desktop FORMAT=json
+make doctor HOST=desktop FORMAT=json
+make rollout-plan HOST=desktop FORMAT=json
+#+end_src
+
+[[file:../scripts/rollout.py][预检]]离线求值所选配置的主机断言，向本机 Nix store 查询对应输出路径。
+=target= 是候选系统，=restore= 是当前正在使用的系统。不会自动构建候选、获取远端分支或访问 SSH。
+预检输出 =ready= 才可以考虑下一步。=blocked= 返回非零且列出原因。
+
+| 阻止原因 | 应核对的事项 |
+|----------+--------------|
+| target_not_built | 查看成本与缓存，获准执行 =make build HOST=desktop= 后重新预检 |
+| target_invalid | 确认路径、主机名、可执行入口和 Nix store 完整性 |
+| already_running | 目标与当前运行代相同，无需重新激活 |
+| no_stable_default | 当前代和默认代必须存在、属于本机且一致。先处理上次临时切换 |
+| unhealthy_baseline / low_disk_space | 核对必需单元的加载状态、重启计数，以及空间是否可读并高于临界值 |
+| managed_by_comin | 该主机由 Comin 跟踪部署分支。保留只读诊断，避免两个控制器同时切换 |
+| reviewed_paths_changed | 重新核对本次授权所对应的两条完整路径 |
+
+** 临时激活与自动回退
+
+此步骤会更改运行系统。需要明确授权本机、候选路径和失败时恢复的路径，事先确认两条路径对应的激活钩子均可执行。
+授予临时激活权限不包含正式切换。只从已审查的工作树调用，并确认本机可用非交互 sudo。
+命令格式为 =make rollout-test HOST=desktop TARGET=<候选系统完整路径> RESTORE=<已确认的恢复路径> FORMAT=json= 。
+这三个值必须显式传给 Make。不要从未知的报告、旧记录或环境变量自动填入。
+
+1. 先运行语法检查和离线测试，重新求值并匹配两条路径。工具不会执行更新、构建、远程部署或永久切换。
+2. [[file:../scripts/rollout-worker.sh][临时系统服务]]使用固定单元名 =nixos-health-rollout.service= 避免重复启动。它检查主机名、当前代、默认代，以及 sshd、firewall 和清单中的关键服务，再执行候选系统的 =switch-to-configuration test= 。
+3. 对每个必需单元检查 loaded、active 和零次自动重启。最多采样 12 轮，间隔 5 秒，连续 3 轮通过且代际一致才报告 =trial_healthy= 。激活命令限时 180 秒。激活失败或稳定性检查失败会尝试恢复一次，结果见[[file:recovery.org][恢复说明]]。
+4. 客户端复查当前代、默认代和服务，输出 before、after 及新增警告 newWarnings。时钟、显示器、用户服务、应用与会话告警需人工检查，不会触发二次激活。客户端退出并不代表服务已停止。
+
+临时验证成功后保留运行中的候选代，默认启动代保持原样。复核真实业务与访问通道后，再单独决定是否授权永久切换。
+=make install= 会重新计算工作树配置。正式切换前重新确认提交和构建结果仍与试运行目标一致。
+既有 =make test= 、=make install= 、=make test_deploy= 和 =make deploy= 的行为不变，这些入口没有接入自动回退。
+
 * CI 路径
 
 [[file:agent-workflow.org][任务分支]]的 PR 使用只读权限，按 PR 基线生成摘要并执行公开检查。合并和部署各自需要授权。

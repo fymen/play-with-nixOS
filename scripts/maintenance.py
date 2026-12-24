@@ -55,7 +55,7 @@ def affected(path, hosts):
         return set()
     if path.startswith(("docs/", "skills/", "checks/")) or path in (
         "AGENTS.md", "agents.org", "Readme.org", "scripts/doctor.py", "scripts/maintenance.py",
-        "scripts/delivery.py", ".github/pull_request_template.md",
+        "scripts/delivery.py", ".github/pull_request_template.md", "scripts/rollout.py", "scripts/rollout-worker.sh",
     ):
         return set()
     if path.startswith("hosts/"):

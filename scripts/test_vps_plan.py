@@ -17,6 +17,7 @@ class DeploymentPlanTests(unittest.TestCase):
                                      "hosts/desktop/configuration.nix", "config/hyprland.nix",
                                      "config/chromium.nix", "config/fcitx.nix", "config/mpv.nix",
                                      "config/firefox.nix", "scripts/doctor.py", "scripts/delivery.py",
+                                     "scripts/rollout.py", "scripts/rollout-worker.sh",
                                      ".github/pull_request_template.md",
                                      "config/honk/dns.dae", "config/honk/routing.dae", "scripts/honk_rules.py",
                                      "docs/overview.org", "hosts/104-vps/README.md",
