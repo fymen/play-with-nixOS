@@ -16,12 +16,16 @@ class DeploymentPlanTests(unittest.TestCase):
         self.assertEqual(self.select("config/emacs/emacs.org", "config/wallpapers/photo.jpg",
                                      "hosts/desktop/configuration.nix", "config/hyprland.nix",
                                      "config/chromium.nix", "config/fcitx.nix", "config/mpv.nix",
-                                     "config/firefox.nix", "scripts/doctor.py", "scripts/delivery.py",
+                                     "config/firefox.nix", "scripts/ci_checks.py", "scripts/delivery.py",
                                      "scripts/rollout.py", "scripts/rollout-worker.sh",
                                      ".github/pull_request_template.md",
                                      "config/honk/dns.dae", "config/honk/routing.dae", "scripts/honk_rules.py",
                                      "docs/overview.org", "hosts/104-vps/README.md",
                                      "hosts/laptop/home.nix", "Readme.org"), [])
+
+    def test_acceptance_sources_follow_managed_hosts(self):
+        for path in ("scripts/doctor.py", "scripts/comin_accept.py", "system/comin-acceptance.nix"):
+            self.assertEqual(set(self.select(path)), {"104-vps", "oracle-vps", "racknerd-vps"})
 
     def test_owner_and_shared_home(self):
         self.assertEqual(self.select("hosts/104-vps/configuration.nix", "docs/file"), ["104-vps"])

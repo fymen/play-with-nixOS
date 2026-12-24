@@ -49,7 +49,7 @@ def worktree(task, create):
 
 def level(path):
     """Conservative review hints. A path never grants permission to act."""
-    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/relay_users.py"}
+    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
             or path.startswith(("inventory/", ".github/workflows/", "skills/"))
             or "secrets" in Path(path).parts
             or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
@@ -57,7 +57,7 @@ def level(path):
         return 5
     if path.startswith("deploy/") or path in {
         "Makefile", "scripts/vps_plan.py", "flake.nix", "scripts/rollout.py",
-        "scripts/rollout-worker.sh", "scripts/doctor.py",
+        "scripts/rollout-worker.sh", "scripts/doctor.py", "scripts/comin_accept.py", "system/comin-acceptance.nix",
     }:
         return 4
     if (path.startswith("docs/") or path in {"Readme.org", "agents.org", ".github/pull_request_template.md"}

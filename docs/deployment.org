@@ -72,6 +72,28 @@ Oracle、RackNerd 和 104 均由 Comin 跟踪各自的 =deploy/<host>= 分支。
 三台主机的指标端口仅绑定 =127.0.0.1:4243= 。发布后在各主机用 [[file:testing.org][本机健康报告]]核对管理代、运行路径和监听范围。
 若新提交复用已部署的路径，Comin 可以跳过切换。核对部署分支与选中的提交，并确认管理代和当前系统均匹配目标输出。
 
+* Comin 部署后的本机自动验收
+
+三台由 Comin 管理的 VPS 使用 [[file:../system/comin-acceptance.nix][systemd 定时器]]和[[file:../scripts/comin_accept.py][本机检查脚本]]。
+部署钩子异步重置定时器，约 30 秒后检查。定时器首次启动也会检查，之后每次检查结束约 15 分钟后复查。
+这样首次安装或复用旧系统输出时仍有验收机会。定时器只读取主机本地状态，不向 GitHub 回传报告。
+
+1. 检查主机身份、运行代和 Comin 管理代、已拉取及选中的提交、分支、构建与部署状态、指标监听和本地 HTTP 响应。
+2. 核对 SSH、防火墙、Comin、清单服务及各主机附加服务。两台带监控面板的 VPS 还要有最近 40 秒内的完整样本。
+3. 最多采样 12 次，间隔 8 秒。连续两次通过且提交、运行路径和服务重启计数不变才成功。整个单元限时 180 秒。
+4. 失败会使单元进入失败状态并记录检查项。不会切换、重启业务服务、自动回滚或阻止其他主机发布。定期复查可能恢复成功，排查历史失败应查看日志。
+
+在目标主机上查看结果。
+
+#+begin_src sh
+systemctl status comin-acceptance.timer
+systemctl show comin-acceptance.service -p Result -p ExecMainStatus -p ExecMainExitTimestamp
+journalctl -u comin-acceptance.service --no-pager -n 30
+#+end_src
+
+将最新 accepted 记录里的提交与预期部署分支比较，检查时间和单元退出状态。尚无采样时不能据此判定成功。
+检查依赖本机最后拉取的状态，无法证明远端没有新提交，也不替代外部客户端连通性测试。
+
 * 授权后的验收
 
 保存原运行路径、默认系统代和关键服务状态。核对实际运行系统与目标输出，确认登录通道、网络和应用健康。

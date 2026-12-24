@@ -79,6 +79,7 @@
           ]
           ++ nixpkgs.lib.optionals useComin [
             inputs.comin.nixosModules.comin
+            ./system/comin-acceptance.nix
             {
               services.comin = {
                 enable = true;
@@ -124,12 +125,16 @@
         host = inputs.self.nixosConfigurations.${name};
       }) hosts;
 
-      # Deliberately keep public CI independent of private workstation inputs.
+      # Only the desktop toplevel requires mysecrets. Keep the actual modules
+      # and assertions in public CI without substituting a fake input.
       lib.publicHostChecks =
-        let public = nixpkgs.lib.filterAttrs (_: spec: spec.ci != "none") hosts;
-        in
-        assert builtins.attrNames public == [ "104-vps" "oracle-vps" "racknerd-vps" "vps" ];
-        builtins.mapAttrs (name: _: inputs.self.lib.hostChecks.${name}) public;
+        assert builtins.attrNames hosts == [ "104-vps" "desktop" "laptop" "oracle-vps" "racknerd-vps" "vps" ];
+        builtins.mapAttrs (name: result:
+          if name == "desktop" then
+            assert builtins.all (a: a.assertion) inputs.self.nixosConfigurations.desktop.config.assertions;
+            { inherit (result) checks; scope = "assertions"; }
+          else result // { scope = "toplevel"; }
+        ) inputs.self.lib.hostChecks;
 
       packages.x86_64-linux =
         let
@@ -139,6 +144,7 @@
             overlays = [ inputs.emacs-overlay.overlay ];
           };
         in {
+          inherit (pkgs) gitleaks;
           configured-emacs = import ./config/emacs/package.nix { inherit pkgs; };
           relay-tools = pkgs.buildEnv {
             name = "relay-tools";
