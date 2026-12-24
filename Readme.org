@@ -16,7 +16,10 @@ make verify HOST=desktop FORMAT=json
 make cost HOST=desktop             # Offline Nix dry run, no software build
 #+end_src
 
-All six commands accept =FORMAT=json=. Offline cost assumes no substitutes.
+For task branches, see the [[file:docs/agent-workflow.org][worktree and draft PR guide]].
+=make review= includes commits since the merge base as well as working changes.
+
+All six commands above accept =FORMAT=json=. Offline cost assumes no substitutes.
 Use =CACHE=1= with cost to query configured caches when network access is appropriate.
 See [[file:docs/deployment.org][deployment]] and [[file:docs/recovery.org][recovery]] before any activation.
 
@@ -133,8 +136,9 @@ back and review compatibility with that generation.
 Pull requests run the public checks. Master pushes reuse the same checks
 before building and publishing the affected VPS systems. Only successful
 checks and verified cache entries for the current master commit can advance
-deployment branches. Public checks parse Nix sources without loading the
-desktop's private input. Run =make check= and =make check-desktop= locally
+deployment branches. PRs include a review summary. Public checks evaluate all
+four VPS configurations with =make check-public= and leave workstation checks
+to the local environment. Run =make check= and =make check-desktop= locally
 for full host evaluation and desktop integration.
 
 [[file:scripts/vps_plan.py][The planner]] compares each managed VPS with its own deployment branch so

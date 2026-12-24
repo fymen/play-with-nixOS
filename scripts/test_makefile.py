@@ -107,6 +107,18 @@ class HostSelectionTests(unittest.TestCase):
                     self.assertEqual(args[-1], "laptop")
                     self.make(goal, "HOST=unknown", fails=True)
 
+    def test_delivery_and_public_checks_run_alone(self):
+        for goal in ("worktree", "review", "draft-pr", "check-public"):
+            with self.subTest(goal=goal):
+                self.make(goal, "install", fails=True)
+                cmd = self.make(goal)
+                if goal == "check-public":
+                    self.assertEqual(cmd[:2], ["nix", "eval"])
+                    self.assertIn(".#lib.publicHostChecks", cmd)
+                    self.assertIn("allow-import-from-derivation", cmd)
+                else:
+                    self.assertEqual(cmd, ["python3", "-B", "scripts/delivery.py", goal])
+
     def test_doctor_only_inspects_the_local_host(self):
         self.assertEqual(self.make("doctor"), ["python3", "-I", "-B", "scripts/doctor.py", "desktop"])
         self.assertEqual(self.make("doctor", TEST_HOSTNAME="vivobook-nixos")[-1], "laptop")
