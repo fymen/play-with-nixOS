@@ -9,7 +9,7 @@
   xrayInbounds = (builtins.fromJSON (builtins.readFile ./xray-template.json)).inbounds;
   realityInbound = lib.findFirst (inbound: inbound.tag == "reality") null xrayInbounds;
 in {
-  imports = [./hardware-configuration.nix ./monitor.nix ../../system/system.nix];
+  imports = [./hardware-configuration.nix ./monitor.nix ./tsubasa.nix ../../system/system.nix];
   boot.kernelModules = ["tcp_bbr" "sch_fq"];
   boot.kernel.sysctl = {
     "net.core.default_qdisc" = "fq";

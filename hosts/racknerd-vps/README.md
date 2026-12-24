@@ -19,13 +19,39 @@ over Tailscale. The laptop connects directly over IPv4.
 SSH uses the owner's existing Ed25519 key. The migration preserves the host
 keys. Password SSH is disabled.
 
+## Tsubasa
+
+The independent `tsubasa.service` listens on IPv4 UDP 15300–15303.
+The desktop peer has streams access only (`ips = "none"`). The upstream
+server still creates `tsub0` on 10.93.0.1/24. It does not enable gateway
+mode, IP forwarding or NAT. The service has a 65% CPU quota and 320 MiB
+memory limit on this single-core guest. Xray statistics do not include it.
+
+Desktop runs `yamabiko.service` without a TUN device. Test a single command
+without changing the desktop proxy:
+
+```sh
+curl --noproxy '' --proxy socks5h://127.0.0.1:10808 https://example.com/
+```
+
+The loopback listener is available to local processes. Honk directs only
+Yamabiko UDP to the four RackNerd ports straight out, avoiding a second
+relay. Apply rule changes in Doona and run `honk-rules diff` before
+exporting the snapshot. Verify the source of new sessions on RackNerd.
+
+Both machines use the same agenix ciphertext (`secrets/tsubasa.age`),
+a separate 64-character lowercase hex password. Rotate both ends together.
+Keep the server and client release pins in `packages/tsubasa.nix` in sync.
+Both upstream programs use the PolyForm Noncommercial 1.0.0 license.
+
 ## Relay
 
 Clients connect to Cloudflare on port 443 using VLESS, WebSocket and TLS.
 The currently selected client address is `172.67.150.190`. Both TLS SNI and
 WebSocket Host are `relay.buzhengjingquanlun.com`. The original account and
 WebSocket path are preserved from the Ubuntu deployment. Xray listens on loopback
-port 10000. The VPS firewall exposes SSH and IPv6 TCP port 443.
+port 10000. The VPS firewall exposes SSH and IPv6 TCP port 443 for this
+setup, plus the separate Tsubasa UDP range above.
 
 `xray-template.json` declares the public Xray configuration. `secrets/xray.age`
 contains its clients and REALITY credentials. `secrets/tunnel-token.age` authenticates the existing

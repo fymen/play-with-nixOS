@@ -4,5 +4,6 @@ let
 in {
   "xray.age".publicKeys = [host owner];
   "aliases.age".publicKeys = [host owner];
+  "tsubasa.age".publicKeys = [host owner];
   "tunnel-token.age".publicKeys = [host owner];
 }
