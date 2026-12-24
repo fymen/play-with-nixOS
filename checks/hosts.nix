@@ -29,6 +29,13 @@ let
     nix-trust = !(builtins.elem "@wheel" c.nix.settings.trusted-users);
     critical-services = lib.all (s: c.systemd.services.${s}.enable or false) spec.criticalServices;
     activation = (c.services.comin.enable or false) == spec.useComin;
+  } // lib.optionalAttrs spec.useComin {
+    comin-target = c.systemd.services.comin.enable
+      && map (r: { inherit (r) name url; branch = r.branches.main.name; }) c.services.comin.remotes == [{
+        name = "origin";
+        url = "https://github.com/fymen/play-with-nixOS.git";
+        branch = "deploy/${name}";
+      }];
   } // lib.optionalAttrs spec.useHomeManager {
     home-version = home.home.stateVersion == "25.05";
   } // lib.optionalAttrs (name == "desktop") {

@@ -67,7 +67,8 @@ make rollout-plan HOST=desktop FORMAT=json
 [[file:../.github/workflows/ci.yml][公开检查]]由 master 推送触发的 [[file:../.github/workflows/vps-cache.yml][VPS 工作流]]复用。
 [[file:../scripts/vps_plan.py][计划脚本]]依据清单选择矩阵。cache 比较上一次 master 修订，publish 比较各自 deploy/<host>。
 手动运行或缺少比较基线可能构建全部 VPS。缓存验证和分支推进均不能证明系统已切换。
-Oracle 与 RackNerd 使用 Comin，104 保留分支但人工激活。详见 [[file:decisions/0001-host-architecture.org][决策记录]]。
+Oracle、RackNerd 和 104 均由 Comin 跟踪各自的 =deploy/<host>= 分支。首次接入需单独授权并执行一次正式切换。
+后续发布应核对 Comin 选择的提交、切换结果和 =/run/current-system= ，避免并行手动切换。详见 [[file:decisions/0001-host-architecture.org][决策记录]]。
 
 * 授权后的验收
 

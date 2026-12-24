@@ -152,7 +152,7 @@ alone need no VPS builds. Shared or unfamiliar paths trigger all four.
 =vps= only uses the cache and compares against the previous master revision.
 Run the VPS workflow manually on master for a full rebuild after a missed cache
 run. This workflow can advance all three deployment branches.
-Oracle and RackNerd use Comin. The 104 VPS still requires manual activation.
+Oracle, RackNerd and 104 each use Comin to track their own =deploy/<host>= branch.
 
 * Laptop exit selection
 
