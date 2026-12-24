@@ -55,6 +55,8 @@ JSON 的 committed 和 pending 允许同一路径同时出现。Markdown 仅列�
 
 * 草稿与发布
 
+由[[file:issue-intake.org][Issue 需求队列]]发起的任务需要额外复核作者和当前授权。规划项只给方案，实施项与日常维护共享草稿额度。
+
 =make draft-pr= 在 codex/ 任务分支离线预览标题与正文。可预览未提交改动。使用 =FORMAT=json= 可同时读取完整 head 和 base。
 检查标题和实际版本。正文仅包含自动生成的范围与核对清单。需要定制说明时可用 [[file:../.github/pull_request_template.md][PR 模板]] 手工补充，发布前核对脱敏。
 

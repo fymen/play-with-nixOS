@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 
+import issue_queue
 import maintenance as m
 from vps_plan import SYSTEMS
 
@@ -49,7 +50,7 @@ def worktree(task, create):
 
 def level(path):
     """Conservative review hints. A path never grants permission to act."""
-    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
+    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
             or path.startswith(("inventory/", ".github/workflows/", "skills/"))
             or "secrets" in Path(path).parts
             or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
@@ -107,7 +108,7 @@ def markdown(report):
     ])
 
 
-def draft(report, publish):
+def draft(report, publish, issue_task=""):
     branch = report["branch"] or ""
     if not branch.startswith("codex/"):
         raise ValueError("Draft PRs require a codex/ task branch")
@@ -117,6 +118,16 @@ def draft(report, publish):
         raise ValueError("No changes to review")
     title = slug.replace("-", " ").capitalize()
     body = markdown(report)
+    if slug.startswith("daily-issue-"):
+        if issue_task and issue_task != slug:
+            raise ValueError("Conflicting Issue task")
+        issue_task = slug
+    if issue_task:
+        ticket = issue_queue.TASK.fullmatch(issue_task)
+        if not ticket or (slug != issue_task and not issue_queue.WEEK.fullmatch(slug)):
+            raise ValueError("Unexpected Issue task or branch")
+        body = f"Refs #{ticket[1]}\n\n" + body
+        title = f"Issue #{ticket[1]} maintenance"
     result = {"baseBranch": "master", "title": title, "body": body, "published": False}
     if not publish:
         return result
@@ -134,6 +145,11 @@ def draft(report, publish):
     remote = git("ls-remote", "--refs", "origin", *refs)
     if {ref: oid for oid, ref in (row.split("\t") for row in remote.splitlines())} != refs:
         raise ValueError("Remote base or feature branch differs from the reviewed revisions")
+    if issue_task:
+        try:
+            issue_queue.require(issue_task, "ready")
+        except (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, subprocess.TimeoutExpired):
+            raise ValueError("Cannot confirm current Issue authorization") from None
     if review() != report:
         raise ValueError("Worktree changed during preflight")
     response = subprocess.run(
@@ -160,7 +176,7 @@ def main(command):
             report = review(base or "origin/master")
         elif command == "draft-pr" and not (task or base or create):
             scope = review()
-            report = {**scope, **draft(scope, publish)}
+            report = {**scope, **draft(scope, publish, os.getenv("DELIVERY_ISSUE_TASK", ""))}
         else:
             raise ValueError("Unexpected options for this delivery command")
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
