@@ -3,7 +3,12 @@
 The RakSmart guest switched from Debian to NixOS on 2026-12-23. Native
 Xray handles REALITY. The read-only monitor listens on loopback and is
 available at http://127.0.0.1:9092 through the desktop SSH tunnel.
-3X-UI and Hermes are retired on this host. Comin remains disabled.
+3X-UI and Hermes are retired on this host.
+
+Comin tracks `deploy/104-vps` after the initial authorized switch. Check
+the selected commit and `/run/current-system` after publication. Avoid
+manual switches while Comin is managing the host. See the
+[deployment guide](../../docs/deployment.org).
 
 See [shared user management](../../docs/relay-users.org) to list, add,
 rotate, revoke or export REALITY accounts. Start with

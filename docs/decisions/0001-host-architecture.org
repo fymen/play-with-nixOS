@@ -2,12 +2,13 @@
 #+DATE: 2026-12-24
 
 * 背景
-Flake、部署脚本和 Make 各自维护主机信息。104-vps 需要发布 deploy 分支，同时保留人工激活。
+Flake、部署脚本和 Make 各自维护主机信息。清单引入时，104-vps 已发布 deploy 分支，当时仍由人工激活。
 
 * 决策
 [[file:../../inventory/hosts.json][JSON 清单]]提供公开主机元数据，Flake 和 Python 直接读取。GNU Make 使用已生成的 hosts.mk，
 保留没有 Python 或私有输入时的原有预检能力。自动化测试逐字核对生成结果。
 ci 控制构建和分支发布，useComin 独立控制主机是否跟踪分支。工作流保留独立的发布允许列表。
+2026-12-24 起，104-vps 也启用 useComin，跟踪已有的 =deploy/104-vps= 分支。
 
 * 取舍与验收
 清单变更需要同步 Make 表。硬件、服务细节和凭证继续由各主机模块持有。

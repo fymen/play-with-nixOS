@@ -23,7 +23,10 @@ class InventoryTests(unittest.TestCase):
         hosts = inventory.load()
         self.assertEqual(vps_plan.HOSTS, ("vps", "oracle-vps", "racknerd-vps", "104-vps"))
         self.assertIn("104-vps", vps_plan.DEPLOY)
-        self.assertFalse(hosts["104-vps"]["useComin"])
+        self.assertEqual(
+            {name for name, host in hosts.items() if host["useComin"]},
+            {"oracle-vps", "racknerd-vps", "104-vps"},
+        )
         self.assertNotIn("vps", vps_plan.DEPLOY)
         self.assertFalse(hosts["laptop"]["useStylix"])
 

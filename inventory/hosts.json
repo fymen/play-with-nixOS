@@ -76,7 +76,7 @@
     "useStylix": false,
     "useAgenix": true,
     "allowSystemSubstitutes": true,
-    "useComin": false,
+    "useComin": true,
     "ci": "publish",
     "deployTarget": "root@104-vps",
     "aliases": ["raksmart-vps", "104-vps-oscar", "104.233.232.14", "100.81.103.90"],
