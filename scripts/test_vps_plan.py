@@ -16,7 +16,8 @@ class DeploymentPlanTests(unittest.TestCase):
         self.assertEqual(self.select("config/emacs/emacs.org", "config/wallpapers/photo.jpg",
                                      "hosts/desktop/configuration.nix", "config/hyprland.nix",
                                      "config/chromium.nix", "config/fcitx.nix", "config/mpv.nix",
-                                     "config/firefox.nix", "scripts/doctor.py",
+                                     "config/firefox.nix", "scripts/doctor.py", "scripts/delivery.py",
+                                     ".github/pull_request_template.md",
                                      "config/honk/dns.dae", "config/honk/routing.dae", "scripts/honk_rules.py",
                                      "docs/overview.org", "hosts/104-vps/README.md",
                                      "hosts/laptop/home.nix", "Readme.org"), [])

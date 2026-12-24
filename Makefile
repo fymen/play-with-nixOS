@@ -9,13 +9,21 @@ ifneq ($(word 2,$(filter test boot install test_deploy deploy,$(MAKECMDGOALS))),
 $(error Select one activation target per invocation)
 endif
 
-maintenance_goals := inspect impact lint unit cost verify
+delivery_goals := worktree review draft-pr
+maintenance_goals := inspect impact lint unit cost verify check-public $(delivery_goals)
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run maintenance checks separately from other goals)
 endif
 override export MAINT_FORMAT := $(or $(value FORMAT),text)
 override export MAINT_CACHE := $(or $(value CACHE),0)
+ifneq ($(filter $(delivery_goals),$(MAKECMDGOALS)),)
+# Never turn inherited shell settings into write requests.
+override export DELIVERY_TASK := $(if $(filter command line,$(origin TASK)),$(value TASK))
+override export DELIVERY_BASE := $(if $(filter command line,$(origin BASE)),$(value BASE))
+override export DELIVERY_CREATE := $(if $(filter command line,$(origin CREATE)),$(value CREATE))
+override export DELIVERY_PUBLISH := $(if $(filter command line,$(origin PUBLISH)),$(value PUBLISH))
+endif
 endif
 relay_goals := user-list user-add user-rotate user-remove user-export
 ifneq ($(filter $(relay_goals),$(MAKECMDGOALS)),)
@@ -121,6 +129,12 @@ deploy_command = nixos-rebuild $(if $(filter test_deploy,$@),test,switch) \
 endif
 
 .PHONY: $(maintenance_goals)
+$(delivery_goals):
+	@python3 -B scripts/delivery.py '$@'
+
+check-public:
+	@nix eval --no-update-lock-file --option allow-import-from-derivation false --json '.#lib.publicHostChecks'
+
 inspect impact lint unit:
 	@python3 -B scripts/maintenance.py '$@'
 
@@ -137,7 +151,11 @@ help:
 	  '  lint / unit      Check syntax and inventory or run offline Python tests' \
 	  '  cost             Preview HOST build plan (offline, CACHE=1 queries caches)' \
 	  '  verify           Lint, run offline tests and evaluate HOST without building' \
-	  'Use FORMAT=json with these six maintenance commands for machine-readable output.' \
+	  '  worktree         Preview codex/TASK at origin/master. CREATE=1 adds the worktree.' \
+	  '  review           Compare the task with BASE=origin/master, including local edits' \
+	  '  draft-pr         Preview a draft on codex/ including local edits. Publishing needs a clean tree.' \
+	  'Use FORMAT=json for maintenance commands. See docs/agent-workflow.org before publishing.' \
+	  '  check-public     Evaluate the four public VPS configurations without building' \
 	  '  user-list / user-add NAME=... / user-rotate USER=client-N / user-remove USER=client-N' \
 	  '  user-export USER=client-N|all [OUTPUT=...]  Export private VLESS links and QR codes' \
 	  '  User commands require HOST=104-vps or HOST=racknerd-vps. Local only, never deploy.' \

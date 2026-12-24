@@ -53,8 +53,10 @@ def affected(path, hosts):
         return {"desktop"}
     if path.startswith("scripts/test_") and path.endswith(".py"):
         return set()
-    if path in ("AGENTS.md", "agents.org", "Readme.org", "scripts/doctor.py",
-                "scripts/maintenance.py") or path.startswith(("docs/", "skills/", "checks/")):
+    if path.startswith(("docs/", "skills/", "checks/")) or path in (
+        "AGENTS.md", "agents.org", "Readme.org", "scripts/doctor.py", "scripts/maintenance.py",
+        "scripts/delivery.py", ".github/pull_request_template.md",
+    ):
         return set()
     if path.startswith("hosts/"):
         owner, _, tail = path.removeprefix("hosts/").partition("/")
@@ -80,6 +82,10 @@ def affected(path, hosts):
 def impact(hosts):
     paths = set(git_paths("diff", "--no-renames", "--no-ext-diff", "--name-only", "HEAD"))
     paths.update(git_paths("ls-files", "--others", "--exclude-standard"))
+    return describe_changes(paths, hosts)
+
+
+def describe_changes(paths, hosts):
     changes = {p: sorted(affected(p, hosts)) for p in sorted(paths)}
     selected = {name for names in changes.values() for name in names}
     return {"changes": changes, "affected": sorted(selected),

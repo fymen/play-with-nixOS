@@ -23,6 +23,15 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - name: Summarize the proposed changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          make review BASE="$BASE_SHA" FORMAT=markdown >> "$GITHUB_STEP_SUMMARY"
 
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
 
@@ -39,10 +48,11 @@ jobs:
             .#checks.x86_64-linux.workflow-lint \
             .#checks.x86_64-linux.bootstrap-lint > "$RUNNER_TEMP/nix-check-paths"
 
-      - name: Parse tracked Nix sources without evaluating private inputs
-        run: |
-          git ls-files -z -- '*.nix' ':!hosts/*/secrets/*' |
-            xargs -0 -r -n1 nix-instantiate --parse -- > /dev/null
+      - name: Check inventory and source syntax
+        run: make lint
+
+      - name: Evaluate all public VPS host checks without building systems
+        run: make check-public
 
       - name: Push checks to the fymen cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

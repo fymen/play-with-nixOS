@@ -119,6 +119,13 @@
         host = inputs.self.nixosConfigurations.${name};
       }) hosts;
 
+      # Deliberately keep public CI independent of private workstation inputs.
+      lib.publicHostChecks =
+        let public = nixpkgs.lib.filterAttrs (_: spec: spec.ci != "none") hosts;
+        in
+        assert builtins.attrNames public == [ "104-vps" "oracle-vps" "racknerd-vps" "vps" ];
+        builtins.mapAttrs (name: _: inputs.self.lib.hostChecks.${name}) public;
+
       packages.x86_64-linux =
         let
           system = "x86_64-linux";
@@ -170,7 +177,7 @@
           python = pkgs.python3.withPackages (ps: [ ps.defusedxml ps.requests ]);
         in
         pkgs.runCommand "offline-script-tests" {
-          nativeBuildInputs = [ python pkgs.gnumake ];
+          nativeBuildInputs = [ python pkgs.gnumake pkgs.gitMinimal ];
           RELAY_MONITOR = ./system/relay-monitor/monitor.py;
           XIANYU_BOOTSTRAP = ./deploy/xianyu-ubuntu/xianyu-bootstrap.py;
         } ''

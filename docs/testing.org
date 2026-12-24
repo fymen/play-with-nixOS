@@ -2,7 +2,7 @@
 
 * 日常检查
 
-从仓库根目录逐条执行。六个维护目标均可带 =FORMAT=json= ，成功返回 0，失败返回非零。
+从仓库根目录逐条执行。下表六个维护目标均可带 =FORMAT=json= ，成功返回 0，失败返回非零。
 标准输出供程序读取，子命令诊断写到标准错误。脚本依赖 Git、GNU Make、Bash、Python 3 和 Nix。
 不要将维护目标和其他目标放在同一条 make 命令中。
 
@@ -17,6 +17,12 @@
 
 impact 是基于路径的保守建议。新依赖需更新 [[file:../scripts/maintenance.py][affected]] 及测试，未知路径默认全选。它不比较已经提交到 HEAD 的历史，也不会取代 CI 按远端分支计算的矩阵。
 Git 未跟踪的文件可被影响分析和语法检查发现，却可能不进入 Flake。核对 =git status --short= 。
+
+* 任务分支与公开检查
+
+[[file:agent-workflow.org][工作树与 PR 指南]]说明 review 的基线和授权边界。=make review FORMAT=markdown= 可预览 CI 的检查清单。
+=make check-public= 用 Nix 求值清单中的四台 VPS，禁用求值期间的构建和锁文件更新，可能获取缺失的公开输入。
+它不验证个人工作站。Git 集成测试在临时仓库中运行，屏蔽用户配置，模拟远端分支查询和 GitHub 请求。
 
 * 成本预览
 
