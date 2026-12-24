@@ -10,7 +10,7 @@ $(error Select one activation target per invocation)
 endif
 
 delivery_goals := worktree review draft-pr
-maintenance_goals := inspect impact lint unit cost verify check-public check-all scan-secrets cost-report $(delivery_goals)
+maintenance_goals := inspect impact weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report $(delivery_goals)
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run maintenance checks separately from other goals)
@@ -141,6 +141,9 @@ endif
 $(delivery_goals):
 	@python3 -B scripts/delivery.py '$@'
 
+weekly weekly-verify:
+	@python3 -I -B scripts/weekly.py '$@'
+
 check-public:
 	@nix eval --no-update-lock-file --option allow-import-from-derivation false --json '.#lib.publicHostChecks'
 
@@ -173,6 +176,8 @@ help:
 	  '  review           Compare the task with BASE=origin/master, including local edits' \
 	  '  draft-pr         Preview a draft on codex/ including local edits. Publishing needs a clean tree.' \
 	  'Use FORMAT=json for maintenance commands. See docs/agent-workflow.org before publishing.' \
+	  '  weekly           Report GitHub CI, open PRs and public dependencies (read only)' \
+	  '  weekly-verify    Verify a weekly patch, package dry run and release digest' \
 	  '  check-public     Check six hosts, with assertion-only desktop evaluation' \
 	  '  check-all        Evaluate all six toplevels offline with real inputs' \
 	  '  scan-secrets     Scan the checkout and optional CI_BASE..HEAD with Gitleaks' \
