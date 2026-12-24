@@ -60,35 +60,78 @@ def local_spec(host):
 
 
 def required_units(spec):
-    return list(dict.fromkeys(["sshd", "firewall", *spec["criticalServices"]]))
+    units = ["sshd", "firewall", *spec["criticalServices"]]
+    if spec["useComin"]:
+        units.append("comin")
+    return list(dict.fromkeys(units))
 
 
-def generations(profiles=Path("/nix/var/nix/profiles"), runtime=Path("/run")):
-    current = runtime / "current-system"
-    booted = runtime / "booted-system"
-    default = profiles / "system"
-    if not all(p.is_dir() for p in (current, booted, default)):
-        report("NixOS", "无法读取系统代", False)
-        return
+def system_path(link):
+    try:
+        target = link.resolve(strict=True)
+        return target if target.is_dir() else None
+    except (OSError, RuntimeError):
+        return None
+
+
+def generations(profiles=Path("/nix/var/nix/profiles"), runtime=Path("/run"), *, use_comin=False):
+    current = system_path(runtime / "current-system")
+    booted = system_path(runtime / "booted-system")
+    system = profiles / "system"
+    comin = profiles / "system-profiles" / "comin"
+    # A Comin switch advances its own profile. The system profile can stay
+    # at the original bootstrap generation even after successful switches.
+    source = comin if use_comin else system
+    system_target = system_path(system)
+    default = system_path(comin) if use_comin else system_target
+
+    def label(profile, link):
+        match = re.fullmatch(rf"{profile.name}-(\d+)-link", link.name)
+        if match:
+            return f"comin-{match[1]}" if profile == comin else match[1]
+
     names = {}
-    for link in profiles.glob("system-*-link"):
-        names.setdefault(link.resolve(), []).append(link.name.split("-")[1])
-    primary = re.fullmatch(r"system-(\d+)-link", default.readlink().name) if default.is_symlink() else None
+    for profile in ([comin, system] if use_comin else [system]):
+        for link in profile.parent.glob(f"{profile.name}-*-link"):
+            generation = label(profile, link)
+            target = system_path(link)
+            if generation and target:
+                names.setdefault(target, []).append(generation)
 
-    def name(path):
-        if path == default and primary:
-            return primary[1]
-        target = path.resolve()
-        return "/".join(sorted(names.get(target, [target.name[:8]])))
+    def name(target, profile=None):
+        if not target:
+            return None
+        if profile and profile.is_symlink():
+            try:
+                primary = label(profile, profile.readlink())
+            except OSError:
+                primary = None
+            if primary:
+                return primary
+        return "/".join(sorted(names.get(target, []))) or target.name[:8]
 
-    report("NixOS", f"本次开机 {name(booted)} · 当前运行 {name(current)} · 默认 {name(default)}",
-           current.resolve() == default.resolve(), booted=name(booted), current=name(current),
-           default=name(default), matchesDefault=current.resolve() == default.resolve(),
-           currentPath=str(current.resolve()), defaultPath=str(default.resolve()), bootedPath=str(booted.resolve()))
+    primary = name(default, source)
+    running = primary if current == default else name(current)
+    initial = running if booted == current else name(booted)
+    traditional = name(system_target, system)
+    matches = current == default if current and default else None
+    note = f"本次开机 {initial or '未知'} · 当前运行 {running or '未知'}"
+    if use_comin:
+        note += f" · Comin 管理代 {primary or '不可用'} · 传统系统代 {traditional or '不可用'}"
+    else:
+        note += f" · 默认 {primary or '不可用'}"
+    report("NixOS", note, bool(booted and matches), booted=initial, current=running,
+           default=primary, defaultSource=source.name, matchesDefault=matches,
+           currentPath=str(current) if current else None, defaultPath=str(default) if default else None,
+           bootedPath=str(booted) if booted else None, system=traditional,
+           systemPath=str(system_target) if system_target else None)
+    if not booted or not default:
+        return current
     changes = [item for item in ("kernel", "initrd", "kernel-modules")
                if (booted / item).resolve() != (default / item).resolve()]
     report("Kernel", os.uname().release + (" · 下次启动变化 " + ", ".join(changes) if changes else ""),
            None if changes else True)
+    return current
 
 
 def workspace():
@@ -178,13 +221,68 @@ def exit_node():
            online=online, exitNode=enabled, warnings=warnings)
 
 
-def listeners():
+def comin_target(host, current):
+    # Read only the local daemon. A new commit can reuse an already deployed
+    # store path, so comparing it to the last switch commit would be misleading.
+    try:
+        status = json.loads(run("comin", "status", "--json") or "{}")
+        generation = status["builder"]["generation"]
+        git = generation["source"]["git"]
+        commit = git["selected_commit_id"]
+        if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ValueError
+        branch_ok = git["selected_branch_name"] == "deploy/" + host
+        built = generation["eval_status"] == "evaluated" and generation["build_status"] == "built"
+        matches = current is not None and generation["out_path"] == str(current)
+        deployed = status["deployer"]["deployment"]["status"] == "done"
+        suspended = status["deployer"]["is_suspended"]
+        if not isinstance(suspended, bool):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        report("Comin target", "无法确认本机 Comin 目标", False)
+        return
+    note = f"选中提交 {commit[:12]}"
+    if not branch_ok:
+        note += " · 分支不符"
+    if suspended:
+        note += " · 部署暂停"
+    if not built:
+        note += " · 求值或构建未完成"
+    else:
+        note += " · 与运行代一致" if matches else " · 与运行代不同"
+    if not deployed:
+        note += " · 部署未成功完成"
+    report("Comin target", note, branch_ok and not suspended and built and deployed and matches,
+           selectedCommit=commit, matchesBranch=branch_ok, built=built, deploymentDone=deployed,
+           matchesCurrent=matches, suspended=suspended)
+
+
+def listener_sockets():
     text = run("ss", "-H", "-lntu")
     if text is None:
+        return None
+    return {(fields[0], fields[4]) for line in text.splitlines()
+            if len(fields := line.split()) >= 5}
+
+
+def comin_metrics():
+    sockets = listener_sockets()
+    if sockets is None:
+        report("Comin metrics", "无法读取监听端口", False)
+        return
+    bindings = {addr for proto, addr in sockets if proto == "tcp" and addr.endswith(":4243")}
+    local = "127.0.0.1:4243" in bindings
+    extra = bool(bindings - {"127.0.0.1:4243", "[::1]:4243"})
+    note = "回环端口已监听" if local else "缺少预期的回环监听"
+    report("Comin metrics", note + (" · 存在非回环监听" if extra else ""), local and not extra,
+           listening=local, otherBindings=extra)
+
+
+def listeners():
+    sockets = listener_sockets()
+    if sockets is None:
         report("Listeners", "无法读取监听端口", False)
         return
-    sockets = {(fields[0], fields[4]) for line in text.splitlines()
-               if len(fields := line.split()) >= 5}
     for label, ports in (("Honk DNS", (("tcp", 53), ("udp", 53))),
                          ("Doona", (("tcp", 9090),)),
                          ("104 VPS monitor", (("tcp", 9092),))):
@@ -294,7 +392,7 @@ def editor():
 def main(host):
     spec = local_spec(host)
     report("Host", f"{os.uname().nodename} → {host}")
-    generations()
+    current = generations(use_comin=spec["useComin"])
     workspace()
     disk("/", 10, 5)
     if host in ("desktop", "laptop"):
@@ -305,7 +403,8 @@ def main(host):
     for name in required_units(spec):
         service(name)
     if spec["useComin"]:
-        service("comin")
+        comin_target(host, current)
+        comin_metrics()
     if host == "desktop":
         data_mounts(Path.home())
         service("hermes-agent", user=True)

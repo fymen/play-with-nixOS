@@ -69,6 +69,8 @@ make rollout-plan HOST=desktop FORMAT=json
 手动运行或缺少比较基线可能构建全部 VPS。缓存验证和分支推进均不能证明系统已切换。
 Oracle、RackNerd 和 104 均由 Comin 跟踪各自的 =deploy/<host>= 分支。首次接入需单独授权并执行一次正式切换。
 后续发布应核对 Comin 选择的提交、切换结果和 =/run/current-system= ，避免并行手动切换。详见 [[file:decisions/0001-host-architecture.org][决策记录]]。
+三台主机的指标端口仅绑定 =127.0.0.1:4243= 。发布后在各主机用 [[file:testing.org][本机健康报告]]核对管理代、运行路径和监听范围。
+若新提交复用已部署的路径，Comin 可以跳过切换。核对部署分支与选中的提交，并确认管理代和当前系统均匹配目标输出。
 
 * 授权后的验收
 

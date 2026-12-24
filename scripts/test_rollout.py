@@ -36,6 +36,14 @@ class PlanTests(unittest.TestCase):
             r.trial("desktop", NEW, "")
         self.worker.assert_not_called()
 
+    def test_matching_comin_profile_still_blocks_manual_trial(self):
+        self.spec.return_value["useComin"] = True
+        self.health.return_value["checks"]["NixOS"].update(defaultSource="comin", systemPath=NEW)
+        plan = r.trial("104-vps", NEW, OLD)
+        self.assertEqual(plan["blockers"], ["managed_by_comin"])
+        self.assertEqual(plan["before"]["default"], OLD)
+        self.worker.assert_not_called()
+
     def test_reject_incomplete_or_competing_baselines(self):
         self.spec.return_value["useComin"] = True
         data = self.health.return_value

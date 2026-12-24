@@ -30,7 +30,11 @@ Git 未跟踪的文件可被影响分析和语法检查发现，却可能不进�
 默认文本接口继续显示提醒。JSON 的 checks 按检查项名称索引，warnings 列出提醒，requiredUnits 和 unavailable 反映系统必需单元。
 status 为 warning 时仍可成功读取报告。报告生成失败或主机不符才返回非零。不要只凭退出码判断业务健康。
 
-- checks.NixOS 记录本次开机、当前和默认代及路径。revision.head 为当前仓库提交，revision.running 仅取自系统的 configurationRevision。缺少该字段时 sameRevision 为 null。另看 Git.pending 了解未提交改动。
+- checks.NixOS 记录本次开机、当前运行和用于比对的系统代。defaultSource 为 system 时用传统系统代，为 comin 时用 =/nix/var/nix/profiles/system-profiles/comin= 。default 和 defaultPath 指向选定的代，system 和 systemPath 始终记录传统系统代。内核、initrd、内核模块也按选定的代比较。
+- Comin 主机允许传统系统代落后。管理代缺失或链接损坏时，defaultPath 和 matchesDefault 为 null，检查告警。管理代与运行代不同时 matchesDefault 为 false。该检查不读取引导菜单，不能据此确认实际引导项。
+- Comin 主机将 comin 列入必需服务。=Comin target= 通过本机 =comin status --json= 核对部署分支、暂停状态、求值、构建、部署结果和运行路径。selectedCommit 是本机选中的提交，不能证明远端没有更新。不同提交可以生成同一系统，最近一次切换的提交较旧不单独告警。
+- =Comin metrics= 检查 TCP 4243 是否在预期的 IPv4 回环地址监听，且没有额外的非回环监听。不请求指标内容，不连接其他主机。
+- revision.head 为当前仓库提交，revision.running 仅取自系统的 configurationRevision。缺少该字段时 sameRevision 为 null。另看 Git.pending 了解未提交改动。
 - 服务包含加载状态、活动状态和重启计数。桌面还检查 Hermes、回环监听、数据盘和图形会话。Nix trust 仅检查主配置文件里明确列出的 @wheel，不展开 include。
 - 不打印原始日志、SSH 设置、密钥或网络地址。报告仍含本机系统路径和版本标识，分享前请复核。
 - [[file:deployment.org][分阶段验证]]另行执行。自动化测试使用临时目录、模拟 systemctl 和切换入口，不调用 sudo、真实服务或实际回滚。
