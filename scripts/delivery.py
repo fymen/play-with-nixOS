@@ -55,7 +55,10 @@ def level(path):
             or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
             or path in {"hosts/laptop/media.nix", "scripts/laptop-media.sh"}):
         return 5
-    if path.startswith("deploy/") or path in {"Makefile", "scripts/vps_plan.py", "flake.nix"}:
+    if path.startswith("deploy/") or path in {
+        "Makefile", "scripts/vps_plan.py", "flake.nix", "scripts/rollout.py",
+        "scripts/rollout-worker.sh", "scripts/doctor.py",
+    }:
         return 4
     if (path.startswith("docs/") or path in {"Readme.org", "agents.org", ".github/pull_request_template.md"}
             or (path.startswith("scripts/test_") and path.endswith(".py"))):

@@ -18,7 +18,7 @@ LOCAL_DIRS = (
 )
 LOCAL_FILES = {
     "AGENTS.md", "Readme.org", "agents.org", "scripts/doctor.py",
-    "scripts/delivery.py", ".github/pull_request_template.md",
+    "scripts/delivery.py", ".github/pull_request_template.md", "scripts/rollout.py", "scripts/rollout-worker.sh",
     "config/chromium.nix", "config/clipboard-history.nix", "config/desktop-home.nix",
     "config/fcitx.nix", "config/firefox.nix", "config/gnupg.nix", "config/hermes.nix",
     "config/hyprland.nix", "config/misc.nix", "config/mpv.nix", "config/password-store.nix",

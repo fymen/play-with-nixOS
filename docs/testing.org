@@ -24,6 +24,17 @@ Git 未跟踪的文件可被影响分析和语法检查发现，却可能不进�
 =make check-public= 用 Nix 求值清单中的四台 VPS，禁用求值期间的构建和锁文件更新，可能获取缺失的公开输入。
 它不验证个人工作站。Git 集成测试在临时仓库中运行，屏蔽用户配置，模拟远端分支查询和 GitHub 请求。
 
+* 本机健康报告
+
+=make doctor HOST=desktop FORMAT=json= 输出 schema 1。清单中的六台主机各自只检查本机，laptop 使用清单的 localName。
+默认文本接口继续显示提醒。JSON 的 checks 按检查项名称索引，warnings 列出提醒，requiredUnits 和 unavailable 反映系统必需单元。
+status 为 warning 时仍可成功读取报告。报告生成失败或主机不符才返回非零。不要只凭退出码判断业务健康。
+
+- checks.NixOS 记录本次开机、当前和默认代及路径。revision.head 为当前仓库提交，revision.running 仅取自系统的 configurationRevision。缺少该字段时 sameRevision 为 null。另看 Git.pending 了解未提交改动。
+- 服务包含加载状态、活动状态和重启计数。桌面还检查 Hermes、回环监听、数据盘和图形会话。Nix trust 仅检查主配置文件里明确列出的 @wheel，不展开 include。
+- 不打印原始日志、SSH 设置、密钥或网络地址。报告仍含本机系统路径和版本标识，分享前请复核。
+- [[file:deployment.org][分阶段验证]]另行执行。自动化测试使用临时目录、模拟 systemctl 和切换入口，不调用 sudo、真实服务或实际回滚。
+
 * 成本预览
 
 默认离线模式禁用替代源，buildCount 会包含可从缓存获取但本机尚未实现的派生，download 为本次离线计划值。

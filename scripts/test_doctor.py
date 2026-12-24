@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stdout
 from io import StringIO
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,6 +17,55 @@ class DoctorTests(unittest.TestCase):
     def setUp(self):
         self.output = StringIO()
         self.enterContext(redirect_stdout(self.output))
+
+    def test_json_covers_inventory_services_and_does_not_echo_failures(self):
+        for host, spec in doctor.inventory.load().items():
+            self.output.seek(0)
+            self.output.truncate()
+            local = spec.get("localName", host)
+            with self.subTest(host=host), patch.object(doctor.os, "uname", return_value=SimpleNamespace(
+                nodename=local, release="test"
+            )), patch.object(doctor, "run", return_value=None), patch.object(doctor, "read", return_value=""), \
+                    patch.object(doctor, "generations"), patch.object(doctor, "disk"), \
+                    patch.object(doctor, "clock"), patch.object(doctor.shutil, "which", return_value=None):
+                self.assertEqual(doctor.cli(host, "json"), 0)
+                data = json.loads(self.output.getvalue())
+                self.assertEqual(data["status"], "warning")
+                self.assertEqual(set(data["unavailable"]), set(spec["criticalServices"]) | {"sshd", "firewall"})
+                self.assertEqual(data["checks"]["sshd"]["active"], None)
+                self.assertIsNone(data["revision"]["sameRevision"])
+
+    def test_nix_trust_reports_only_the_policy_flag(self):
+        config = "trusted-users = root # @wheel\nextra-trusted-users = private-user @wheel\n"
+        with patch.object(doctor, "read", return_value=config):
+            doctor.nix_trust()
+        self.assertIn("[WARN] Nix trust", self.output.getvalue())
+        self.assertNotIn("private-user", self.output.getvalue())
+        with patch.object(doctor, "read", return_value="trusted-users = root # @wheel\nother = @wheel\n"):
+            doctor.nix_trust()
+        self.assertIn("主配置未列出", self.output.getvalue())
+
+    def test_no_version_guess_from_nixpkgs_revision(self):
+        head = "a" * 40
+        for payload, expected in (({"configurationRevision": head}, True),
+                                  ({"configurationRevision": "b" * 40}, False),
+                                  ({"nixpkgsRevision": head}, None), ([], None)):
+            with patch.object(doctor, "run", side_effect=[head, json.dumps(payload)]):
+                self.assertIs(doctor.revisions()["sameRevision"], expected)
+
+    def test_wrong_host_fails_before_reading_state(self):
+        with patch.object(doctor.os, "uname", return_value=SimpleNamespace(nodename="desktop")), \
+                patch.object(doctor, "run") as run:
+            self.assertEqual(doctor.cli("laptop", "json"), 1)
+        run.assert_not_called()
+        self.assertEqual(json.loads(self.output.getvalue())["status"], "error")
+
+    def test_listener_detects_additional_bindings_without_printing_addresses(self):
+        sockets = "tcp LISTEN 0 0 127.0.0.1:9090 *:*\ntcp LISTEN 0 0 192.0.2.1:9090 *:*"
+        with patch.object(doctor, "run", return_value=sockets), patch.object(doctor, "read", return_value=""):
+            doctor.listeners()
+        self.assertIn("[WARN] Doona", self.output.getvalue())
+        self.assertNotIn("192.0.2.1", self.output.getvalue())
 
     def test_generation_comparison_includes_changed_initrd(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -135,7 +185,7 @@ desktop-polkit-agent.service: Main process exited, code=dumped, status=6/ABRT"""
         self.assertIn("/data", self.output.getvalue())
 
     def test_desktop_checks_standalone_editor_without_daemon(self):
-        for name in ("generations", "workspace", "disk", "clock", "data_mounts",
+        for name in ("generations", "workspace", "disk", "clock", "nix_trust", "data_mounts",
                      "exit_node", "listeners", "display", "resume_history"):
             self.enterContext(patch.object(doctor, name))
         self.enterContext(patch.object(doctor.os, "uname", return_value=SimpleNamespace(nodename="desktop")))

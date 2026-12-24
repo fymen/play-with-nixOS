@@ -60,7 +60,12 @@ Remote deployments with =HOST=vps= or =HOST=desktop= require an explicit
 * Local diagnostics and integration tests
 
 =make doctor HOST=desktop= inspects the local host with GNU Make and Python 3.
-Run it on its own. It compares booted, running and default generations, checks
+Run it on its own. Use =FORMAT=json= for a structured health snapshot.
+=make rollout-plan HOST=desktop= also checks a previously built candidate.
+See [[file:docs/deployment.org][staged local trials]] and [[file:docs/recovery.org][recovery limits]] before authorizing a temporary
+activation with automatic fallback. Existing rebuild targets remain unchanged.
+
+The health report compares booted, running and default generations, checks
 space available to ordinary users and reports clock synchronization and service
 restarts. The desktop checks also cover the Tailscale exit, local listeners,
 the generated RackNerd SSH alias, display mode, editor dependencies and the

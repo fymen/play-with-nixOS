@@ -106,7 +106,8 @@ class DeliveryTests(unittest.TestCase):
     def test_levels_and_empty_review(self):
         self.assertEqual(d.review()["reviewLevel"], "L0")
         for path, expected in (("docs/test.org", 1), ("config/git.nix", 2),
-                               ("Makefile", 4), ("inventory/hosts.json", 5),
+                               ("Makefile", 4), ("scripts/rollout.py", 4), ("scripts/rollout-worker.sh", 4),
+                               ("inventory/hosts.json", 5),
                                ("hosts/foo/secrets/item.age", 5), (".github/workflows/a.yml", 5)):
             self.assertEqual(d.level(path), expected)
 

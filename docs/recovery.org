@@ -13,6 +13,26 @@
 - 运行时数据另行处理。旧 NixOS 系统代不能还原数据库、撤销外发凭证或恢复 Doona 实时策略。旧 Honk 激活钩子可能写入历史规则，先核对 [[file:../Readme.org::*Desktop Honk rules][兼容性说明]]。
 - Comin 主机还要核对部署分支的期望版本，避免后续同步重新引入问题。修正分支或暂停同步均须相应授权。
 
+* 本机临时切换失败
+
+[[file:deployment.org][rollout-test]] 的自动恢复只适用于该次本机试运行。服务启动后独立于终端执行，使用试运行前已确认的绝对路径，恢复时也使用 test。
+当前代仍指向旧系统也可能表示激活中途失败，因此仍会尝试重新激活旧配置。若发现第三个运行代、默认代变更或主机身份不匹配，停止自动写入。
+
+| activation 或 status | 含义和下一步 |
+|----------------------+--------------|
+| not_run / blocked | 未启动试运行，先看 blockers |
+| precondition_changed | 服务启动后的复查未通过，候选未激活 |
+| restored | 候选失败，旧代已重新激活并通过服务检查。命令仍以非零退出 |
+| restore_failed | 恢复命令或恢复后的健康检查失败，使用独立恢复通道 |
+| state_changed | 已检测到并发变更或无法确认当前代，先确认实际运行系统 |
+| postcheck_failed | 客户端读到的状态与服务结论不符，先停止后续操作 |
+| check_worker / error | 结果不确定。检查现场后才能决定是否重试 |
+
+必要时在本机查看 =systemctl status nixos-health-rollout.service= 和 =journalctl -b -u nixos-health-rollout.service= 。
+单元结束后可能已被回收。日志可能含敏感内容，只保留脱敏证据。
+断电、内核挂死、进程被强制终止或 systemd 不可用时不保证自动恢复。不要用重试代替独立救援通道。
+本工具不会回滚数据库、密钥、网络会话或用户数据，也不会撤销 CI 分支推进。
+
 * 恢复后
 
 复核当前、默认和下次启动的预期，检查网络、关键服务和业务状态。确认恢复前不要运行 clean、cleanup 或垃圾回收。

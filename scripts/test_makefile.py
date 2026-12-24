@@ -119,6 +119,16 @@ class HostSelectionTests(unittest.TestCase):
                 else:
                     self.assertEqual(cmd, ["python3", "-B", "scripts/delivery.py", goal])
 
+    def test_rollout_requires_reviewed_paths_and_explicit_local_target(self):
+        params = ("HOST=desktop", "TARGET=new", "RESTORE=old")
+        self.make("rollout-test", HOST="desktop", TARGET="new", RESTORE="old", fails=True)
+        self.make("rollout-test", *params[1:], fails=True)
+        self.make("rollout-test", *params[:2], fails=True)
+        self.make("rollout-test", "HOST=laptop", *params[1:], "ALLOW_HOST_MISMATCH=1", fails=True)
+        for goal in ("rollout-plan", "rollout-test"):
+            self.make(goal, *params, "test", fails=True)
+            self.assertEqual(self.make(goal, *params), ["python3", "-I", "-B", "scripts/rollout.py", goal, "desktop"])
+
     def test_doctor_only_inspects_the_local_host(self):
         self.assertEqual(self.make("doctor"), ["python3", "-I", "-B", "scripts/doctor.py", "desktop"])
         self.assertEqual(self.make("doctor", TEST_HOSTNAME="vivobook-nixos")[-1], "laptop")

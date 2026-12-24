@@ -15,6 +15,7 @@
 | 哪些检查不会编译，如何读取 JSON | [[file:docs/testing.org][验证和成本预览]] |
 | 如何建立独立工作树、审查变更、提交草稿 PR | [[file:docs/agent-workflow.org][Agent 交付与分级授权]] |
 | 凭证、权限和对外操作 | [[file:docs/security.org][安全边界]] |
+| 本机健康报告与分阶段预检 | [[file:docs/testing.org][只读检查]] 与 [[file:docs/deployment.org][试运行]] |
 | 分支发布、远程目标、实际激活 | [[file:docs/deployment.org][部署流程]] |
 | 如何确认系统代和恢复范围 | [[file:docs/recovery.org][恢复流程]] |
 

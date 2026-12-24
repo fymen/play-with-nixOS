@@ -51,10 +51,19 @@ ALLOW_HOST_MISMATCH ?= 0
 # Validate before expanding any recipes, including dry runs. Never infer a
 # remote configuration from the local hostname or a target-specific default.
 remote_goals := $(filter deploy test_deploy plan,$(MAKECMDGOALS))
-ifneq ($(filter doctor,$(MAKECMDGOALS)),)
+local_checks := doctor rollout-plan rollout-test
+ifneq ($(filter $(local_checks),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
-$(error Run doctor by itself for a read-only health check)
+$(error Run local checks and trials one at a time)
 endif
+override export DOCTOR_FORMAT := $(or $(value FORMAT),text)
+endif
+ifneq ($(filter rollout-test,$(MAKECMDGOALS)),)
+ifneq ($(origin HOST)/$(origin TARGET)/$(origin RESTORE),command line/command line/command line)
+$(error rollout-test requires explicit HOST, TARGET and RESTORE from rollout-plan)
+endif
+override export ROLLOUT_TARGET := $(value TARGET)
+override export ROLLOUT_RESTORE := $(value RESTORE)
 endif
 ifneq ($(filter plan,$(remote_goals)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
@@ -74,7 +83,7 @@ ifeq ($(remote_goals),)
 HOST ?= $(LOCAL_HOST)
 endif
 
-ifneq ($(filter verify cost eval build check-host doctor debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
+ifneq ($(filter verify cost eval build check-host $(local_checks) debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
 ifneq ($(words $(HOST)),1)
 $(error Specify exactly one HOST explicitly)
 endif
@@ -83,9 +92,9 @@ $(error Unknown HOST. Choose one of $(HOSTS))
 endif
 endif
 
-ifneq ($(filter doctor,$(MAKECMDGOALS)),)
+ifneq ($(filter $(local_checks),$(MAKECMDGOALS)),)
 ifneq ($(HOST),$(LOCAL_HOST))
-$(error Doctor only inspects the local host $(LOCAL_HOST))
+$(error Local check requires HOST=$(LOCAL_HOST))
 endif
 endif
 
@@ -164,7 +173,9 @@ help:
 	  '  check            Run offline script checks and evaluate all hosts' \
 	  '  check-host       Run script tests, focused lint, and evaluate HOST' \
 	  '  check-desktop    Test Hyprland shortcuts, packaged Emacs and Org PDF locally' \
-	  '  doctor           Inspect this host only, without activation or remote probes' \
+	  '  doctor           Inspect this host only, text or FORMAT=json, no activation' \
+	  '  rollout-plan     Check local health and preview a pinned system without building' \
+	  '  rollout-test     Temporarily activate TARGET with automatic fallback to RESTORE (sudo)' \
 	  '  debug            Build with tracing and nix-output-monitor' \
 	  '  test             Temporarily activate HOST (sudo)' \
 	  '  install          Switch to HOST permanently (sudo)' \
@@ -200,6 +211,10 @@ check-desktop:
 
 doctor:
 	@python3 -I -B scripts/doctor.py '$(HOST)'
+
+.PHONY: rollout-plan rollout-test
+rollout-plan rollout-test:
+	@python3 -I -B scripts/rollout.py '$@' '$(HOST)'
 
 all: help
 

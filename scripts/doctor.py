@@ -1,5 +1,6 @@
 """Read-only local NixOS health report. Never start a service or probe a peer."""
 
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import inventory
+
+
+_records = ContextVar("diagnostics", default=None)
 
 
 def run(*args, timeout=4):
@@ -34,9 +43,24 @@ def props(text):
     return dict(line.split("=", 1) for line in (text or "").splitlines() if "=" in line)
 
 
-def report(label, message, ok=True):
+def report(label, message, ok=True, *, key=None, **metrics):
     level = "INFO" if ok is None else "OK" if ok else "WARN"
-    print(f"[{level:4}] {label:<21} {message}")
+    records = _records.get()
+    if records is None:
+        print(f"[{level:4}] {label:<21} {message}")
+    else:
+        records[key or label] = {"level": level, "message": message, **metrics}
+
+
+def local_spec(host):
+    spec = inventory.load().get(host)
+    if not spec or spec.get("localName", host) != os.uname().nodename:
+        raise ValueError("仅支持清单中的本机")
+    return spec
+
+
+def required_units(spec):
+    return list(dict.fromkeys(["sshd", "firewall", *spec["criticalServices"]]))
 
 
 def generations(profiles=Path("/nix/var/nix/profiles"), runtime=Path("/run")):
@@ -58,7 +82,9 @@ def generations(profiles=Path("/nix/var/nix/profiles"), runtime=Path("/run")):
         return "/".join(sorted(names.get(target, [target.name[:8]])))
 
     report("NixOS", f"本次开机 {name(booted)} · 当前运行 {name(current)} · 默认 {name(default)}",
-           current.resolve() == default.resolve())
+           current.resolve() == default.resolve(), booted=name(booted), current=name(current),
+           default=name(default), matchesDefault=current.resolve() == default.resolve(),
+           currentPath=str(current.resolve()), defaultPath=str(default.resolve()), bootedPath=str(booted.resolve()))
     changes = [item for item in ("kernel", "initrd", "kernel-modules")
                if (booted / item).resolve() != (default / item).resolve()]
     report("Kernel", os.uname().release + (" · 下次启动变化 " + ", ".join(changes) if changes else ""),
@@ -69,7 +95,7 @@ def workspace():
     changes = run("git", "--no-optional-locks", "status", "--porcelain", "-z", "--no-renames")
     if changes is not None:
         count = changes.count("\0")
-        report("Git", f"{count} 个路径有未提交改动", None)
+        report("Git", f"{count} 个路径有未提交改动", None, pending=count)
     # Even offline Nix evaluation may try to fetch a missing private input.
     target = os.getenv("DOCTOR_SYSTEM")
     if target:
@@ -85,11 +111,12 @@ def disk(path, warning, critical):
     try:
         stats = os.statvfs(path)
     except OSError:
-        report(path, "无法读取余量", False)
+        report(path, "无法读取余量", False, critical=True)
         return
     free = stats.f_bavail * stats.f_frsize / 2**30
     note = " · 空间紧张" if free < critical else " · 余量偏低" if free < warning else ""
-    report(path, f"普通用户可用 {free:.1f} GiB{note}", free >= warning)
+    report(path, f"普通用户可用 {free:.1f} GiB{note}", free >= warning,
+           availableGiB=round(free, 2), critical=free < critical)
 
 
 def clock():
@@ -108,14 +135,30 @@ def service(name, *, user=False, legacy=False):
     state = props(run("systemctl", *(["--user"] if user else []), "show",
                       "-p", "LoadState,ActiveState,NRestarts", name + ".service"))
     active = state.get("ActiveState")
-    restarts = state.get("NRestarts")
+    if active not in {"active", "inactive", "activating", "deactivating", "failed", "reloading", "maintenance"}:
+        active = None
+    restarts = state.get("NRestarts", "")
+    count = int(restarts) if re.fullmatch("[0-9]{1,10}", restarts) else None
     if legacy and state.get("LoadState") == "not-found":
         report(name, "未发现旧用户服务")
     elif active is None:
-        report(name, "无法读取服务状态", False)
+        report(name, "无法读取服务状态", False, active=None, restarts=None)
     else:
-        healthy = active == ("inactive" if legacy else "active") and restarts == "0"
-        report(name, f"{active} · 自动重启 {restarts or '?'} 次", healthy)
+        healthy = state.get("LoadState") == "loaded" and active == ("inactive" if legacy else "active") and count == 0
+        report(name, f"{active} · 自动重启 {count if count is not None else '?'} 次", healthy,
+               active=active, restarts=count, loaded=state.get("LoadState") == "loaded")
+
+
+def nix_trust():
+    # Inspect only the generated file. Never print user names or follow includes.
+    config = read(Path("/etc/nix/nix.conf"))
+    values = re.findall(r"(?m)^[ \t]*(?:extra-)?trusted-users[ \t]*=[ \t]*([^#\n]*)", config)
+    if not values:
+        report("Nix trust", "未确认本机 trusted-users 配置", None)
+        return
+    wheel = any("@wheel" in value.split() for value in values)
+    report("Nix trust", "发现 @wheel 信任" if wheel else "主配置未列出 @wheel", not wheel,
+           wheelTrusted=wheel)
 
 
 def exit_node():
@@ -131,7 +174,8 @@ def exit_node():
         report("Tailscale", "无法读取本机出口状态", False)
         return
     report("Tailscale", f"{'在线' if online else '离线'} · 出口{'已启用' if enabled else '未启用'}"
-           f" · {warnings} 条健康告警", online and enabled and not warnings)
+           f" · {warnings} 条健康告警", online and enabled and not warnings,
+           online=online, exitNode=enabled, warnings=warnings)
 
 
 def listeners():
@@ -146,7 +190,12 @@ def listeners():
                          ("104 VPS monitor", (("tcp", 9092),))):
         missing = [f"{proto}/{port}" for proto, port in ports
                    if (proto, f"127.0.0.1:{port}") not in sockets]
-        report(label, "回环缺少 " + ", ".join(missing) if missing else "回环端口已监听", not missing)
+        extra = any(proto == transport and address.endswith(f":{port}")
+                    and address.rsplit(":", 1)[0] not in {"127.0.0.1", "127.0.0.53", "127.0.0.54", "[::1]"}
+                    for proto, address in sockets for transport, port in ports)
+        note = "回环缺少 " + ", ".join(missing) if missing else "回环端口已监听"
+        report(label, note + (" · 同端口有其他地址监听" if extra else ""), not missing and not extra,
+               missing=missing, otherBindings=extra)
 
     # Inspect the generated alias only. Running ssh -G could run a Match exec hook.
     ssh = read(Path.home() / ".ssh/config")
@@ -227,7 +276,7 @@ def data_mounts(home):
     for target, source in bindings.items():
         value = run("findmnt", "-nro", "MAJ:MIN,FSROOT", "--mountpoint", str(home / target))
         ok = value == f"{device} {source}"
-        report("Data", target + (" 已挂载" if ok else " 挂载缺失或来源不符"), ok)
+        report("Data", target + (" 已挂载" if ok else " 挂载缺失或来源不符"), ok, key="mount:" + target)
 
 
 def editor():
@@ -243,10 +292,8 @@ def editor():
 
 
 def main(host):
-    local = os.uname().nodename
-    if host != ("laptop" if local == "vivobook-nixos" else local):
-        raise SystemExit("仅支持本机检查")
-    report("Host", f"{local} → {host}")
+    spec = local_spec(host)
+    report("Host", f"{os.uname().nodename} → {host}")
     generations()
     workspace()
     disk("/", 10, 5)
@@ -254,11 +301,15 @@ def main(host):
         disk("/home", 25, 15)
         disk("/boot", 0.25, 0.1)
     clock()
-    if host in ("desktop", "laptop", "vps"):
-        service("tailscaled")
+    nix_trust()
+    for name in required_units(spec):
+        service(name)
+    if spec["useComin"]:
+        service("comin")
     if host == "desktop":
         data_mounts(Path.home())
-        service("honk-core")
+        service("hermes-agent", user=True)
+        service("hermes-backend", user=True)
         service("104-vps-monitor-tunnel", user=True)
         service("mihomo", user=True, legacy=True)
         service("desktop-polkit-agent", user=True)
@@ -268,8 +319,60 @@ def main(host):
         resume_history()
         editor()
     elif host == "laptop":
-        service("tailscale-exit-failover")
+        service("jellyfin")
+        service("samba-smbd")
+    elif host in ("104-vps", "racknerd-vps"):
+        service("relay-monitor" if host == "104-vps" else "racknerd-monitor")
+
+
+def revisions():
+    # The nixpkgs revision is not the configuration revision.
+    head = run("git", "--no-optional-locks", "rev-parse", "--verify", "HEAD")
+    try:
+        current = json.loads(run("nixos-version", "--json") or "{}").get("configurationRevision")
+    except (ValueError, AttributeError):
+        current = None
+
+    def valid(value):
+        return value if isinstance(value, str) and re.fullmatch("[0-9a-f]{40}", value) else None
+
+    head, current = valid(head), valid(current)
+    return {"head": head, "running": current, "sameRevision": head == current if head and current else None}
+
+
+def snapshot(host):
+    spec = local_spec(host)
+    records = {}
+    token = _records.set(records)
+    try:
+        main(host)
+    finally:
+        _records.reset(token)
+    required = required_units(spec)
+    unavailable = [name for name in required
+                   if records.get(name, {}).get("active") != "active" or not records[name].get("loaded")]
+    warnings = [key for key, row in records.items() if row["level"] == "WARN"]
+    return {"schema": 1, "host": host, "timestamp": int(time.time()), "revision": revisions(),
+            "status": "warning" if warnings or unavailable else "ok", "warnings": warnings,
+            "requiredUnits": required, "unavailable": unavailable, "checks": records}
+
+
+def cli(host, fmt):
+    try:
+        if fmt == "json":
+            print(json.dumps(snapshot(host), ensure_ascii=False))
+        elif fmt == "text":
+            main(host)
+        else:
+            raise ValueError("Expected FORMAT=text or FORMAT=json")
+    except (ValueError, OSError) as error:
+        if fmt == "json":
+            print(json.dumps({"host": host, "status": "error", "error": type(error).__name__}))
+        else:
+            print(str(error), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    sys.exit(cli(sys.argv[1], os.getenv("DOCTOR_FORMAT", "text")))
