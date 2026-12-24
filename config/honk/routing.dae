@@ -1,4 +1,6 @@
 routing {
+  # Keep the local SOCKS exit from nesting inside the default relay.
+  pname(yamabiko) && l4proto(udp) && dip(@relayIPs@) && dport(15300-15303) -> direct(must)
   pname(NetworkManager, tailscaled, '.tailscaled-wra', '.v2rayA-wrapped', v2raya, ssh, sshd, sing-box, xray, v2ray, v2rayN) -> direct(must)
   l4proto(udp) && sport(41641, 68, 546) -> direct(must)
   dip(100.64.0.0/10, 'fd7a:115c:a1e0::/48', geoip:private) -> direct(must)
@@ -7,7 +9,7 @@ routing {
   # [Auto:NodeDomains] 代理节点入口域名强制直连（防回环）
   domain(@nodeDomains@) -> direct(must)
   pname(tsukimi, '.tsukimi-wrappe') -> hk
-  domain(suffix: gate.com) -> hk
+  domain(suffix: gate.com) -> ko
 
   dport(53) -> direct
   # Keep the Cloudflare upstream on the proxy even with a cold cache.
@@ -17,5 +19,5 @@ routing {
   domain(geosite:geolocation-!cn) -> proxy
   dip(geoip:cn) -> direct
 
-  fallback: self-build
+  fallback: racknerd
 }
