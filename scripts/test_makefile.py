@@ -131,6 +131,11 @@ class HostSelectionTests(unittest.TestCase):
             else:
                 self.assertIn("scripts/ci_checks.py", args)
 
+    def test_issue_queue_does_not_inherit_actions(self):
+        self.make("issue-queue", "install", fails=True)
+        self.assertEqual(self.make("issue-queue", PUBLISH="1", ACTION="blocked"),
+                         ["python3", "-I", "-B", "scripts/issue_queue.py", "list"])
+
     def test_weekly_commands_are_isolated_read_only_entry_points(self):
         for goal in ("weekly", "weekly-verify"):
             self.make(goal, "install", fails=True)

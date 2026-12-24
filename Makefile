@@ -10,7 +10,7 @@ $(error Select one activation target per invocation)
 endif
 
 delivery_goals := worktree review draft-pr
-maintenance_goals := inspect impact weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report $(delivery_goals)
+maintenance_goals := inspect impact issue-queue weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report $(delivery_goals)
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run maintenance checks separately from other goals)
@@ -22,6 +22,7 @@ ifneq ($(filter $(delivery_goals),$(MAKECMDGOALS)),)
 override export DELIVERY_TASK := $(if $(filter command line,$(origin TASK)),$(value TASK))
 override export DELIVERY_BASE := $(if $(filter command line,$(origin BASE)),$(value BASE))
 override export DELIVERY_CREATE := $(if $(filter command line,$(origin CREATE)),$(value CREATE))
+override export DELIVERY_ISSUE_TASK := $(if $(filter command line,$(origin ISSUE_TASK)),$(value ISSUE_TASK))
 override export DELIVERY_PUBLISH := $(if $(filter command line,$(origin PUBLISH)),$(value PUBLISH))
 endif
 endif
@@ -141,6 +142,9 @@ endif
 $(delivery_goals):
 	@python3 -B scripts/delivery.py '$@'
 
+issue-queue:
+	@python3 -I -B scripts/issue_queue.py list
+
 weekly weekly-verify:
 	@python3 -I -B scripts/weekly.py '$@'
 
@@ -176,6 +180,7 @@ help:
 	  '  review           Compare the task with BASE=origin/master, including local edits' \
 	  '  draft-pr         Preview a draft on codex/ including local edits. Publishing needs a clean tree.' \
 	  'Use FORMAT=json for maintenance commands. See docs/agent-workflow.org before publishing.' \
+	  '  issue-queue      Read owner-authorized GitHub issues without posting or changing labels' \
 	  '  weekly           Report GitHub CI, open PRs and public dependencies (read only)' \
 	  '  weekly-verify    Verify a weekly patch, package dry run and release digest' \
 	  '  check-public     Check six hosts, with assertion-only desktop evaluation' \
