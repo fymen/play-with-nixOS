@@ -1,17 +1,19 @@
 { pkgs, ... }:
 let
   honk = import ../../packages/honk-core.nix { inherit pkgs; };
-  installRules = pkgs.writeShellScript "install-honk-rules" ''
-    set -eu
-    exec ${pkgs.python3}/bin/python3 -I -B ${../../scripts/honk_rules.py} \
-      /var/lib/honk ${pkgs.lib.getExe honk} \
-      ${../../config/honk/dns.dae} ${../../config/honk/routing.dae} "$@"
+  rules = pkgs.writeShellScriptBin "honk-rules" ''
+    export PYTHONPATH=${pkgs.runCommand "honk-rule-tools" {} ''
+      mkdir -p "$out"
+      cp ${../../scripts/honk_dns.py} "$out/honk_dns.py"
+      cp ${../../scripts/honk_rules.py} "$out/honk_rules.py"
+    ''}
+    exec ${pkgs.python3}/bin/python3 -sPB -m honk_rules "$@"
   '';
   # On Linux Tailscale forwards peer DNS to the first resolver it sees.
   exitResolv = pkgs.writeText "tailscaled-resolv.conf" "nameserver 127.0.0.1\n";
 in
 {
-  environment.systemPackages = [ honk ];
+  environment.systemPackages = [ honk rules ];
 
   # Keep accept-dns=false. Only tailscaled sees this file, so Honk can
   # bootstrap its own upstreams using the original host resolver.
@@ -19,20 +21,7 @@ in
     "${exitResolv}:/etc/resolv.conf"
   ];
 
-  # Restore /var/lib/honk before activation, including the private config,
-  # generated fragments, GeoIP/GeoSite and Doona settings in state/honk.db.
-  # Validate against private groups before a switch. Never embed the entry
-  # file in the store or restart the exit node to publish an equivalent split.
-  system.preSwitchChecks.honkRules = ''
-    ${installRules} --check
-  '';
-  system.activationScripts.honkRules = {
-    deps = [ "etc" ];
-    text = ''
-      ${installRules}
-    '';
-  };
-
+  # Doona owns the entry file. Never publish repository snapshots on switch.
   # Keep wan_interface: eno1 and lan_interface: tailscale0 in Doona's config.dae.
   systemd.services.honk-core = {
     description = "Honk transparent proxy for desktop and Tailscale exit traffic";

@@ -59,24 +59,48 @@ It runs without a graphical session or activation.
 
 * Desktop Honk rules
 
-Edit =config/honk/dns.dae= and =config/honk/routing.dae= in this repository.
-Keep =@nodeDomains@= in both templates. The installer substitutes the private
-node exceptions on the host. Doona retains the subscriptions, groups, panel
-settings and GeoSite/GeoIP updates. Keep the group names =proxy=, =hk= and
-=self-build= available. The entry file retains the Tailscale DNS listener.
+Doona owns DNS, routing, groups, subscriptions and GeoSite/GeoIP updates in
+the private Honk installation. NixOS runs the service and provides the
+=honk-rules= command. Activation never imports or exports policy. Keep the
+Tailscale DNS listener on =tcp+udp://127.0.0.1:53= in the entry file.
+Keep all =direct(must)= exceptions ahead of ordinary rules for Doona's
+global mode. The snapshot expects =proxy=, =hk=, =ko= and =racknerd=.
 
-Restore the complete private =/var/lib/honk= directory on a replacement host.
-On first migration the installer checks the original inline policy for an
-exact match apart from comments and indentation. It saves the original as
-=config.before-nix-rules.bak= and publishes two private files in a versioned
-=nix-rules-*= directory using a single change to the entry file's includes.
-Keep these files out of Git. Include targets must reside under the entry
-directory. Editing a generated file directly will block the next switch.
+Run as the desktop user with =~/.config/honk/doona-token= and the local
+Doona API on port 9090. The default snapshot directory is
+=~/codes/play-with-nixOS/config/honk=. Pass =--dir PATH= for an existing
+alternate directory. No command stages files or commits changes.
 
-NixOS validates the private candidate before switching and installs it at
-activation. Changing policy files alone does not restart the exit node.
-Honk reads the installed rules on its next configuration load. Keep edits
-to the private entry and Doona saves separate from system activation.
+#+begin_src sh
+  honk-rules diff          # unified diff from repository to running rules
+  honk-rules check         # validate live and restored candidates offline in Honk
+  honk-rules export        # overwrite both snapshot files, including local edits
+  git diff -- config/honk/
+  honk-rules restore       # explicitly save and reload the snapshot in rule mode
+#+end_src
+
+=diff= returns 0 for equality, 1 for differences and 2 for errors. Review
+the diff before export or restore. For a preview, export to an empty
+temporary directory. Snapshots omit the listener, Doona's transient mode
+override, subscriptions and node sections. Keep the =[Auto:NodeDomains]=
+comments immediately above the =qname= and =domain= exceptions. Their
+=@nodeDomains@= lists and the Yamabiko =@relayIPs@= addresses come from
+the destination. Review custom comments, domain names and IP rules for
+private information before committing. These are policy snapshots, not
+a backup of the service or its credentials.
+
+On another host, first configure the local groups, geodata, node exceptions,
+relay bypass and listener. Check the candidate before restoring. Restore
+requires rule mode and retains the destination's private configuration.
+It refuses to drop existing direct(must) exemptions. Writes use the API's
+strong ETag and a read-back check. Refresh before retrying a stale write.
+
+For the previous Nix-managed layout only, switch to this system generation
+and run =honk-rules migrate= once. It verifies the old digest and moves
+the live fragments inline, leaving private includes intact. Old generated
+files stay private and unused. Older system generations still run their
+original policy installer on activation. Export current rules before rolling
+back and review compatibility with that generation.
 
 * CI and VPS deployment
 

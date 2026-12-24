@@ -1,8 +1,7 @@
-"""Exercise the private-to-managed Honk boundary without network access."""
+"""Offline policy boundary, migration and conditional writes."""
 
-import os
+import hashlib
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,102 +13,115 @@ DNS = """dns {
     upstream { ali: 'https://example.org/dns-query' -> direct }
     routing {
         request {
+            # [Auto:NodeDomains]
             qname(@nodeDomains@) -> ali
             fallback: ali
         }
     }
 }
 """
-TRAFFIC = """routing {
+ROUTE = """routing {
+    pname(yamabiko) && l4proto(udp) && dip(@relayIPs@) && dport(123) -> direct(must)
+    # [Auto:NodeDomains]
     domain(@nodeDomains@) -> direct(must)
-    fallback: direct
+    fallback: racknerd
 }
 """
-PRIVATE = "subscription {\n  'https://private.invalid/token'\n}\n"
+PRIVATE = """include {
+    api.dae
+}
+subscription {
+    'https://private.invalid/token'
+    # routing { fake }
+}
+"""
 NODE = "full:a.invalid, full:b.invalid"
-ORIGINAL = PRIVATE + (DNS.replace("dns {", "dns {\n" + rules.BIND)
-                      + TRAFFIC).replace("@nodeDomains@", NODE)
+IP = "192.0.2.12"
+MODE = "    l4proto(tcp, udp) -> racknerd # doona: outbound mode\n"
+INLINE = PRIVATE + (rules.with_listener(DNS) + ROUTE).replace("@nodeDomains@", NODE).replace("@relayIPs@", IP)
 
 
 class RuleTests(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.path = self.root / "config.dae"
-        self.path.write_text(ORIGINAL)
-        mask = os.umask(0o077)
-        self.addCleanup(os.umask, mask)
-        mock = patch("honk_rules.validate")
-        self.validate = mock.start()
-        self.addCleanup(mock.stop)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        rules.export(self.paths(), [DNS, ROUTE])
+        self.main = {"id": "main", "content": INLINE, "content_sha256": "etag"}
+        live = patch("honk_rules.live", return_value=(self.main, INLINE))
+        self.live = live.start()
+        self.addCleanup(live.stop)
+        api = patch("honk_rules.api", return_value={"valid": True, "diagnostics": []})
+        self.api = api.start()
+        self.addCleanup(api.stop)
 
-    def install(self, dns=DNS, check=False):
-        rules.install(self.root, [dns, TRAFFIC], "honk-core", check)
+    def paths(self):
+        return [self.root / f for f in rules.FILES]
 
-    def test_check_and_migration(self):
-        self.install(check=True)
-        self.assertEqual(list(self.root.iterdir()), [self.path])
-        self.assertEqual(self.path.read_text(), ORIGINAL)
-        self.install()
-        main = self.path.read_text()
-        self.assertIn(PRIVATE + rules.LISTENER, main)
-        self.assertNotIn("routing {", main)
-        directory = self.root / rules.INCLUDE.search(main)[1]
-        for name, template in zip(rules.FILES, [DNS, TRAFFIC]):
-            file = directory / name
-            self.assertEqual(file.read_text(), template.replace("@nodeDomains@", NODE))
-            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
-        self.assertEqual((self.root / "config.before-nix-rules.bak").read_text(), ORIGINAL)
-        inode = self.path.stat().st_ino
-        self.install()
-        self.assertEqual(self.path.stat().st_ino, inode)
-        self.install(DNS.replace("fallback: ali", "fallback: reject"))
-        self.assertNotEqual(self.path.read_text(), main)
-        self.install()
-        self.assertEqual(self.path.read_text(), main)
-        (directory / "dns.dae").write_text("dns {}")
+    def test_migration_verifies_generation_and_retains_private_include(self):
+        blocks = [b.replace("@nodeDomains@", NODE).replace("@relayIPs@", IP) for b in (DNS, ROUTE)]
+        folder = "nix-rules-" + hashlib.sha256("\0".join(blocks).encode()).hexdigest()[:16]
+        sources = {folder + "/" + f: b for f, b in zip(rules.FILES, blocks)}
+        entry = "include {\n" + "".join(f"    {path}\n" for path in sources) + "}\n" + PRIVATE + rules.LISTENER + "\n"
+        self.assertEqual(rules.inline(entry, sources), INLINE)
+        self.assertEqual(rules.inline(INLINE, {}), INLINE)
+        sources[folder + "/dns.dae"] += " "
         with self.assertRaises(ValueError):
-            self.install()
+            rules.inline(entry, sources)
 
-    def test_existing_private_include_keeps_its_base_and_order(self):
-        include = "include {\n    private/groups.dae\n}\n"
-        self.path.write_text(include + ORIGINAL)
+    def test_export_omits_mode_nodes_and_private_sections(self):
+        for target in ("racknerd", "direct"):
+            text = INLINE.replace("    fallback: racknerd", MODE.replace("racknerd", target) + "    fallback: racknerd")
+            self.live.return_value = ({**self.main, "content": text}, text)
+            rules.run("export", self.root)
+            self.assertEqual([p.read_text() for p in self.paths()], [DNS, ROUTE])
+            self.assertEqual(rules.run("diff", self.root), 0)
+            with self.assertRaises(ValueError):
+                rules.run("restore", self.root)
 
-        def verify(_, candidate):
-            self.assertEqual(candidate.parent, self.root)
-            text = candidate.read_text()
-            self.assertLess(text.index("/routing.dae"), text.index(include))
-            self.assertIn(include + PRIVATE, text)
-            for line in text.splitlines():
-                if line.strip().startswith("nix-"):
-                    self.assertTrue((self.root / line.strip()).is_file())
+    def test_invalid_inputs(self):
+        for text in (INLINE + ROUTE, INLINE.replace(NODE, "unknown"),
+                     INLINE.replace("[Auto:NodeDomains]", "missing"),
+                     INLINE.replace("example.org", "secret@example.org"),
+                     INLINE.replace("/dns-query", "/dns-query?token=xyz"),
+                     INLINE.replace("127.0.0.1", "0.0.0.0"),
+                     INLINE.replace("racknerd", "racknerd # doona: outbound mode"),
+                     INLINE.replace("racknerd", "racknerd # a.invalid")):
+            with self.assertRaises(ValueError):
+                rules.snapshot(text)
 
-        self.validate.side_effect = verify
-        self.install(check=True)
-        self.install()
-        verify(None, self.path)
-
-    def test_drift_and_rejection_leave_entry_intact(self):
+    def test_reject_extra_top_level_config(self):
         with self.assertRaises(ValueError):
-            self.install(DNS.replace("fallback: ali", "fallback: reject"))
-        self.validate.side_effect = ValueError("invalid")
+            rules.render(INLINE, [DNS + PRIVATE, ROUTE])
+
+    def test_restore_preserves_local_data(self):
+        target = INLINE.replace(IP, "192.0.2.33").replace(NODE, "full:new.invalid")
+        changed = ROUTE.replace("racknerd", "direct")
+        self.assertEqual(rules.render(target, [DNS, changed]), target.replace("racknerd", "direct"))
+
+    def test_check_and_noop_restore_never_write(self):
+        rules.run("check", self.root)
+        rules.run("restore", self.root)
+        self.assertEqual([c.args[0] for c in self.api.call_args_list], ["config/validate"] * 3)
+
+    def test_restore_uses_etag_and_reads_back(self):
+        updated = INLINE.replace("racknerd", "direct")
+        self.paths()[1].write_text(ROUTE.replace("racknerd", "direct"))
+        self.live.side_effect = [(self.main, INLINE), ({"content": updated}, updated)]
+        self.api.side_effect = [{"valid": True, "diagnostics": []},
+                                {"operation_id": "test"}, {"status": "succeeded"}]
+        rules.run("restore", self.root)
+        self.assertEqual(self.api.call_args_list[1].args,
+                         ("config/sources/main", "PUT", {"content": updated}, {"If-Match": '"etag"'}))
+
+    def test_rejected_validation_never_writes(self):
+        self.api.return_value = {"valid": False}
         with self.assertRaises(ValueError):
-            self.install()
-        self.assertEqual(self.path.read_text(), ORIGINAL)
-        self.assertEqual(list(self.root.iterdir()), [self.path])
+            rules.run("restore", self.root)
+        self.assertEqual(self.api.call_count, 1)
 
-    def test_concurrent_edit(self):
-        self.validate.side_effect = lambda *_: self.path.write_text("newer")
+    def test_direct_exceptions_protected(self):
+        self.paths()[1].write_text(ROUTE.replace("direct(must)", "direct"))
         with self.assertRaises(ValueError):
-            self.install()
-        self.assertEqual(self.path.read_text(), "newer")
-
-
-class ValidatorTests(unittest.TestCase):
-    def test_validator_never_logs_private_input(self):
-        with patch("honk_rules.subprocess.run", return_value=subprocess.CompletedProcess(
-            [], 1, stderr=b"private-value"
-        )), self.assertRaises(ValueError) as err:
-            rules.validate("honk-core", Path("config.dae"))
-        self.assertNotIn("private-value", str(err.exception))
+            rules.run("restore", self.root)
+        self.api.assert_not_called()

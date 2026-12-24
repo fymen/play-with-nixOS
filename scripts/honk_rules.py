@@ -1,148 +1,248 @@
-"""Install Honk policy fragments without importing private state into Nix."""
+"""Manual Doona policy snapshots. Never persist the authenticated API response."""
 
+import argparse
+import difflib
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
-import secrets
-import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 
+from honk_dns import TOKEN, with_listener
 
+FILES = ("dns.dae", "routing.dae")
 BIND = "    bind: 'tcp+udp://127.0.0.1:53'"
 LISTENER = "dns {\n" + BIND + "\n}"
-FILES = ("dns.dae", "routing.dae")
-DOMAINS = re.compile(r"(?:qname|domain)\((full:[\w.-]+(?:, full:[\w.-]+)*)\) -> ")
 INCLUDE = re.compile(
-    r"(?m)^include \{\n    (nix-rules-[a-f0-9]{16})/dns\.dae\n    \1/routing\.dae\n\}$"
+    r"(?m)^include \{\n    (nix-rules-[a-f0-9]{16})/dns\.dae\n    \1/routing\.dae\n\}\n"
 )
+MODE = re.compile(r"(?m)^[ \t]*l4proto\(tcp, udp\) -> [\w.-]+ # doona: outbound mode[ \t]*\n")
+AUTO = re.compile(r"(?m)^[ \t]*# \[Auto:NodeDomains\][^\n]*\n[ \t]*(qname|domain)\((full:[\w.-]+(?:, *full:[\w.-]+)*)\) -> ")
+RELAY = re.compile(r"(?m)^[ \t]*pname\(yamabiko\) && l4proto\(udp\) && dip\(([\da-fA-F.:, ]+)\) && dport\(")
 
 
-def read(path):
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Expected a regular Honk file")
-    return path.read_bytes().decode()
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
 
 
-def block(text, name):
-    # Only migrate the known top-level layout. Never guess at private sections.
-    matches = re.findall(r"(?ms)^" + name + r" \{\n.*?^\}$", text)
-    if len(matches) != 1:
-        raise ValueError(f"Expected one top-level {name} block")
-    return matches[0]
+def sections(text):
+    """Locate only top-level blocks, respecting strings, comments and nested DNS."""
+    found = {}
+    depth = 0
+    prev = start = None
+    for token in TOKEN.finditer(text):
+        if token.lastgroup == "comment":
+            continue
+        require(token.lastgroup != "invalid", "Bad token")
+        if token[0] == "{":
+            if not depth:
+                start = prev
+            depth += 1
+        elif token[0] == "}":
+            depth -= 1
+            require(depth >= 0, "Unbalanced braces")
+            if not depth and start and start[0] in ("dns", "routing"):
+                require(start[0] not in found, "Duplicate section")
+                found[start[0]] = (start.start(), token.end())
+        prev = token
+    require(not depth, "Unbalanced configuration")
+    return found
 
 
-def policy_lines(text):
-    return [s.strip() for s in text.splitlines() if s.strip() and not s.lstrip().startswith("#")]
+def parts(text):
+    spans = sections(text)
+    require(set(spans) == {"dns", "routing"}, "Expected inline DNS and routing")
+    return [text[slice(*spans[k])] + "\n" for k in ("dns", "routing")]
 
 
-def generation(parts):
-    return "nix-rules-" + hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
+def merge(text, blocks):
+    spans = sections(text)
+    parts(text)
+    for (a, b), block in sorted(zip([spans["dns"], spans["routing"]], blocks, strict=True), reverse=True):
+        text = text[:a] + block.rstrip("\n") + text[b:]
+    return text
 
 
-def plan(root, original, templates):
-    current = INCLUDE.search(original)
-    if current:
-        directory = root / current[1]
-        if directory.is_symlink() or block(original, "dns") != LISTENER or re.search(
-            r"(?m)^routing\s*\{", original
-        ):
-            raise ValueError("Unexpected managed configuration layout")
-        previous = [read(directory / name) for name in FILES]
-        if generation(previous) != current[1]:
-            raise ValueError("Managed rules changed outside Nix; inspect before switching")
-    else:
-        dns = block(original, "dns")
-        routing = block(original, "routing")
-        previous = [dns.replace(BIND + "\n", "", 1), routing]
-
-    # These two host lists are local subscription data, never Nix inputs.
-    rendered = []
-    for before, template in zip(previous, templates, strict=True):
-        domains = DOMAINS.findall(before)
-        if len(domains) != 1 or template.count("@nodeDomains@") != 1:
-            raise ValueError("Cannot identify the node-domain exception")
-        rendered.append(template.replace("@nodeDomains@", domains[0]))
-
-    folder = generation(rendered)
-    include = f"include {{\n    {folder}/dns.dae\n    {folder}/routing.dae\n}}"
-    if current:
-        result = original[:current.start()] + include + original[current.end():]
-    else:
-        if any(policy_lines(a) != policy_lines(b) for a, b in zip(previous, rendered)):
-            raise ValueError("Live policy differs from initial migration; refusing to overwrite")
-        if dns.count(BIND) != 1:
-            raise ValueError("Unexpected DNS listener")
-        # Honk merges the entry's sections before *all* included sources.
-        # Put the former inline rules first, ahead of existing private includes.
-        result = include + "\n" + original.replace(dns, LISTENER, 1).replace(routing, "", 1)
-    return result, folder, rendered
+def inline(text, sources):
+    """Undo only the old, hash-verified Nix include. Keep private includes."""
+    match = INCLUDE.match(text)
+    if not match:
+        parts(text)
+        return text
+    blocks = [sources[match[1] + "/" + name] for name in FILES]
+    digest = hashlib.sha256("\0".join(blocks).encode()).hexdigest()
+    require(match[1] == "nix-rules-" + digest[:16], "Managed files changed")
+    rest = text[match.end():]
+    require(set(sections(rest)) == {"dns"} and rest.count(LISTENER) == 1, "Unexpected layout")
+    dns, routing = blocks
+    result = rest.replace(LISTENER, with_listener(dns).rstrip("\n") + "\n" + routing.rstrip("\n"))
+    require(parts(result) == [with_listener(dns), routing], "Incomplete migration")
+    return result
 
 
-def validate(honk, path):
-    # beta.7 lacks a check subcommand. delay validates the whole file before
-    # looking up a node. An absent random name stops it before any connection.
-    missing = "validate-" + secrets.token_hex(16)
-    result = subprocess.run(
-        [honk, "--config", path, "delay", missing],
-        capture_output=True, timeout=25,
-    )
-    expected = f"Node '{missing}' not found in configuration".encode()
-    if result.returncode != 1 or expected not in result.stderr:
-        raise ValueError("Honk rejected the staged configuration")
+def safe(blocks):
+    for name, block in zip(("dns", "routing"), blocks, strict=True):
+        require(sections(block) == {name: (0, len(block)-1)} and block.endswith("\n"),
+                "Expected a single rule section")
+        require(block.count("@nodeDomains@") == 1 and "# doona:" not in block,
+                "Missing node placeholder or temporary mode present")
+        stripped = re.sub(r"https://[\w.-]+(?::\d+)?/dns-query(?=['\"])", "", block)
+        stripped = stripped.replace("&&", "").replace("@nodeDomains@", "").replace("@relayIPs@", "")
+        require(not re.search(r"(?i)://|@|[?&]|\b(?:token|secret|password|uuid|subscription|node|include|group|bind)\s*[:={]|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|[a-f0-9]{32,}", stripped),
+                "Unrecognized URL, sensitive data or non-policy setting")
+    require(blocks[1].count("@relayIPs@") <= 1, "Repeated relay placeholder")
 
 
-def install(root, templates, honk, check_only=False):
-    path = root / "config.dae"
-    original = read(path)
-    updated, folder, rendered = plan(root, original, templates)
-    directory = root / folder
-    if directory.exists():
-        if directory.is_symlink() or [read(directory / n) for n in FILES] != rendered:
-            raise ValueError("Managed rule files have been edited outside Nix")
-        if updated == original:
+def snapshot(text):
+    dns, route = parts(text)
+    require(with_listener(text) == text and dns.count(BIND + "\n") == 1, "Check DNS listener")
+    dns = dns.replace(BIND + "\n", "")
+    route, modes = MODE.subn("", route)
+    require(modes <= 1, "Multiple overrides")
+    blocks = []
+    values = []
+    for block, kind in [(dns, "qname"), (route, "domain")]:
+        matches = list(AUTO.finditer(block))
+        require(len(matches) == 1 and matches[0][1] == kind and block.count("[Auto:NodeDomains]") == 1,
+                "Expected one marked node exception per section")
+        m = matches[0]
+        values.append(m[2])
+        blocks.append(block[:m.start(2)] + "@nodeDomains@" + block[m.end(2):])
+    relay = RELAY.search(blocks[1])
+    require(blocks[1].count("pname(yamabiko)") == int(bool(relay)), "Unexpected relay rule")
+    if relay:
+        blocks[1] = blocks[1][:relay.start(1)] + "@relayIPs@" + blocks[1][relay.end(1):]
+    safe(blocks)
+    if relay:
+        for ip in relay[1].split(","):
+            require(all(ip.strip() not in b for b in blocks), "Relay address repeated in policy")
+    for value in values:
+        for domain in re.findall(r"full:([\w.-]+)", value):
+            require(all(domain.lower() not in b.lower() for b in blocks), "Private node repeated in policy")
+    return blocks, values, relay[1] if relay else None, modes
+
+
+def render(text, blocks):
+    safe(blocks)
+    _, values, relay, _ = snapshot(text)
+    require(bool(relay) == ("@relayIPs@" in blocks[1]), "Relay exceptions differ")
+    rendered = [b.replace("@nodeDomains@", v).replace("@relayIPs@", relay or "")
+                for b, v in zip(blocks, values, strict=True)]
+    rendered[0] = with_listener(rendered[0])
+    result = merge(text, rendered)
+    require(snapshot(result)[0] == blocks, "Snapshot does not round-trip")
+    return result
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def api(path, method="GET", body=None, headers=None):
+    token = (Path.home() / ".config/honk/doona-token").read_text().strip()
+    request = urllib.request.Request(
+        "http://127.0.0.1:9090/api/v1/" + path, method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", **(headers or {})})
+    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with client.open(request, timeout=20) as response:
+        return json.load(response)
+
+
+def live():
+    sources = api("config")["sources"]
+    main, = [s for s in sources if s["path"] == "config.dae"]
+    require(main["writable"] and hashlib.sha256(main["content"].encode()).hexdigest() == main["content_sha256"],
+            "Main config redacted or read-only")
+    return main, inline(main["content"], {s["path"]: s["content"] for s in sources})
+
+
+def validate(text):
+    r = api("config/validate", "POST", {"mode": "full", "sources": [
+        {"id": "main", "path": "config.dae", "content": text}]})
+    require(r["valid"] and not any(x["code"] == "restart-required" for x in r["diagnostics"]),
+            "Honk rejected candidate or requires restart")
+
+
+def apply(main, text):
+    validate(text)
+    if main["content"] == text:
+        print("Already current")
+        return
+    r = api("config/sources/" + main["id"], "PUT", {"content": text},
+            {"If-Match": '"' + main["content_sha256"] + '"'})
+    for _ in range(60):
+        op = api("operations/" + r["operation_id"])
+        if op["status"] == "succeeded":
+            require(live()[0]["content"] == text, "Reloaded content differs")
+            print("Saved and reloaded")
             return
-    # Relative includes (including private groups) resolve from the entry's
-    # parent. A non-.dae candidate is invisible to Honk's include globs.
-    with tempfile.TemporaryDirectory(dir=root, prefix="nix-stage-") as tmp:
-        stage = Path(tmp)
-        for name, text in zip(FILES, rendered):
-            (stage / name).write_text(text)
-        with tempfile.NamedTemporaryFile(dir=root, suffix=".candidate") as probe:
-            preview = INCLUDE.sub(lambda m: m[0].replace(folder, stage.name), updated, count=1)
-            probe.write(preview.encode())
-            probe.flush()
-            validate(honk, Path(probe.name))
-        if read(path) != original:
-            raise ValueError("Doona saved changes during validation")
-        if check_only:
-            return
-        # Publish both includes before the entry file can reference either.
-        if not directory.exists():
-            stage.rename(directory)
-    with tempfile.NamedTemporaryFile(dir=root, suffix=".candidate", delete_on_close=False) as f:
-        f.write(updated.encode())
-        f.close()
-        validate(honk, Path(f.name))
-        if not INCLUDE.search(original):
-            backup = root / "config.before-nix-rules.bak"
-            if not backup.exists():
-                with backup.open("x") as copy:
-                    copy.write(original)
-            elif read(backup) != original:
-                raise ValueError("Previous backup differs from the private configuration")
-        if read(path) != original:
-            raise ValueError("Doona saved changes during migration")
-        os.replace(f.name, path)
+        require(op["status"] not in ("failed", "cancelled"), "Reload failed")
+        time.sleep(0.5)
+    raise ValueError("Reload pending; inspect Doona before retrying")
+
+
+def export(paths, blocks):
+    with tempfile.TemporaryDirectory(dir=paths[0].parent) as tmp:
+        for p, b in zip(paths, blocks, strict=True):
+            (Path(tmp)/p.name).write_text(b)
+        for p in paths:
+            os.replace(Path(tmp)/p.name, p)
+
+
+def run(command, directory):
+    main, text = live()
+    current, _, _, modes = snapshot(text)
+    if command == "migrate":
+        apply(main, text)
+        return 0
+    paths = [directory / name for name in FILES]
+    require(not directory.is_symlink() and not any(p.is_symlink() for p in paths), "Unexpected symlink")
+    if command == "export":
+        validate(text)
+        export(paths, current)
+        print("Exported DNS and routing snapshots")
+        return 0
+    saved = [p.read_text() for p in paths]
+    safe(saved)
+    if command == "diff":
+        for name, a, b in zip(FILES, saved, current, strict=True):
+            sys.stdout.writelines(difflib.unified_diff(a.splitlines(True), b.splitlines(True),
+                                                      "repo/"+name, "live/"+name))
+        return int(current != saved)
+    candidate = render(text, saved)
+    if command == "restore":
+        require(main["content"] == text and not modes, "Migrate first and switch to rule mode")
+        for line in current[1].splitlines():
+            if "direct(must)" in line:
+                require(line.strip() in {r.strip() for r in saved[1].splitlines()},
+                        "Restore would remove a direct(must) exception")
+        apply(main, candidate)
+    else:
+        validate(text)
+        validate(candidate)
+        print("Live and snapshot valid" + (" (temporary mode excluded)" if modes else ""))
+    return 0
 
 
 if __name__ == "__main__":
     os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["diff", "export", "check", "restore", "migrate"])
+    parser.add_argument("--dir", type=Path, default=Path.home() / "codes/play-with-nixOS/config/honk")
+    args = parser.parse_args()
     try:
-        if sys.argv[5:] not in ([], ["--check"]):
-            raise ValueError("Unexpected arguments")
-        install(Path(sys.argv[1]), [read(Path(p)) for p in sys.argv[3:5]], sys.argv[2],
-                check_only=bool(sys.argv[5:]))
-    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
-        raise SystemExit(f"Honk policy installation failed: {exc}") from None
+        sys.exit(run(args.command, args.dir))
+    except urllib.error.HTTPError as exc:
+        print(f"Honk API HTTP {exc.code}; check permissions or refresh stale config", file=sys.stderr)
+        sys.exit(2)
+    except (ValueError, OSError, KeyError, TypeError, StopIteration) as exc:
+        print(str(exc) if type(exc) is ValueError else type(exc).__name__, file=sys.stderr)
+        sys.exit(2)
