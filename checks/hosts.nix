@@ -30,6 +30,10 @@ let
     critical-services = lib.all (s: c.systemd.services.${s}.enable or false) spec.criticalServices;
     activation = (c.services.comin.enable or false) == spec.useComin;
   } // lib.optionalAttrs spec.useComin {
+    comin-metrics = let exporter = c.services.comin.exporter; in
+      exporter.listen_address == "127.0.0.1" && exporter.port == 4243
+      && !exporter.openFirewall && !(opens fw exporter.port)
+      && lib.all (rules: !(opens rules exporter.port)) (builtins.attrValues fw.interfaces);
     comin-target = c.systemd.services.comin.enable
       && map (r: { inherit (r) name url; branch = r.branches.main.name; }) c.services.comin.remotes == [{
         name = "origin";

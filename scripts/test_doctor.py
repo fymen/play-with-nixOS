@@ -31,7 +31,12 @@ class DoctorTests(unittest.TestCase):
                 self.assertEqual(doctor.cli(host, "json"), 0)
                 data = json.loads(self.output.getvalue())
                 self.assertEqual(data["status"], "warning")
-                self.assertEqual(set(data["unavailable"]), set(spec["criticalServices"]) | {"sshd", "firewall"})
+                required = set(spec["criticalServices"]) | {"sshd", "firewall"}
+                if spec["useComin"]:
+                    required.add("comin")
+                self.assertEqual(set(data["unavailable"]), required)
+                self.assertEqual("Comin metrics" in data["checks"], spec["useComin"])
+                self.assertEqual("Comin target" in data["checks"], spec["useComin"])
                 self.assertEqual(data["checks"]["sshd"]["active"], None)
                 self.assertIsNone(data["revision"]["sameRevision"])
 
@@ -81,6 +86,106 @@ class DoctorTests(unittest.TestCase):
         doctor.generations(root, root)
         self.assertIn("本次开机 11 · 当前运行 12 · 默认 12", self.output.getvalue())
         self.assertIn("下次启动变化 initrd", self.output.getvalue())
+
+    def capture(self, function, *args, **kwargs):
+        records = {}
+        token = doctor._records.set(records)
+        try:
+            function(*args, **kwargs)
+        finally:
+            doctor._records.reset(token)
+        return records
+
+    def test_comin_profile_is_authoritative_only_for_managed_hosts(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        managed = root / "system-profiles"
+        managed.mkdir()
+        for generation in ("old", "new"):
+            (root / generation).mkdir()
+            for item in ("kernel", "kernel-modules", "initrd"):
+                (root / generation / item).symlink_to(root / (item + generation))
+        (root / "system-16-link").symlink_to(root / "old")
+        (root / "system").symlink_to("system-16-link")
+        (managed / "comin-8-link").symlink_to(root / "new")
+        (managed / "comin").symlink_to("comin-8-link")
+        (root / "current-system").symlink_to("new")
+        (root / "booted-system").symlink_to("old")
+        results = self.capture(doctor.generations, root, root, use_comin=True)
+        state = results["NixOS"]
+        self.assertEqual(state["level"], "OK")
+        self.assertTrue(state["matchesDefault"])
+        self.assertEqual(state["defaultSource"], "comin")
+        self.assertEqual(state["current"], "comin-8")
+        self.assertEqual(state["defaultPath"], str(root / "new"))
+        self.assertEqual(state["system"], "16")
+        self.assertEqual(state["systemPath"], str(root / "old"))
+        self.assertIn("initrd", results["Kernel"]["message"])
+        manual = self.capture(doctor.generations, root, root)
+        self.assertEqual(manual["NixOS"]["level"], "WARN")
+        self.assertEqual(manual["NixOS"]["defaultSource"], "system")
+        self.assertNotIn("initrd", manual["Kernel"]["message"])
+
+        (root / "current-system").unlink()
+        (root / "current-system").symlink_to("old")
+        drift = self.capture(doctor.generations, root, root, use_comin=True)["NixOS"]
+        self.assertFalse(drift["matchesDefault"])
+        self.assertEqual(drift["level"], "WARN")
+
+    def test_missing_and_broken_comin_profile_do_not_fall_back_to_system(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (root / "system-profiles").mkdir()
+        (root / "old").mkdir()
+        for alias in ("current-system", "booted-system", "system"):
+            (root / alias).symlink_to("old")
+        for broken in (False, True):
+            if broken:
+                (root / "system-profiles/comin").symlink_to("comin-9-link")
+            rows = self.capture(doctor.generations, root, root, use_comin=True)
+            self.assertEqual(rows["NixOS"]["level"], "WARN")
+            self.assertIsNone(rows["NixOS"]["defaultPath"])
+            self.assertIsNone(rows["NixOS"]["matchesDefault"])
+            self.assertEqual(rows["NixOS"]["currentPath"], str(root / "old"))
+            self.assertNotIn("Kernel", rows)
+
+    def test_comin_target_accepts_new_commit_reusing_the_running_output(self):
+        current = Path("/nix/store/test-system")
+        git = {"selected_commit_id": "a" * 40, "selected_branch_name": "deploy/104-vps"}
+        generation = {"source": {"git": git}, "eval_status": "evaluated",
+                      "build_status": "built", "out_path": str(current)}
+        deployer = {"is_suspended": False, "deployment": {"status": "done", "generation": {
+            "source": {"git": {"selected_commit_id": "b" * 40}}}}}
+        state = {"builder": {"generation": generation}, "deployer": deployer}
+        for obj, updates, expected in (
+            (git, {}, "OK"), (git, {"selected_branch_name": "private"}, "WARN"),
+            (generation, {"out_path": "private"}, "WARN"), (deployer, {"is_suspended": True}, "WARN"),
+            (generation, {"build_status": "failed", "build_err": "private"}, "WARN"),
+            (deployer["deployment"], {"status": "failed", "error_msg": "private"}, "WARN"),
+            (git, {"selected_commit_id": "private"}, "WARN"),
+        ):
+            with self.subTest(updates=updates), patch.dict(obj, updates), \
+                    patch.object(doctor, "run", return_value=json.dumps(state)) as query:
+                row = self.capture(doctor.comin_target, "104-vps", current)["Comin target"]
+                query.assert_called_once_with("comin", "status", "--json")
+                self.assertEqual(row["level"], expected)
+                self.assertNotIn("private", json.dumps(row))
+        for data in (None, "private", "null", '{"builder":null}'):
+            with patch.object(doctor, "run", return_value=data):
+                row = self.capture(doctor.comin_target, "104-vps", current)["Comin target"]
+                self.assertEqual(row["level"], "WARN")
+
+    def test_comin_metrics_requires_local_listener_without_exposed_sockets(self):
+        local = "tcp LISTEN 0 0 127.0.0.1:4243 *:*"
+        for extra in ("0.0.0.0", "*", "[::]", "192.0.2.1", "[2001:db8::1]"):
+            data = local + f"\ntcp LISTEN 0 0 {extra}:4243 *:*"
+            with self.subTest(address=extra), patch.object(doctor, "run", return_value=data):
+                row = self.capture(doctor.comin_metrics)["Comin metrics"]
+                self.assertTrue(row["otherBindings"])
+                self.assertEqual(row["level"], "WARN")
+                self.assertNotIn(extra + ":4243", json.dumps(row))
+        for data, expected in ((local, "OK"), ("", "WARN"), (None, "WARN"),
+                               (local.replace("tcp", "udp"), "WARN")):
+            with patch.object(doctor, "run", return_value=data):
+                self.assertEqual(self.capture(doctor.comin_metrics)["Comin metrics"]["level"], expected)
 
     def test_available_disk_excludes_reserved_blocks(self):
         stats = SimpleNamespace(f_bavail=14, f_bfree=35, f_frsize=2**30)

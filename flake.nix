@@ -82,6 +82,11 @@
             {
               services.comin = {
                 enable = true;
+                exporter = {
+                  listen_address = "127.0.0.1";
+                  port = 4243;
+                  openFirewall = false;
+                };
                 remotes = [{
                   name = "origin";
                   url = "https://github.com/fymen/play-with-nixOS.git";
