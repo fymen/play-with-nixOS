@@ -10,7 +10,7 @@ $(error Select one activation target per invocation)
 endif
 
 delivery_goals := worktree review draft-pr
-maintenance_goals := inspect impact lint unit cost verify check-public $(delivery_goals)
+maintenance_goals := inspect impact lint unit cost verify check-public check-all scan-secrets cost-report $(delivery_goals)
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run maintenance checks separately from other goals)
@@ -144,6 +144,15 @@ $(delivery_goals):
 check-public:
 	@nix eval --no-update-lock-file --option allow-import-from-derivation false --json '.#lib.publicHostChecks'
 
+check-all:
+	@nix eval --offline --no-update-lock-file --option allow-import-from-derivation false --json '.#lib.hostChecks'
+
+scan-secrets:
+	@nix shell --no-update-lock-file --option allow-import-from-derivation false '.#gitleaks' --command python3 -I -B scripts/ci_checks.py scan
+
+cost-report:
+	@python3 -I -B scripts/ci_checks.py cost
+
 inspect impact lint unit:
 	@python3 -B scripts/maintenance.py '$@'
 
@@ -164,7 +173,10 @@ help:
 	  '  review           Compare the task with BASE=origin/master, including local edits' \
 	  '  draft-pr         Preview a draft on codex/ including local edits. Publishing needs a clean tree.' \
 	  'Use FORMAT=json for maintenance commands. See docs/agent-workflow.org before publishing.' \
-	  '  check-public     Evaluate the four public VPS configurations without building' \
+	  '  check-public     Check six hosts, with assertion-only desktop evaluation' \
+	  '  check-all        Evaluate all six toplevels offline with real inputs' \
+	  '  scan-secrets     Scan the checkout and optional CI_BASE..HEAD with Gitleaks' \
+	  '  cost-report      Preview cached build costs for all hosts locally' \
 	  '  user-list / user-add NAME=... / user-rotate USER=client-N / user-remove USER=client-N' \
 	  '  user-export USER=client-N|all [OUTPUT=...]  Export private VLESS links and QR codes' \
 	  '  User commands require HOST=104-vps or HOST=racknerd-vps. Local only, never deploy.' \

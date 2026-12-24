@@ -21,8 +21,13 @@ Git 未跟踪的文件可被影响分析和语法检查发现，却可能不进�
 * 任务分支与公开检查
 
 [[file:agent-workflow.org][工作树与 PR 指南]]说明 review 的基线和授权边界。=make review FORMAT=markdown= 可预览 CI 的检查清单。
-=make check-public= 用 Nix 求值清单中的四台 VPS，禁用求值期间的构建和锁文件更新，可能获取缺失的公开输入。
-它不验证个人工作站。Git 集成测试在临时仓库中运行，屏蔽用户配置，模拟远端分支查询和 GitHub 请求。
+=make check-public= 对六台主机执行仓库断言。四台 VPS 和 laptop 的 scope 为 toplevel，求值到系统派生。
+desktop 的 scope 为 assertions，另检查 NixOS 配置断言，保留真实模块，避免强制读取 mysecrets。
+在能访问已锁定输入的本机运行 =make check-all= ，离线求值六台主机的真实系统派生。两条命令都禁用求值期间的构建及锁文件更新。
+公开环境缺少的公开输入可能按需下载。Git 集成测试在临时仓库中运行，屏蔽用户配置，模拟远端分支查询和 GitHub 请求。
+
+=make scan-secrets= 使用锁定的 Gitleaks 扫描当前目录。指定 =CI_BASE= 为完整基线提交号时还扫描从该提交到 HEAD 的新增提交。
+CI 在 PR 及通常的 master 推送中提供基线。手动触发或新建分支时仅扫描快照。详见[[file:security.org][敏感信息处理]]。
 
 * 本机健康报告
 
@@ -46,6 +51,10 @@ status 为 warning 时仍可成功读取报告。报告生成失败或主机不�
 检查 buildCount、fetchCount、download、derivations 和 heavyCandidates。最后一项仅按名字提示大包，
 不等于编译时长或实际缓存命中率。无解析依据的下载量标为 unknown。Nix 输出格式与计数无法核对时检查失败。
 这些预览禁止求值期间的构建，不更新 flake.lock。
+
+=make cost-report= 在本地为六台主机查询缓存。GitHub Actions 跳过需要私有输入的 desktop，在任务摘要中报告其他五台。
+待构建派生达到 20 个、预计下载达到 1 GiB、命中重型包、无法估算或下载量未知时给出提醒。
+提醒不会阻止发布。数值反映执行机器当时的缓存状态，不能直接归因于本次改动。摘要不列出派生名或原始错误。
 
 * 如何解释验证结果
 

@@ -66,6 +66,7 @@ JSON 的 committed 和 pending 允许同一路径同时出现。Markdown 仅列�
 
 * CI 与交付
 
-PR 工作流在待合并版本上生成变更摘要、运行脚本测试与静态检查、求值四台公开 VPS。
-desktop 和 laptop 的检查结果由本地提供。合并到 master 后沿用[[file:deployment.org][现有缓存和分支发布流程]]。
+PR 工作流检查凭证、生成变更摘要、运行脚本测试与静态检查、执行六台主机的配置断言并报告预计构建成本。
+四台 VPS 和 laptop 在公开 CI 求值到系统派生。desktop 仅执行断言，合并前用 =make check-all= 在本地核对真实私有输入。
+=make cost-report= 可在本地补齐 desktop 预览，详情见[[file:testing.org][验证说明]]。合并到 master 后沿用[[file:deployment.org][现有缓存和分支发布流程]]。
 交付时附上工作树、分支、提交、PR、验证证据和未执行操作。保留工作树，清理时另行确认范围。

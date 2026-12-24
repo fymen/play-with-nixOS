@@ -141,10 +141,12 @@ back and review compatibility with that generation.
 Pull requests run the public checks. Master pushes reuse the same checks
 before building and publishing the affected VPS systems. Only successful
 checks and verified cache entries for the current master commit can advance
-deployment branches. PRs include a review summary. Public checks evaluate all
-four VPS configurations with =make check-public= and leave workstation checks
-to the local environment. Run =make check= and =make check-desktop= locally
-for full host evaluation and desktop integration.
+deployment branches. PRs include a review summary, a redacted credential
+scan and a cache-aware build preview. =make check-public= checks assertions on
+all six hosts and evaluates the laptop and four VPS system derivations.
+Run =make check-all= locally with the locked private input to include the
+desktop system derivation. =make cost-report= previews all six locally.
+See [[file:docs/testing.org][verification]] and [[file:docs/deployment.org][local post-deployment acceptance]].
 
 [[file:scripts/vps_plan.py][The planner]] compares each managed VPS with its own deployment branch so
 pending changes survive a skipped run. Known desktop and documentation changes

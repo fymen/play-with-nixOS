@@ -119,6 +119,18 @@ class HostSelectionTests(unittest.TestCase):
                 else:
                     self.assertEqual(cmd, ["python3", "-B", "scripts/delivery.py", goal])
 
+    def test_ci_commands_never_switch_or_build_a_system(self):
+        for goal in ("check-all", "cost-report", "scan-secrets"):
+            self.make(goal, "install", fails=True)
+            args = self.make(goal)
+            self.assertNotIn("nixos-rebuild", args)
+            self.assertNotIn("build", args)
+            if goal == "check-all":
+                self.assertIn("--offline", args)
+                self.assertIn(".#lib.hostChecks", args)
+            else:
+                self.assertIn("scripts/ci_checks.py", args)
+
     def test_rollout_requires_reviewed_paths_and_explicit_local_target(self):
         params = ("HOST=desktop", "TARGET=new", "RESTORE=old")
         self.make("rollout-test", HOST="desktop", TARGET="new", RESTORE="old", fails=True)

@@ -34,6 +34,13 @@ let
       exporter.listen_address == "127.0.0.1" && exporter.port == 4243
       && !exporter.openFirewall && !(opens fw exporter.port)
       && lib.all (rules: !(opens rules exporter.port)) (builtins.attrValues fw.interfaces);
+    comin-acceptance = let
+      service = c.systemd.services.comin-acceptance;
+      timer = c.systemd.timers.comin-acceptance;
+    in c.services.comin.postDeploymentCommand != null && service.enable && timer.enable
+      && builtins.elem "timers.target" timer.wantedBy
+      && service.serviceConfig.Type == "oneshot"
+      && service.serviceConfig.NoNewPrivileges;
     comin-target = c.systemd.services.comin.enable
       && map (r: { inherit (r) name url; branch = r.branches.main.name; }) c.services.comin.remotes == [{
         name = "origin";

@@ -17,11 +17,12 @@ ROOT = inventory.ROOT
 NIX_FLAGS = ["--no-update-lock-file", "--option", "allow-import-from-derivation", "false"]
 
 
-def run(args, *, timeout=60, env=None):
+def run(args, *, timeout=60, env=None, quiet=False):
     result = subprocess.run(args, cwd=ROOT, capture_output=True, timeout=timeout,
                             env={**os.environ, "LC_ALL": "C", **(env or {})})
     if result.returncode:
-        sys.stderr.buffer.write(result.stderr)
+        if not quiet:
+            sys.stderr.buffer.write(result.stderr)
         raise RuntimeError(f"{args[0]} exited with status {result.returncode}")
     return result
 
@@ -47,6 +48,8 @@ EXTRA_CONSUMERS = {
 
 
 def affected(path, hosts):
+    if path in vps_plan.COMIN_FILES:
+        return {name for name, spec in hosts.items() if spec["useComin"]}
     if path == "checks/hosts.nix":
         return set(hosts)
     if path in ("checks/themes.nix", "checks/desktop.nix", "checks/emacs.el", "checks/hyprland.lua"):
@@ -54,7 +57,7 @@ def affected(path, hosts):
     if path.startswith("scripts/test_") and path.endswith(".py"):
         return set()
     if path.startswith(("docs/", "skills/", "checks/")) or path in (
-        "AGENTS.md", "agents.org", "Readme.org", "scripts/doctor.py", "scripts/maintenance.py",
+        "AGENTS.md", "agents.org", "Readme.org", "scripts/ci_checks.py", "scripts/maintenance.py",
         "scripts/delivery.py", ".github/pull_request_template.md", "scripts/rollout.py", "scripts/rollout-worker.sh",
     ):
         return set()
@@ -159,11 +162,11 @@ def parse_plan(output):
             "derivations": builds}
 
 
-def cost(host, cache):
+def cost(host, cache, *, quiet=False):
     flags = [] if cache else ["--offline"]
     plan = run(["nix", "build", "--dry-run", "--no-link", *NIX_FLAGS, *flags,
                 "--option", "print-missing", "true", "--log-format", "raw",
-                f".#nixosConfigurations.{host}.config.system.build.toplevel"], timeout=300)
+                f".#nixosConfigurations.{host}.config.system.build.toplevel"], timeout=300, quiet=quiet)
     return {"host": host, "mode": "cache" if cache else "offline",
             **parse_plan(plan.stderr.decode(errors="replace"))}
 

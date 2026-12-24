@@ -11,13 +11,15 @@ import inventory
 SYSTEMS = inventory.load()
 DEPLOY = tuple(name for name, h in SYSTEMS.items() if h["ci"] == "publish")
 HOSTS = tuple(name for name, h in SYSTEMS.items() if h["ci"] != "none")
+# These files are part of the Comin systemd service closure.
+COMIN_FILES = {"system/comin-acceptance.nix", "scripts/doctor.py", "scripts/comin_accept.py"}
 # Explicit exclusions only. Shared inputs, workflows and unfamiliar paths build all.
 LOCAL_DIRS = (
     "docs/", "skills/", "hosts/desktop/", "hosts/laptop/", "checks/",
     "config/emacs/", "config/honk/", "config/themes/", "config/wallpapers/", "config/wlogout/",
 )
 LOCAL_FILES = {
-    "AGENTS.md", "Readme.org", "agents.org", "scripts/doctor.py",
+    "AGENTS.md", "Readme.org", "agents.org", "scripts/ci_checks.py",
     "scripts/delivery.py", ".github/pull_request_template.md", "scripts/rollout.py", "scripts/rollout-worker.sh",
     "config/chromium.nix", "config/clipboard-history.nix", "config/desktop-home.nix",
     "config/fcitx.nix", "config/firefox.nix", "config/gnupg.nix", "config/hermes.nix",
@@ -31,6 +33,8 @@ LOCAL_FILES = {
 
 
 def affects(path, host):
+    if path in COMIN_FILES:
+        return SYSTEMS[host]["useComin"]
     if path in LOCAL_FILES or path.startswith(LOCAL_DIRS):
         return False
     if path.startswith("scripts/test_") and path.endswith(".py"):

@@ -235,10 +235,12 @@ def comin_target(host, current):
         built = generation["eval_status"] == "evaluated" and generation["build_status"] == "built"
         matches = current is not None and generation["out_path"] == str(current)
         deployed = status["deployer"]["deployment"]["status"] == "done"
+        fetched = (status.get("fetcher") or {}).get("git_repository_status") or {}
         suspended = status["deployer"]["is_suspended"]
         if not isinstance(suspended, bool):
             raise ValueError
-    except (ValueError, KeyError, TypeError):
+        latest = fetched.get("selected_commit_id") == commit
+    except (ValueError, KeyError, TypeError, AttributeError):
         report("Comin target", "无法确认本机 Comin 目标", False)
         return
     note = f"选中提交 {commit[:12]}"
@@ -254,7 +256,7 @@ def comin_target(host, current):
         note += " · 部署未成功完成"
     report("Comin target", note, branch_ok and not suspended and built and deployed and matches,
            selectedCommit=commit, matchesBranch=branch_ok, built=built, deploymentDone=deployed,
-           matchesCurrent=matches, suspended=suspended)
+           matchesCurrent=matches, suspended=suspended, matchesFetched=latest)
 
 
 def listener_sockets():
@@ -439,14 +441,19 @@ def revisions():
     return {"head": head, "running": current, "sameRevision": head == current if head and current else None}
 
 
-def snapshot(host):
-    spec = local_spec(host)
+def collect(check, *args):
     records = {}
     token = _records.set(records)
     try:
-        main(host)
+        check(*args)
     finally:
         _records.reset(token)
+    return records
+
+
+def snapshot(host):
+    spec = local_spec(host)
+    records = collect(main, host)
     required = required_units(spec)
     unavailable = [name for name in required
                    if records.get(name, {}).get("active") != "active" or not records[name].get("loaded")]
