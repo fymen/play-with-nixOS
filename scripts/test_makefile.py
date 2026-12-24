@@ -131,6 +131,12 @@ class HostSelectionTests(unittest.TestCase):
             else:
                 self.assertIn("scripts/ci_checks.py", args)
 
+    def test_weekly_commands_are_isolated_read_only_entry_points(self):
+        for goal in ("weekly", "weekly-verify"):
+            self.make(goal, "install", fails=True)
+            self.assertEqual(self.make(goal, CREATE="1", PUBLISH="1"),
+                             ["python3", "-I", "-B", "scripts/weekly.py", goal])
+
     def test_rollout_requires_reviewed_paths_and_explicit_local_target(self):
         params = ("HOST=desktop", "TARGET=new", "RESTORE=old")
         self.make("rollout-test", HOST="desktop", TARGET="new", RESTORE="old", fails=True)
