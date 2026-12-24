@@ -371,7 +371,6 @@ in
     editors = {
       emacs.enable = true;
       emacs.personal.enable = false;
-      emacs.service.enable = true;
     };
 
     misc.enable = true;

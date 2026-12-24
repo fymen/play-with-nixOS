@@ -20,16 +20,6 @@ in {
         Enable emacs configuration.
       '';
     };
-    service = {
-      enable = mkOption {
-        type = types.bool;
-        default = false;
-        description = ''
-          Enable systemd user service for Emacs.
-        '';
-      };
-    };
-
     personal = rec {
       enable = mkOption {
         type = types.bool;
@@ -57,11 +47,18 @@ in {
     home.file.".emacs.d/emacs.org".source = ./emacs.org;
     home.file.".emacs.d/elfeed.org".source = ./elfeed.org;
 
-    services.emacs = mkIf cfg.service.enable {
-      enable = true;
-      package = config.programs.emacs.package;
-      startWithUserSession = "graphical";
-    };
+    # The upstream client launchers start a daemon when no server is running.
+    xdg.dataFile = genAttrs [
+      "applications/emacsclient.desktop"
+      "applications/emacsclient-mail.desktop"
+    ] (_: {
+      text = ''
+        [Desktop Entry]
+        Type=Application
+        Name=Emacs Client
+        Hidden=true
+      '';
+    });
 
     home.activation = mkIf cfg.personal.enable {
       installPersonalEmacsConfig = hm.dag.entryAfter ["writeBoundary"] ''
@@ -98,13 +95,13 @@ in {
       emacs-all-the-icons-fonts
 
       (pkgs.writeShellScriptBin "espad" ''
-        emacsclient --alternate-editor='false' --no-wait --create-frame --frame-parameters='(quote (name . "scratchpad"))'
+        exec ${lib.getExe config.programs.emacs.package} --name scratchpad "$@"
       '')
     ];
 
     home.shellAliases = {
-      ee = "emacsclient -t";
-      ec = "emacsclient -c";
+      ee = "emacs -nw";
+      ec = "emacs";
     };
   };
 }
