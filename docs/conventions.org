@@ -1,0 +1,16 @@
+#+TITLE: 仓库代码约定
+
+* 系统与用户模块
+
+- Nix 使用两空格缩进，文件名用描述性的短横线形式。优先复用 modules.editors.emacs、drivers.nvidia 等已有选项命名空间。共享模块使用 mkEnableOption、mkOption 和 cfg，按需用 mkIf 和 mkDefault。
+- 新包先核对 flake.lock 锁定版本和目标平台。遵循已有 nixpkgs.follows 选择。只更新任务涉及的输入并检查锁文件差异。
+- 系统服务使用 NixOS 的 serviceConfig、wantedBy。用户服务使用 Home Manager 的 Service、Install。图形会话服务可复用 [[file:../config/session-service.nix][session-service.nix]]。用户激活钩子用 lib.hm.dag.entryAfter 声明顺序。
+- 桌面用户常用 Python 库放在 hosts/desktop/home.nix 的 python3.withPackages 中。项目专用依赖优先使用自己的开发 shell 或依赖文件。避免向受管环境直接 pip 安装。
+- 只改主题时优先跟踪 [[file:decisions/0002-theme-system.org][语义颜色和用户层设置]]，避免引入大型重建。
+
+* 脚本与验证
+
+- 用 Nix 包装器注入可执行文件和依赖。Nix 缩进字符串中需要保留给 shell 的变量使用 =''${name}= 。保留 shell 严格模式，正确处理引号与参数边界。
+- Python 外部调用设超时，状态写入先写临时文件再替换，凭证使用私有权限。多文件更新考虑锁、失败回滚和一致性校验。定时任务保持幂等，只在外部操作成功后记录已交付。
+- 微信登录助手通过 asyncio.run 接入异步适配器。测试替换 HTTP、模型、命令和登录等外部边界，不执行真实消息发送或修改个人状态。
+- 按任务范围组织提交，使用 Conventional Commits。不要把重构、主机行为变化和无关格式化混在一起。提交前确认已获授权并审查暂存差异。

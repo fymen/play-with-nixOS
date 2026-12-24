@@ -1,0 +1,14 @@
+#+TITLE: ADR 0003 家庭出口保持可用，实时策略由 Doona 管理
+#+DATE: 2026-12-24
+
+* 背景
+desktop 同时承担日常工作站和家庭 Tailscale 出口。屏幕关闭后仍需服务其他设备。
+
+* 决策
+[[file:../../hosts/desktop/home.nix][桌面配置]]保留空闲不挂起。[[file:../../hosts/desktop/honk.nix][系统服务]]负责 Honk 生命周期及出口 DNS 监听。
+Doona 管理实时 DNS、路由、订阅和节点。仓库保存脱敏规则快照，激活系统不会自动恢复快照。
+laptop 由单独的 [[file:../../scripts/tailscale_exit_failover.py][出口回退服务]]处理失联和恢复。
+
+* 取舍与验收
+系统切换无法单独恢复实时策略。检查挂起选项、服务声明和规则顺序，运行模拟故障与快照测试。
+节点、登录凭证和在线连通性须在相应授权下单独验证。操作边界见 [[file:../../Readme.org::*Desktop Honk rules][Honk 说明]]。

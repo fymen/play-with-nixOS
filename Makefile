@@ -2,7 +2,16 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-HOSTS := desktop laptop vps oracle-vps racknerd-vps 104-vps
+include $(dir $(lastword $(MAKEFILE_LIST)))inventory/hosts.mk
+
+maintenance_goals := inspect impact lint unit cost verify
+ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
+ifneq ($(words $(MAKECMDGOALS)),1)
+$(error Run maintenance checks separately from other goals)
+endif
+override export MAINT_FORMAT := $(or $(value FORMAT),text)
+override export MAINT_CACHE := $(or $(value CACHE),0)
+endif
 relay_goals := user-list user-add user-rotate user-remove user-export
 ifneq ($(filter $(relay_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
@@ -46,12 +55,13 @@ ifneq ($(origin DEPLOY_HOST),undefined)
 override DEPLOY_HOST := $(value DEPLOY_HOST)
 endif
 override BUILD_HOST := $(value BUILD_HOST)
-LOCAL_HOST := $(patsubst vivobook-nixos,laptop,$(shell hostname))
+local_name := $(shell hostname)
+LOCAL_HOST := $(or $(local.$(local_name)),$(local_name))
 ifeq ($(remote_goals),)
 HOST ?= $(LOCAL_HOST)
 endif
 
-ifneq ($(filter eval build check-host doctor debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
+ifneq ($(filter verify cost eval build check-host doctor debug test install boot deploy test_deploy plan,$(MAKECMDGOALS)),)
 ifneq ($(words $(HOST)),1)
 $(error Specify exactly one HOST explicitly)
 endif
@@ -75,20 +85,11 @@ endif
 endif
 
 ifneq ($(remote_goals),)
-default.laptop := oscar@192.168.1.7
-default.oracle-vps := root@oracle-vps
-default.racknerd-vps := root@racknerd-vps
-default.104-vps := root@104-vps
 DEPLOY_HOST ?= $(default.$(HOST))
-DEPLOY_ELEVATION := $(if $(filter laptop,$(HOST)),--ask-sudo-password)
+DEPLOY_ELEVATION := $(elevation.$(HOST))
 
 # Compare known aliases and addresses without opening an SSH connection.
 # Custom SSH destinations are allowed when no other host claims them.
-aliases.laptop := vivobook-nixos mylaptop 192.168.1.7 100.85.105.99
-aliases.vps := 47.79.20.252
-aliases.oracle-vps := 130.162.149.210
-aliases.racknerd-vps := racknerd-vps-via-104 23.238.90.9 2607:9d00:2000:307::45ce:7c0c 2607:9d00:2000:0307::45ce:7c0c
-aliases.104-vps := raksmart-vps 104-vps-oscar 104.233.232.14 100.81.103.90
 ssh_name = $(shell endpoint='$(subst ','"'"',$(1))'; \
   pattern='^([a-zA-Z0-9_.][a-zA-Z0-9_.-]*@)?([a-zA-Z0-9_][a-zA-Z0-9_.-]*|[0-9a-fA-F:]*:[0-9a-fA-F:]+|\[[0-9a-fA-F:]+\])$$'; \
   if [[ $$endpoint =~ $$pattern ]]; then name=$${endpoint#*@}; name=$${name%.}; printf '%s' "$${name,,}"; fi)
@@ -115,10 +116,24 @@ deploy_command = nixos-rebuild $(if $(filter test_deploy,$@),test,switch) \
   $(BUILD_HOST_FLAGS) $(DEPLOY_ELEVATION) --verbose
 endif
 
+.PHONY: $(maintenance_goals)
+inspect impact lint unit:
+	@python3 -B scripts/maintenance.py '$@'
+
+verify cost:
+	@python3 -B scripts/maintenance.py '$@' '$(HOST)'
+
+empty :=
+space := $(empty) $(empty)
 help:
 	@printf '%s\n' \
-	  'Usage: make <target> [HOST=desktop|laptop|vps|oracle-vps|racknerd-vps|104-vps]' \
+	  'Usage: make <target> [HOST=$(subst $(space),|,$(HOSTS))]' \
 	  '  help / all       Show this help (default; no system changes)' \
+	  '  inspect / impact Show inventory or affected hosts for current Git changes' \
+	  '  lint / unit      Check syntax and inventory or run offline Python tests' \
+	  '  cost             Preview HOST build plan (offline, CACHE=1 queries caches)' \
+	  '  verify           Lint, run offline tests and evaluate HOST without building' \
+	  'Use FORMAT=json with these six maintenance commands for machine-readable output.' \
 	  '  user-list / user-add NAME=... / user-rotate USER=client-N / user-remove USER=client-N' \
 	  '  user-export USER=client-N|all [OUTPUT=...]  Export private VLESS links and QR codes' \
 	  '  User commands require HOST=104-vps or HOST=racknerd-vps. Local only, never deploy.' \

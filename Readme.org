@@ -1,6 +1,26 @@
-Personal NixOS configuration.
+#+TITLE: Personal NixOS configuration
 
 Try to keep it straight and simple.
+
+* Maintenance quick start
+
+See the [[file:agents.org][maintenance index]], [[file:docs/hosts.org][host inventory]] and [[file:docs/testing.org][verification guide]].
+Run one command at a time from the repository root. These commands do not activate a system.
+
+#+begin_src sh
+make inspect                       # Host capabilities and release modes
+make impact                        # Tracked and untracked changes relative to HEAD
+make lint                          # Inventory consistency and syntax
+make unit                          # Offline Python tests
+make verify HOST=desktop FORMAT=json
+make cost HOST=desktop             # Offline Nix dry run, no software build
+#+end_src
+
+All six commands accept =FORMAT=json=. Offline cost assumes no substitutes.
+Use =CACHE=1= with cost to query configured caches when network access is appropriate.
+See [[file:docs/deployment.org][deployment]] and [[file:docs/recovery.org][recovery]] before any activation.
+
+* Build and administration
 
 =make= shows help without changing the system. Local targets use the hostname
 by default, mapping =vivobook-nixos= to =laptop=. Use =make build HOST=desktop=
@@ -117,33 +137,27 @@ alone need no VPS builds. Shared or unfamiliar paths trigger all four.
 =vps= only uses the cache and compares against the previous master revision.
 Run the VPS workflow manually on master for a full rebuild after a missed cache
 run. This workflow can advance all three deployment branches.
+Oracle and RackNerd use Comin. The 104 VPS still requires manual activation.
+
+* Laptop exit selection
 
 The laptop restores the desktop exit after 30 seconds of recovery only if
 the running service deselected it after 60 seconds of failure. A service
 restart preserves direct mode. Selecting direct mode again during automatic
 fallback leaves no observable change in Tailscale preferences.
 
-* Some features
-Some modules that I used in this profile.
-|                      | wayland                | Xorg             |
-|----------------------+------------------------+------------------|
-| Window manager       | hyprland               | i3               |
-| Display manager      | greetd+tuigreet        | gdm              |
-| Emulator             | Kitty + tmux           |                  |
-| Bar                  | waybar                 | i3bar + i3blocks |
-| Application launcher | tofi                   | j4-dmenu-desktop |
-| Screenshot           | grim + slurp + wl-copy | flameshot        |
-| Screen locker        | swaylock-effects       |                  |
-| Logout               | waylogout              |                  |
-| Eye protection       | wlsunset               |                  |
+* Desktop environments
+
+Desktop uses Hyprland, greetd, Waybar, Rofi, Hyprlock and a custom Emacs package.
+Laptop uses Plasma 6, SDDM and emacs-nox. Check =make inspect= before changing shared modules.
 
 I use Emacs as my primarily text Editor. I have used it for many years, and have developed my own personalized style for it. I find it difficult to switch to other text editors such as doom Emacs, Neovim or Vscode because I feel most comfortable with my vanilla Emacs.
 
-I manage my Emacs configuration by [[https://github.com/nix-community/emacs-overlay][Emacs overlay]] now, it is not bad for now. The literal configure file is [[file:home/modules/emacs/emacs.org][emacs.org]]. There are also [[https://fengmao.netlify.app/build-extra-emacs-packages-by-nix/][some tips]] on moving Emacs configuration to Nix.
+I manage my Emacs configuration by [[https://github.com/nix-community/emacs-overlay][Emacs overlay]] now, it is not bad for now. The literal configure file is [[file:config/emacs/emacs.org][emacs.org]]. There are also [[https://fengmao.netlify.app/build-extra-emacs-packages-by-nix/][some tips]] on moving Emacs configuration to Nix.
 
 Emacs is a handy tool that you can do almost everything in it. So I don't invest too much on other tools, although some of them are really cool.
 
-Other useful tools:
+Other useful tools (personal notes, availability varies by host)
 | Tools        | Specification                                        |
 |--------------+------------------------------------------------------|
 | mpv          | Media player                                         |
@@ -190,13 +204,10 @@ https://github.com/shaunsingh/nix-darwin-dotfiles
 
 https://github.com/HirschBerge/Public-dots
 
-*  VPS deploy
-Deploy  ssh public key to server:
-#+begin_src shell
-ssh-copy-id -i  ~/.ssh/id_ed25519.pub root@server
-#+end_src
+* VPS installation
 
-Login to server and replace host system with Nixos by [[https://github.com/elitak/nixos-infect][nix-infest]]:
-#+begin_src sh
-  curl https://raw.githubusercontent.com/elitak/nixos-infect/master/nixos-infect | NIX_CHANNEL=nixos-25.05 bash -x
-#+end_src
+For existing systems, follow the [[file:docs/deployment.org][deployment guide]].
+For a new or replacement machine, first review the target-specific disk plan,
+backup, rescue access and pinned installer source. See [[file:docs/recovery.org][recovery]] and
+the [[file:hosts/104-vps/README.md][104 VPS installation notes]]. The old nixos-infect
+bootstrap procedure for the 25.05 channel is historical.

@@ -1,0 +1,26 @@
+#+TITLE: 主机清单与依赖
+
+* 如何读取清单
+
+运行 =make inspect= 生成当前主机表。=make inspect FORMAT=json= 同时给出平台和关键服务名，适合自动化读取。
+[[file:../inventory/hosts.json][hosts.json]] 保存公开元数据。username 是 Flake 传给模块的用户名，可能不同于 SSH 目标用户。
+useHomeManager、useStylix、useAgenix、useComin、allowSystemSubstitutes 是组合开关。
+desktop、criticalServices 是维护信息，verify 会检查列出的系统服务是否有定义，不查询运行状态。
+
+ci 取 none、cache、publish。后两者进入 VPS 构建矩阵，只有 publish 推进部署分支。
+是否由 Comin 自动激活由 useComin 单独决定。deployTarget 缺省时远程操作需显式传 DEPLOY_HOST。
+localName 映射本机 hostname，aliases 用于离线目标归属预检。清单不包含凭证。
+
+* 容易遗漏的依赖
+
+- desktop 使用 Hyprland、Stylix 及定制 Emacs。laptop 使用 Plasma 6、SDDM 和 emacs-nox，两者共用部分 shell 和 Git 配置。
+- [[file:../hosts/oracle-vps/home.nix][Oracle 用户配置]]导入 [[file:../hosts/vps/home.nix][基础 VPS 用户配置]]。
+- [[file:../hosts/desktop/home.nix][desktop]] 读取 RackNerd 的 cloudflare.json，[[file:../hosts/desktop/yamabiko.nix][Yamabiko]] 还引用 RackNerd 与 Oracle 的 Tsubasa 密文。
+- 104 和 RackNerd 共用 [[file:../system/relay-monitor/default.nix][中继监控模块]]，两者的服务名和端口由主机提供。
+
+* 修改清单或新增主机
+
+1. 在 hosts/<host>/ 中准备 configuration.nix 和本机硬件信息。启用 Home Manager 时增加 home.nix。保持已有机器的硬件标识和 stateVersion。
+2. 更新 JSON。新主机先明确缓存与分支发布策略，检查 SSH 默认目标和别名是否唯一。发布名单还受 [[file:../.github/workflows/vps-cache.yml][工作流]]的独立允许列表约束。
+3. 在仓库根目录运行 =python3 -B scripts/inventory.py= 预览。确认后用 =python3 -B scripts/inventory.py > inventory/hosts.mk= 同步 Make 表并审查差异。
+4. 运行 =make lint= 与 =make unit= ，更新跨主机依赖和对应测试。对受影响主机分别执行 verify 并检查 make plan。Git Flake 所需的新文件必须在其源树中可见。

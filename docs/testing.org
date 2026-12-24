@@ -1,0 +1,39 @@
+#+TITLE: 验证与构建成本
+
+* 日常检查
+
+从仓库根目录逐条执行。六个维护目标均可带 =FORMAT=json= ，成功返回 0，失败返回非零。
+标准输出供程序读取，子命令诊断写到标准错误。脚本依赖 Git、GNU Make、Bash、Python 3 和 Nix。
+不要将维护目标和其他目标放在同一条 make 命令中。
+
+| 命令 | 执行内容与限制 |
+|------+----------------|
+| =make inspect= | 生成清单摘要，不读取私有输入或连接远端 |
+| =make impact= | 相对 HEAD 合并暂存、未暂存和未忽略的新文件。重命名两端分别处理 |
+| =make lint= | 检查主机目录、Make 表同步、Nix 解析、Python AST 和 Bash 语法 |
+| =make unit= | 临时 HOME 下运行 scripts/test_*.py，不调用实际服务 |
+| =make cost HOST=desktop= | Nix dry-run，默认离线。仅获取计划，不构建或建立 result 链接 |
+| =make verify HOST=desktop= | 顺序运行 lint、unit、离线系统求值和关键服务声明检查。失败即停 |
+
+impact 是基于路径的保守建议。新依赖需更新 [[file:../scripts/maintenance.py][affected]] 及测试，未知路径默认全选。它不比较已经提交到 HEAD 的历史，也不会取代 CI 按远端分支计算的矩阵。
+Git 未跟踪的文件可被影响分析和语法检查发现，却可能不进入 Flake。核对 =git status --short= 。
+
+* 成本预览
+
+默认离线模式禁用替代源，buildCount 会包含可从缓存获取但本机尚未实现的派生，download 为本次离线计划值。
+允许访问已配置的缓存时使用 =make cost HOST=desktop CACHE=1 FORMAT=json= 。这会查询缓存或获取求值所需的锁定输入，仍使用 --dry-run。
+检查 buildCount、fetchCount、download、derivations 和 heavyCandidates。最后一项仅按名字提示大包，
+不等于编译时长或实际缓存命中率。无解析依据的下载量标为 unknown。Nix 输出格式与计数无法核对时检查失败。
+这些预览禁止求值期间的构建，不更新 flake.lock。
+
+* 如何解释验证结果
+
+verify 的 lint、unit、evaluation 分别给出状态和结果。integration、build 和 activation 标为 not_run。
+evaluationResult 是当前主机系统的 drvPath。对纯重构应在同一工作树基线上逐台比较。
+私有输入未缓存时如实记录受阻原因。不能通过刷新锁、替换密文或执行部署来消除错误。
+
+- =make eval HOST=desktop= 只求值。=make build HOST=desktop= 构建系统。=make debug= 额外使用 nom。
+- =make check-host HOST=desktop= 构建脚本、工作流和引导配置检查，再求值一台主机。=make check= 运行 Flake 检查。两者均可能编译缺失依赖。
+- bootstrap-lint 的 Statix 只覆盖 config/misc.nix，workflow-lint 用 actionlint 检查工作流。轻量 lint 没有替代它们。
+- =make check-desktop= 另行构建桌面集成测试，包含 Lua、PolicyKit、Emacs 和中文 PDF。=make doctor= 读取本机运行状态。
+- 开发 shell 提供 Python、requests、defusedxml、Statix、Alejandra 和 GNU Make。需要时用 =nix develop --no-update-lock-file= ，它也可能构建依赖。

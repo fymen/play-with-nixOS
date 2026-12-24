@@ -1,0 +1,14 @@
+#+TITLE: ADR 0002 将桌面配色与大型软件包解耦
+#+DATE: 2026-12-24
+
+* 背景
+desktop 需要统一应用配色，也需要控制切换强调色时的构建成本。laptop 使用独立 Plasma 桌面。
+
+* 决策
+[[file:../../config/themes/default.nix][主题模块]]将 Catppuccin 调色板和 OKLCH 色阶映射为语义颜色及 Stylix Base16。
+GtkSourceView 主题放在 Home Manager 层。Emacs 颜色写入独立 early-init.el，避免随主机配色重打包共享编辑器。
+壁纸由 desktop 的 variables.nix 选择，修改壁纸时保留独立的主题选择。
+
+* 取舍与验收
+部分应用需要单独维护样式。检查生成的颜色、主题模板和 desktop 的构建计划。
+若任务要求检查实际界面，另行确认会话已加载对应代。不要从编译结果推断显示效果。

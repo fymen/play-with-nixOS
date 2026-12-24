@@ -5,11 +5,11 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 # NixOS 与 Home Manager 配置
 
-从仓库根目录执行命令。涉及配置归属或主机组合时查 `flake.nix` 和对应 imports，需要架构背景时查 `agents.org`。文档与实现不一致时，以实现为准。检查已有 diff，保留用户正在进行的修改。
+从仓库根目录执行命令。先运行 `make inspect` 和 `make impact`，再查 `inventory/hosts.json`、`flake.nix` 和对应 imports，需要架构背景时查 `agents.org`。文档与实现不一致时，以实现为准。检查已有 diff，保留用户正在进行的修改。
 
 ## 确定配置归属
 
-- `flake.nix` 的 `hosts` 和 `mkHost` 决定主机能力。当前 `desktop`、`laptop` 使用用户 `oscar`，启用 Home Manager、Stylix、agenix；`vps` 使用 `hildar`，仅启用 Home Manager。
+- `mkHost` 读取清单中的能力开关。desktop 使用 Hyprland 和 Stylix，laptop 使用 Plasma 6，没有启用 Stylix。服务器分别核实 Home Manager、agenix 和 Comin。
 - 系统服务、启动、网络和系统软件包：`hosts/<host>/configuration.nix`，或其导入的 `system/*.nix`、`modules/*.nix`。
 - 用户软件包和应用设置：`hosts/<host>/home.nix`，共享应用模块放在 `config/`。创建模块后要接入实际 imports，不能只创建文件。
 - `system/`、`modules/`、`config/` 的文件不会自动导入；先查调用方，确认影响范围。桌面模块可能依赖 `hosts/<host>/variables.nix`，不能直接导入缺少这些变量的 VPS。
@@ -25,7 +25,7 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 新增输入时，检查是否需要沿用现有 `inputs.<name>.inputs.nixpkgs.follows` 模式，并只更新任务涉及的输入。修改后检查 `flake.lock` 的 diff，避免顺带刷新其他依赖。
 
-`mysecrets` 是私有 SSH 输入，`flake = false`。agenix 引用在 `hosts/<host>/secrets/default.nix`。保持秘密为加密文件引用，不将解密内容放进仓库或诊断输出。私有输入不可访问时，报告具体受阻步骤，不用占位 secrets 替换真实配置。
+`mysecrets` 是私有 SSH 输入，`flake = false`。agenix 引用见对应主机的配置和 secrets 目录，部分密文直接随本仓库管理。保持秘密为加密文件引用，不将解密内容放进仓库或诊断输出。私有输入不可访问时，报告具体受阻步骤，不用占位 secrets 替换真实配置。
 
 ### Nix 搜包简报
 
@@ -35,7 +35,7 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 
 ## 新增主机
 
-在 `hosts/<name>/` 创建所需配置，向 `flake.nix` 的 `hosts` 增加条目。只在启用 Home Manager 时添加并接入 `home.nix`；只有导入桌面模块时才需要相应 `variables.nix`。硬件配置来自目标机器或用户提供的信息，不复制其他主机的磁盘 UUID、显卡总线 ID 或网络设置。
+在 `hosts/<name>/` 创建所需配置，按 [主机指南](../../docs/hosts.org) 更新清单、重新生成 Make 表并验证发布范围。只在启用 Home Manager 时添加并接入 `home.nix`；只有导入桌面模块时才需要相应 `variables.nix`。硬件配置来自目标机器或用户提供的信息，不复制其他主机的磁盘 UUID、显卡总线 ID 或网络设置。
 
 ## 验证与激活
 
@@ -51,7 +51,7 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 - `make clean`、`make cleanup`：清理历史或 store，不激活，会减少可回滚代数。
 - 本地目标未指定 `HOST` 时使用本机对应的 flake 名。普通验证和激活目标均禁止自动更新锁文件。
 
-普通配置修改先使用不激活、不更新锁文件的命令。以下以 `desktop` 为例，替换成目标主机：
+普通修改先用 `make verify HOST=desktop` 和 `make cost HOST=desktop`，按任务范围选择主机。若需直接求值或实际构建，可分别使用以下命令。
 
 ```sh
 nix eval --no-update-lock-file .#nixosConfigurations.desktop.config.system.build.toplevel.drvPath

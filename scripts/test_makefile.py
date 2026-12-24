@@ -80,6 +80,16 @@ class HostSelectionTests(unittest.TestCase):
             with self.subTest(goal=goal):
                 self.make(goal, "plan", "HOST=laptop", fails=True)
 
+    def test_maintenance_commands_are_standalone_and_validate_hosts(self):
+        for goal in ("inspect", "impact", "lint", "unit", "cost", "verify"):
+            with self.subTest(goal=goal):
+                self.make(goal, "install", fails=True)
+                args = self.make(goal, "HOST=laptop")
+                self.assertIn("scripts/maintenance.py", args)
+                if goal in ("cost", "verify"):
+                    self.assertEqual(args[-1], "laptop")
+                    self.make(goal, "HOST=unknown", fails=True)
+
     def test_doctor_only_inspects_the_local_host(self):
         self.assertEqual(self.make("doctor"), ["python3", "-I", "-B", "scripts/doctor.py", "desktop"])
         self.assertEqual(self.make("doctor", TEST_HOSTNAME="vivobook-nixos")[-1], "laptop")

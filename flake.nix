@@ -58,61 +58,12 @@
 
   outputs = { nixpkgs, home-manager, ... } @inputs:
     let
-      # Host configurations
-      hosts = {
-        desktop = {
-          system = "x86_64-linux";
-          username = "oscar";
-          useHomeManager = true;
-          useStylix = true;
-          useAgenix = true;
-        };
-        laptop = {
-          system = "x86_64-linux";
-          username = "oscar";
-          useHomeManager = true;
-          useStylix = false;
-          useAgenix = true;
-        };
-        vps = {
-          system = "x86_64-linux";
-          username = "hildar";
-          useHomeManager = true;
-          useStylix = false;
-          useAgenix = false;
-          allowSystemSubstitutes = true;
-        };
-        oracle-vps = {
-          system = "x86_64-linux";
-          username = "oscar";
-          useHomeManager = true;
-          useStylix = false;
-          useAgenix = true;
-          allowSystemSubstitutes = true;
-          useComin = true;
-        };
-        racknerd-vps = {
-          system = "x86_64-linux";
-          username = "oscar";
-          useHomeManager = false;
-          useStylix = false;
-          useAgenix = true;
-          allowSystemSubstitutes = true;
-          useComin = true;
-        };
-        "104-vps" = {
-          system = "x86_64-linux";
-          username = "root";
-          useHomeManager = false;
-          useStylix = false;
-          useAgenix = true;
-          allowSystemSubstitutes = true;
-          useComin = false;
-        };
-      };
-
-      # Helper function to create NixOS configuration
-      mkHost = hostname: { system, username, useHomeManager, useStylix, useAgenix, allowSystemSubstitutes ? false, useComin ? false }:
+      # Share non-secret host metadata with the offline planner and Make.
+      hosts = builtins.fromJSON (builtins.readFile ./inventory/hosts.json);
+      mkHost = hostname: {
+        system, username, useHomeManager, useStylix, useAgenix,
+        allowSystemSubstitutes, useComin, ...
+      }:
         nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = {
@@ -215,12 +166,18 @@
         in
         pkgs.runCommand "offline-script-tests" {
           nativeBuildInputs = [ python pkgs.gnumake ];
-          REPO_MAKEFILE = ./Makefile;
           RELAY_MONITOR = ./system/relay-monitor/monitor.py;
         } ''
           export PYTHONDONTWRITEBYTECODE=1
           export HOME="$TMPDIR"
-          python -m unittest discover -s ${./scripts} -p 'test_*.py'
+          # Mirror only the public files used by the offline test suite.
+          # Keep the checkout distinct from TMPDIR for private export tests.
+          mkdir checkout
+          cd checkout
+          cp -r ${./scripts} scripts
+          ln -s ${./inventory} inventory
+          ln -s ${./Makefile} Makefile
+          python -m unittest discover -s scripts -p 'test_*.py'
           touch "$out"
         '';
 

@@ -1,0 +1,32 @@
+#+TITLE: 部署前检查与验收
+
+* 先确认动作
+
+=make= 显示帮助。传入明确的 HOST，核对 [[file:../Makefile][实际配方]]和 =make inspect= 结果。
+在授权前只做预检。每次只选一个激活动作，先用 make -n 查看最终命令，检查外部 REBUILD_ACTION 等变量是否改变动作。
+
+| 目标 | 作用 |
+|------+------|
+| test | 本机临时激活，改变正在运行的系统 |
+| boot | 准备下一次启动，保留当前运行系统 |
+| install | 本机永久切换 |
+| plan | 展示远程永久切换命令，不连接 SSH |
+| test_deploy | 远程临时激活 |
+| deploy | 远程永久切换 |
+
+本机默认匹配 hostname，Vivobook 的映射由清单生成。ALLOW_HOST_MISMATCH 只用于有意的系统迁移。
+远程操作显式指定 HOST。=make plan HOST=oracle-vps= 展示配置、目标和构建端。
+desktop 与 vps 需要显式 DEPLOY_HOST。空值或 localhost 的 BUILD_HOST 表示本地构建。
+自定义 SSH 别名、IPv6 等价表示和实际主机身份仍需独立核对。plan 只做离线预检。
+
+* CI 路径
+
+[[file:../.github/workflows/ci.yml][公开检查]]在 PR 运行，master 推送由 [[file:../.github/workflows/vps-cache.yml][VPS 工作流]]复用。
+[[file:../scripts/vps_plan.py][计划脚本]]依据清单选择矩阵。cache 比较上一次 master 修订，publish 比较各自 deploy/<host>。
+手动运行或缺少比较基线可能构建全部 VPS。缓存验证和分支推进均不能证明系统已切换。
+Oracle 与 RackNerd 使用 Comin，104 保留分支但人工激活。详见 [[file:decisions/0001-host-architecture.org][决策记录]]。
+
+* 授权后的验收
+
+保存原运行路径、默认系统代和关键服务状态。核对实际运行系统与目标输出，确认登录通道、网络和应用健康。
+配置含密文轮换时要确认服务已加载新配置。异常时停止扩大范围，按 [[file:recovery.org][恢复说明]] 处理。

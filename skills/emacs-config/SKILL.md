@@ -5,7 +5,7 @@ description: 修改或排查本仓库 config/emacs/emacs.org 中的 Org 文学�
 
 # Emacs 文学化配置
 
-主要源文件是 `config/emacs/emacs.org`，Nix 入口是 `config/emacs/default.nix`。先检查这两个文件的已有 diff，保留用户的未提交改动。`Readme.org` 中旧的 `home/modules/emacs/emacs.org` 链接不是实际入口。
+主要源文件是 `config/emacs/emacs.org`，Nix 入口是 `config/emacs/default.nix`。先检查这两个文件的已有 diff，保留用户的未提交改动。主题另由 `config/themes/emacs.org` 生成 early-init.el。
 
 ## 定位与编辑
 
@@ -17,7 +17,7 @@ description: 修改或排查本仓库 config/emacs/emacs.org 中的 Org 文学�
 
 ## 包与运行时依赖
 
-`package.nix` 使用 `pkgs.emacsWithPackagesFromUsePackage`，从 `emacs.org` 提取依赖并生成默认 init，启用 `alwaysEnsure`、`alwaysTangle` 和 `defaultInitFile`，底层是 `pkgs.emacs-pgtk`。Home Manager 模块 `default.nix` 和 flake 的 `configured-emacs` 都使用这个包。`desktop` 和 `laptop` 在系统配置中导入 emacs-overlay，并在 Home Manager 中启用 `modules.editors.emacs`。
+`package.nix` 使用 `pkgs.emacsWithPackagesFromUsePackage`，从 `emacs.org` 提取依赖并生成默认 init，启用 `alwaysEnsure`、`alwaysTangle` 和 `defaultInitFile`，底层是 `pkgs.emacs-pgtk`。Home Manager 模块 `default.nix` 和 flake 的 `configured-emacs` 都使用这个包。desktop 使用这个模块，laptop 在自己的 home.nix 使用 emacs-nox。先检查启动入口、服务开关和 emacsclient 调用方，不预设 daemon 常驻。
 
 新增 `use-package` 时，同时考虑 Nix 的声明提取和运行时的 `use-package-always-ensure`。内置或本地库可参考附近声明明确设置 `:ensure nil`；不要仅为消除 trace 而关闭无关包的安装。
 
@@ -31,7 +31,7 @@ description: 修改或排查本仓库 config/emacs/emacs.org 中的 Org 文学�
 
 1. 对修改过的有效 Lisp 块检查括号、字符串和 reader 语法。可用 `emacs --batch -Q` 配合 Org 解析和 `check-parens`/`read`；跨块构成的表达式应按 tangle 顺序组合检查。
 2. 需要检查生成内容时，在临时目录中处理副本，并检查所有 tangle 目标，避免写入真实用户配置。不要为了检查语法执行整份 init，也不要执行其他 Babel 代码块。
-3. 改动包或 Nix 集成时，求值或构建实际使用该模块的主机，例如：
+3. 修改包或 Nix 集成时先执行 `make verify HOST=desktop` 和 `make cost HOST=desktop`。需要系统构建时可执行以下命令。
 
    ```sh
    nix build --no-update-lock-file --no-link .#nixosConfigurations.desktop.config.system.build.toplevel

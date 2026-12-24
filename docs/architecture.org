@@ -1,0 +1,30 @@
+#+TITLE: 配置从哪里进入系统
+
+* 主机组合
+
+[[file:../flake.nix][flake.nix]] 从 [[file:../inventory/hosts.json][公开清单]] 读取主机记录，使用 builtins.mapAttrs 和 mkHost 生成 nixosConfigurations。
+每台机器都导入 =hosts/<host>/configuration.nix= 。Home Manager、Stylix、agenix、Comin 和系统缓存替代分别按开关接入。
+NixOS 的 specialArgs 提供 system、inputs、username、host。Home Manager 与系统共用 pkgs 和 overlays，
+extraSpecialArgs 提供 inputs、username、host。需要平台时用 =pkgs.stdenv.hostPlatform.system= 。
+
+| 层 | 入口 | 责任 |
+|----+------+------|
+| 主机 | hosts/<host>/ | 硬件、身份、服务选择、主机专用参数 |
+| 系统模块 | system/ 和 modules/ | NixOS 服务、驱动、可复用选项 |
+| 用户模块 | hosts/<host>/home.nix 和 config/ | 用户包、应用、桌面、用户服务 |
+| 软件包 | packages/ | 源码版本、校验、依赖和可执行文件 |
+| 验证 | checks/ 和 scripts/test_*.py | 离线测试、生成物检查 |
+| 运维 | Makefile、scripts/、.github/workflows/ | 本地预检、构建和发布 |
+
+导入只表示模块参与组合。检查启用选项、mkIf 和最终值，尤其注意 mkDefault、mkForce 的优先级。
+新增文件需要明确的 imports、callPackage 或其他调用方。仓库根目录没有统一的 Node 或 Bun 构建流程。
+
+* 可变状态与运行生命周期
+
+求值产生派生，构建实现 store 输出，激活链接文件并运行钩子，随后由 systemd 管理服务。
+桌面登录后才具备部分 Wayland 和用户会话条件。排查时按此顺序确认实际失败层级。
+
+- [[file:../config/misc.nix][个人仓库引导]]由 desktop 图形会话触发。只克隆缺失目录，保留已有路径和符号链接。SSH 使用批处理、严格主机校验和私有权限，失败可在下次图形登录重试。通过 modules.misc.forgeUrl 或单独仓库选项覆盖来源。
+- [[file:../config/hermes.nix][Hermes]] 的服务定义和依赖由 Home Manager 注入，登录、会话及 OAuth 状态留在运行环境。
+- [[file:../config/emacs/package.nix][Emacs 包]]读取活动 Org 块产生依赖与 init。[[file:../config/themes/home.nix][桌面主题]]单独生成 early-init.el。只改相应的源文件。
+- Honk 由系统启动，Doona 持有实时策略。仓库快照及服务激活的边界见 [[file:decisions/0003-network-routing.org][网络决策]]。

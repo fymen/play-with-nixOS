@@ -5,9 +5,12 @@ import re
 import subprocess
 import sys
 
+import inventory
 
-DEPLOY = ("oracle-vps", "racknerd-vps", "104-vps")
-HOSTS = ("vps", *DEPLOY)
+
+SYSTEMS = inventory.load()
+DEPLOY = tuple(name for name, h in SYSTEMS.items() if h["ci"] == "publish")
+HOSTS = tuple(name for name, h in SYSTEMS.items() if h["ci"] != "none")
 # Explicit exclusions only. Shared inputs, workflows and unfamiliar paths build all.
 LOCAL_DIRS = (
     "docs/", "skills/", "hosts/desktop/", "hosts/laptop/", "checks/",
@@ -58,7 +61,7 @@ def select(before):
     for host in HOSTS:
         # A superseded run may have skipped promotion. Check each deployed
         # branch independently, including older outstanding changes.
-        base = before if host == "vps" else f"refs/remotes/origin/deploy/{host}"
+        base = before if host not in DEPLOY else f"refs/remotes/origin/deploy/{host}"
         paths = changes(base)
         if paths is None:
             return list(HOSTS)
