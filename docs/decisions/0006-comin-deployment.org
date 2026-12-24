@@ -1,0 +1,20 @@
+#+TITLE: ADR 0006 Comin 自动部署、缓存发布与部署后验收
+#+DATE: 2026-12-24
+
+* 背景
+[[file:0001-host-architecture.org][ADR 0001]]将缓存发布与主机激活分开。各台 VPS 的部署进度可能不同，只比较相邻两次 master 提交会漏掉上次未发布的改动。
+多个提交也可能生成同一系统路径，Comin 此时可以跳过切换。
+
+* 决策
+master 更新后，[[file:../../scripts/vps_plan.py][发布计划]]按主机选择比较基线。vps 仅发布缓存，基线为前一次 master 提交。
+oracle-vps、racknerd-vps 和 104-vps 各自以对应的 =deploy/<host>= 分支为基线。
+[[file:../../.github/workflows/vps-cache.yml][发布工作流]]构建受影响的系统，上传系统闭包并核对 Cachix 返回的存储路径。
+公开检查和缓存步骤通过后，复核远端 master 仍指向本次提交，再以一次原子推送推进选中的部署分支。
+
+三台主机各自用 Comin 跟踪部署分支。[[file:../../system/comin-acceptance.nix][本机定时器]]在部署后异步触发[[file:../../scripts/comin_accept.py][健康检查]]，并定期复查，覆盖跳过切换的情况。
+验收结果通过 systemd 单元状态和日志保留，失败时保留现场，不自动回滚。GitHub Actions 无需登录主机。
+
+* 取舍与验收
+分支可同时推进，主机仍各自切换。按[[file:../deployment.org][部署指南]]将最新 =accepted= 记录的提交与目标部署分支比对，
+确认 =/run/current-system= 和 Comin 管理代均匹配目标输出。传统系统代允许落后。
+本机验收要求连续两次检查通过，且提交、运行路径和关键服务重启计数保持稳定。外部连通性需另行验证。

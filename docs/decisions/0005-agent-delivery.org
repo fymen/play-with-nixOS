@@ -1,0 +1,18 @@
+#+TITLE: ADR 0005 用 Git 工作树、Draft PR 和 CI 交付独立任务
+#+DATE: 2026-12-24
+
+* 背景
+多个任务共享目录时，暂存区和未提交修改容易相互干扰。只看相对 HEAD 的差异还会漏掉任务分支上已经提交的改动。
+
+* 决策
+按[[file:0004-agent-authorization.org][ADR 0004]]确认创建范围后，从本地 =origin/master= 建立独立工作树和 =codex/<任务名>= 分支。
+[[file:../../scripts/delivery.py][交付脚本]]从共同祖先计算已提交差异，再合并暂存、未暂存及未忽略的新文件。原工作树保留原有修改。
+
+=make draft-pr= 默认离线预览。获准发布时用 =PUBLISH= 指定已审查的完整提交号。
+发布要求工作树干净、仓库地址正确，且远端 master 和任务分支分别匹配审查时的基线和提交。
+[[file:../../.github/workflows/ci.yml][PR 工作流]]以只读权限运行[[file:0007-ci-private-inputs.org][公开检查]]。创建草稿不会代为提交、推送或合并。
+
+* 取舍与验收
+独立工作树需要额外空间，清理时另行确认范围。远端可能在预检后变化，创建草稿后回读 PR 的目标分支和提交。
+在已有提交的任务分支上对照 =make impact= 与 =make review FORMAT=json= ，确认后者包含已提交差异。
+[[file:../../scripts/test_delivery.py][临时仓库测试]]验证原工作树不受影响、预览不发布、版本不符时拒绝创建草稿。

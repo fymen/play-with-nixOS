@@ -1,0 +1,19 @@
+#+TITLE: ADR 0007 公开 CI 与私有输入的安全隔离
+#+DATE: 2026-12-24
+
+* 背景
+desktop 的完整系统求值依赖私有输入 =mysecrets= 。向 PR 作业提供读取权限会让待审代码接触私有数据。
+跳过 desktop 会漏掉共享模块的回归，伪造输入又会使检查偏离真实配置。
+
+* 决策
+[[file:../../.github/workflows/ci.yml][公开 CI]]通过 =make check-public= 对六台主机执行[[file:../../checks/hosts.nix][仓库断言]]。
+[[file:../../flake.nix][Flake]]保留 desktop 的真实模块并检查 NixOS 断言，求值范围标为 =assertions= 。
+laptop 和四台 VPS 求值到系统派生，范围标为 =toplevel= 。PR 作业只读，不提供私有输入的 SSH 凭证。
+
+[[file:../security.org][凭证扫描]]使用 Gitleaks 检查工作目录，提供有效基线时还检查新增提交，覆盖提交后又删除的内容。
+命中或扫描出错都会阻止检查通过，日志只记录阶段和结果。构建成本预警仅供复核，公开环境只预览可完整求值的五台主机。
+
+* 取舍与验收
+公开检查无法覆盖 desktop 对私有输入的实际引用。合并前在已缓存真实锁定输入的可信本机运行 =make check-all= ，
+按[[file:../testing.org][验证指南]]确认六台主机均能离线求值到系统派生。缺少输入时记录受阻原因，保留原锁文件。
+扫描有漏报风险，推送前仍需检查待发布的差异和提交历史。

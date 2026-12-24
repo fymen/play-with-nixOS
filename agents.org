@@ -36,5 +36,9 @@
 - [[file:docs/decisions/0001-host-architecture.org][0001 主机清单和独立发布策略]]
 - [[file:docs/decisions/0002-theme-system.org][0002 主题与软件包解耦]]
 - [[file:docs/decisions/0003-network-routing.org][0003 家庭出口与实时策略归属]]
+- [[file:docs/decisions/0004-agent-authorization.org][0004 Agent 自动化维护与分级授权]]
+- [[file:docs/decisions/0005-agent-delivery.org][0005 用 Git 工作树、Draft PR 和 CI 交付独立任务]]
+- [[file:docs/decisions/0006-comin-deployment.org][0006 Comin 自动部署、缓存发布与部署后验收]]
+- [[file:docs/decisions/0007-ci-private-inputs.org][0007 公开 CI 与私有输入的安全隔离]]
 
 新增决策应说明背景、取舍、约束与验证方法。改变既有决策时保留历史并链接到替代记录。
