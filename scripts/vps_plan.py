@@ -25,7 +25,7 @@ LOCAL_FILES = {
     "config/v2rayn-autostart.nix", "config/voxtype.nix", "config/waybar.nix", "config/wlogout.nix",
     "system/desktop-base.nix", "system/desktop-packages.nix", "packages/honk-core.nix",
     "scripts/honk_dns.py", "scripts/honk_rules.py", "scripts/tailscale_exit_failover.py",
-    "scripts/list-hypr-bindings.nix",
+    "scripts/list-hypr-bindings.nix", "scripts/laptop-media.sh",
 }
 
 

@@ -27,7 +27,8 @@ hermes-weixin-login --home ~/.hermes --output ~/.hermes/weixin/login-new.env
 - `~/.hermes/weixin/accounts/<account_id>.json`：Hermes 自身保存的账号缓存。
 - `~/.hermes/weixin/login.env`：权限为 `0600` 的环境文件，包含账号、token 和 API URL。
 
-环境文件已存在时会在扫码前拒绝继续；重登时使用新的 `--output`，不会覆盖已有导出。
+扫码前会核对 Hermes 主目录、账号缓存和输出目录的真实路径。它们须位于 Git 工作树之外。
+已有环境文件不会被覆盖，重登时请指定新的 `--output`。
 扫码仍可能更新 Hermes 对应账号的缓存。如果导出失败，成功扫码产生的缓存仍在。
 辅助工具不修改 `.env`、`config.yaml`，也不自动安装秘密配置。
 

@@ -48,6 +48,10 @@ def write_credentials(path: Path, credentials: dict[str, str]) -> None:
         os.unlink(temporary)
 
 
+def outside_checkout(path: Path) -> bool:
+    return all(not os.path.lexists(parent / ".git") for parent in (path, *path.parents))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -69,6 +73,11 @@ def main() -> int:
     os.umask(0o077)
 
     try:
+        if not args.check and not all(outside_checkout(path.resolve()) for path in (
+            home, home / "weixin/accounts", output.parent
+        )):
+            print("Choose a Hermes home and output outside Git worktrees.", file=sys.stderr)
+            return 1
         # The adapter can initialize the Hermes home while importing its config.
         with (tempfile.TemporaryDirectory() if args.check else nullcontext(str(home))) as runtime_home:
             os.environ["HERMES_HOME"] = runtime_home

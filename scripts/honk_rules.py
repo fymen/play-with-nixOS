@@ -1,6 +1,8 @@
 """Manual Doona policy snapshots. Never persist the authenticated API response."""
 
 import argparse
+from collections import Counter
+import fcntl
 import difflib
 import hashlib
 import json
@@ -23,7 +25,7 @@ INCLUDE = re.compile(
 )
 MODE = re.compile(r"(?m)^[ \t]*l4proto\(tcp, udp\) -> [\w.-]+ # doona: outbound mode[ \t]*\n")
 AUTO = re.compile(r"(?m)^[ \t]*# \[Auto:NodeDomains\][^\n]*\n[ \t]*(qname|domain)\((full:[\w.-]+(?:, *full:[\w.-]+)*)\) -> ")
-RELAY = re.compile(r"(?m)^[ \t]*pname\(yamabiko\) && l4proto\(udp\) && dip\(([\da-fA-F.:, ]+)\) && dport\(")
+RELAY = re.compile(r"(?m)^[ \t]*pname\(yamabiko\)\s*&&\s*l4proto\(udp\)\s*&&\s*dip\(([\da-fA-F.:, ]+)\)\s*&&\s*dport\(")
 
 
 def require(ok, message):
@@ -189,15 +191,74 @@ def apply(main, text):
     raise ValueError("Reload pending; inspect Doona before retrying")
 
 
+def exceptions(route, *, ordered):
+    """Compare complete routing rules, ignoring only comments and spacing."""
+    words = []
+    for token in TOKEN.finditer(route):
+        if token.lastgroup == "comment":
+            continue
+        if token[0].startswith(("'", '"', "`")):
+            words.append(token[0])
+        else:
+            words.extend(re.findall(r"->|&&|[(),:]|(?:(?!->|&&)[^(),:\s])+", token[0]))
+    must = Counter()
+    start = 2  # routing {
+    ordinary = False
+    for i, word in enumerate(words):
+        if word != "->":
+            continue
+        if words[i+1:i+5] == ["direct", "(", "must", ")"]:
+            require(not ordered or not ordinary, "Place direct(must) exceptions before ordinary rules")
+            must[tuple(words[start:i])] += 1
+            start = i + 5
+        else:
+            ordinary = True
+            start = i + 2
+    return must
+
+
+def protect_exceptions(current, saved):
+    original = exceptions(current, ordered=False)
+    proposed = exceptions(saved, ordered=True)
+    require(not original - proposed, "Restore would remove a direct(must) exception")
+
+
 def export(paths, blocks):
     with tempfile.TemporaryDirectory(dir=paths[0].parent) as tmp:
         for p, b in zip(paths, blocks, strict=True):
             (Path(tmp)/p.name).write_text(b)
+        backups = {}
         for p in paths:
-            os.replace(Path(tmp)/p.name, p)
+            if p.exists():
+                require(p.is_file() and not p.is_symlink(), "Expected a regular snapshot")
+                backups[p] = Path(tmp) / (p.name + ".bak")
+                os.link(p, backups[p])
+        published = []
+        try:
+            for p in paths:
+                os.replace(Path(tmp)/p.name, p)
+                published.append(p)
+        except BaseException:
+            for p in reversed(published):
+                if p in backups:
+                    os.replace(backups[p], p)
+                else:
+                    p.unlink(missing_ok=True)
+            raise
 
 
 def run(command, directory):
+    if command == "migrate":
+        return run_locked(command, directory)
+    fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return run_locked(command, directory)
+    finally:
+        os.close(fd)
+
+
+def run_locked(command, directory):
     main, text = live()
     current, _, _, modes = snapshot(text)
     if command == "migrate":
@@ -207,6 +268,7 @@ def run(command, directory):
     require(not directory.is_symlink() and not any(p.is_symlink() for p in paths), "Unexpected symlink")
     if command == "export":
         validate(text)
+        exceptions(current[1], ordered=True)
         export(paths, current)
         print("Exported DNS and routing snapshots")
         return 0
@@ -217,13 +279,10 @@ def run(command, directory):
             sys.stdout.writelines(difflib.unified_diff(a.splitlines(True), b.splitlines(True),
                                                       "repo/"+name, "live/"+name))
         return int(current != saved)
+    protect_exceptions(current[1], saved[1])
     candidate = render(text, saved)
     if command == "restore":
         require(main["content"] == text and not modes, "Migrate first and switch to rule mode")
-        for line in current[1].splitlines():
-            if "direct(must)" in line:
-                require(line.strip() in {r.strip() for r in saved[1].splitlines()},
-                        "Restore would remove a direct(must) exception")
         apply(main, candidate)
     else:
         validate(text)

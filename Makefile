@@ -2,7 +2,12 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-include $(dir $(lastword $(MAKEFILE_LIST)))inventory/hosts.mk
+repo_dir := $(dir $(lastword $(MAKEFILE_LIST)))
+include $(repo_dir)inventory/hosts.mk
+
+ifneq ($(word 2,$(filter test boot install test_deploy deploy,$(MAKECMDGOALS))),)
+$(error Select one activation target per invocation)
+endif
 
 maintenance_goals := inspect impact lint unit cost verify
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
@@ -90,9 +95,8 @@ DEPLOY_ELEVATION := $(elevation.$(HOST))
 
 # Compare known aliases and addresses without opening an SSH connection.
 # Custom SSH destinations are allowed when no other host claims them.
-ssh_name = $(shell endpoint='$(subst ','"'"',$(1))'; \
-  pattern='^([a-zA-Z0-9_.][a-zA-Z0-9_.-]*@)?([a-zA-Z0-9_][a-zA-Z0-9_.-]*|[0-9a-fA-F:]*:[0-9a-fA-F:]+|\[[0-9a-fA-F:]+\])$$'; \
-  if [[ $$endpoint =~ $$pattern ]]; then name=$${endpoint#*@}; name=$${name%.}; printf '%s' "$${name,,}"; fi)
+ssh_name = $(shell bash '$(repo_dir)scripts/ssh-name.sh' '$(subst ','"'"',$(1))')
+alias_key = $(if $(findstring :,$(1)),$(call ssh_name,$(1)),$(1))
 destination := $(call ssh_name,$(DEPLOY_HOST))
 ifeq ($(destination),)
 $(error Missing or invalid DEPLOY_HOST. Provide a host or user@address for HOST=$(HOST))
@@ -101,7 +105,7 @@ other_hosts := $(filter-out $(HOST),$(HOSTS))
 ifneq ($(filter localhost 127.% ::1 [::1],$(destination)),)
 $(error Refusing a loopback DEPLOY_HOST. Use a local activation target)
 endif
-ifneq ($(filter $(foreach h,$(other_hosts),$(h) $(aliases.$(h))),$(destination)),)
+ifneq ($(filter $(foreach h,$(other_hosts),$(h) $(foreach a,$(aliases.$(h)),$(call alias_key,$(a)))),$(destination)),)
 $(error DEPLOY_HOST belongs to a different host than HOST=$(HOST))
 endif
 ifneq ($(BUILD_HOST),)
@@ -171,7 +175,7 @@ check:
 
 check-host:
 	nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.script-tests' '.#checks.x86_64-linux.bootstrap-lint' '.#checks.x86_64-linux.workflow-lint'
-	$(MAKE) eval HOST='$(HOST)'
+	nix eval --no-update-lock-file --option allow-import-from-derivation false --json '.#lib.hostChecks.$(HOST)'
 
 check-desktop:
 	nix build --no-update-lock-file --no-link -L '.#desktop-tests'
@@ -190,10 +194,8 @@ build:
 debug:
 	nix build --no-update-lock-file --no-link --show-trace --option eval-cache false '.#nixosConfigurations.$(HOST).config.system.build.toplevel' |& nom
 
-install: REBUILD_ACTION = switch
-
 test install boot:
-	sudo nixos-rebuild $(or $(REBUILD_ACTION),$@) --flake '.#$(HOST)' --no-update-lock-file
+	sudo nixos-rebuild $(if $(filter install,$@),switch,$@) --flake '.#$(HOST)' --no-update-lock-file
 
 update:
 	nix flake update

@@ -59,6 +59,27 @@ class LoginTests(unittest.TestCase):
                 login.write_credentials(output, {**self.credentials, "base_url": "http://example.com"})
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_git_checkout_refused_before_import(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            checkout = root / "repo"
+            checkout.mkdir()
+            (checkout / ".git").touch()
+            (root / "link").symlink_to(checkout, target_is_directory=True)
+            (root / "cached" / "weixin").mkdir(parents=True)
+            (root / "cached" / "weixin/accounts").symlink_to(checkout, target_is_directory=True)
+            for home, output in ((checkout / "nested", root / "out"),
+                                 (root / "cached", root / "login.env"),
+                                 (root / "safe", root / "link" / "new" / "login.env")):
+                with patch.dict(os.environ, HERMES_HOME=str(home)), patch.object(
+                    login.sys, "argv", ["login", "--output", str(output)]
+                ), patch.object(login.os, "umask"), patch.object(
+                    login.importlib, "import_module"
+                ) as importer, contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(login.main(), 1)
+                importer.assert_not_called()
+                self.assertFalse(output.exists())
+
     def test_check_has_no_login_or_file_writes(self):
         def forbidden_login(_home):
             self.fail("--check must never start QR login")

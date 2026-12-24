@@ -35,6 +35,9 @@ pkgs.runCommand "desktop-tests" {
   done < commands
 
   cp ${home.home.file.".emacs.d/emacs.org".source} emacs.org
+  cp ${home.home.file.".emacs.d/early-init.el".source} early-init.el
+  test -s early-init.el
+  export PATH="${home.programs.emacs.package}/bin:$PATH"
   timeout 120 ${home.programs.emacs.package}/bin/emacs -Q --batch -l ${./emacs.el}
   test -s example.pdf
   if grep -E 'Missing character|Overfull' example.log; then exit 1; fi

@@ -46,6 +46,9 @@ class MaintenanceTests(unittest.TestCase):
             ("hosts/oracle-vps/secrets/tsubasa.age", {"oracle-vps", "desktop"}),
             ("hosts/racknerd-vps/cloudflare.json", {"racknerd-vps", "desktop"}),
             ("hosts/laptop/media.nix", {"laptop"}),
+            ("scripts/laptop-media.sh", {"laptop"}),
+            ("checks/themes.nix", {"desktop"}),
+            ("checks/hosts.nix", set(vps_plan.SYSTEMS)),
             ("scripts/tailscale_exit_failover.py", {"laptop"}),
             ("config/themes/home.nix", {"desktop"}),
             ("config/git.nix", {"desktop", "laptop", "vps", "oracle-vps"}),
@@ -87,6 +90,25 @@ class MaintenanceTests(unittest.TestCase):
                 self.assertIn(flag, args)
             self.assertEqual(args[args.index("allow-import-from-derivation") + 1], "false")
             self.assertEqual("--offline" in args, not cache)
+
+    def test_verify_runs_scoped_host_checks_without_building(self):
+        output = StringIO()
+        payload = b'{"drv": "/nix/store/demo.drv", "checks": ["ssh", "media"]}'
+        with patch.dict(os.environ, MAINT_FORMAT="json"), patch.object(
+            sys, "argv", ["maintenance", "verify", "laptop"]
+        ), patch.object(m, "lint", return_value={}), patch.object(
+            m, "unit", return_value=1
+        ), patch.object(m, "run", return_value=subprocess.CompletedProcess([], 0, payload)) as run, \
+                redirect_stdout(output):
+            self.assertEqual(m.main(), 0)
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ["nix", "eval", "--offline"])
+        self.assertEqual(command[-1], ".#lib.hostChecks.laptop")
+        self.assertEqual(command[command.index("allow-import-from-derivation") + 1], "false")
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["hostChecks"], ["ssh", "media"])
+        self.assertEqual(result["evaluationResult"], "/nix/store/demo.drv")
+        self.assertEqual(result["activation"], "not_run")
 
     def test_verify_stops_on_failure_and_keeps_json_clean(self):
         output = StringIO()

@@ -80,6 +80,23 @@ class HostSelectionTests(unittest.TestCase):
             with self.subTest(goal=goal):
                 self.make(goal, "plan", "HOST=laptop", fails=True)
 
+    def test_action_is_fixed_and_multiple_activations_are_rejected(self):
+        for goal, action in (("test", "test"), ("install", "switch"), ("boot", "boot")):
+            for poisoned in ("switch", "test", "boot"):
+                self.assertEqual(self.make(goal, REBUILD_ACTION=poisoned)[2], action)
+                self.assertEqual(self.make(goal, "REBUILD_ACTION=" + poisoned)[2], action)
+        for a, b in (("test", "install"), ("boot", "test"),
+                     ("deploy", "test_deploy"), ("install", "deploy")):
+            self.make(a, b, "HOST=desktop", "DEPLOY_HOST=elsewhere", fails=True)
+
+    def test_equivalent_ipv6_destinations(self):
+        for endpoint in ("[2607:9d00:2000:307::45ce:7c0c]",
+                         "2607:9D00:2000:0307:0000:0:45CE:7C0C", "[0:0:0:0:0:0:0:1]",
+                         "1::2::3", "abcd:", "[::::]", "[::ffff:7f00:1]"):
+            self.make("plan", "HOST=laptop", "DEPLOY_HOST=root@" + endpoint, fails=True)
+        for endpoint in ("[2001:db8::1]", "2001:0db8::a:b:2", "2001:db8:0:0:0:0:0:1"):
+            self.assertIn("root@" + endpoint, self.make("plan", "HOST=vps", "DEPLOY_HOST=root@" + endpoint))
+
     def test_maintenance_commands_are_standalone_and_validate_hosts(self):
         for goal in ("inspect", "impact", "lint", "unit", "cost", "verify"):
             with self.subTest(goal=goal):

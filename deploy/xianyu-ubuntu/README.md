@@ -10,6 +10,14 @@ in the file and generate a unique, root-readable initial password in
 `/etc/xianyu-auto-reply/admin-password`. The initial account is `admin`.
 The database and account cookies are specific to this deployment.
 
+Use an initial password of at least 24 characters. The first startup replaces
+the factory password and disables registration and the default login hint
+in one transaction. On restore, keep the existing custom password. Verify
+that the database contains exactly one admin account and both
+`registration_enabled` and `show_default_login_info` are `false`.
+The bootstrap stops startup if these checks fail. Review a backup before
+making any changes to a restored database.
+
 ```sh
 sudo docker compose -f /opt/xianyu-auto-reply/compose.yaml up -d
 curl -fsS http://127.0.0.1:9000/health

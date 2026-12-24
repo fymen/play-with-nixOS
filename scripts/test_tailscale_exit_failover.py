@@ -21,7 +21,7 @@ class FailoverTests(unittest.TestCase):
         self.peer = {"ID": exit_node.NODE_ID, "TailscaleIPs": [exit_node.DESKTOP],
                      "ExitNodeOption": True}
         self.status = {"BackendState": "Running", "Peer": {"key": self.peer}}
-        self.prefs = {"ExitNodeID": exit_node.NODE_ID}
+        self.prefs = {"ExitNodeID": exit_node.NODE_ID, "ExitNodeAllowLANAccess": True}
         self.online = False
         self.fail_set = False
         self.switches = []
@@ -33,7 +33,8 @@ class FailoverTests(unittest.TestCase):
         if cmd[1:] == ["debug", "prefs"]:
             return subprocess.CompletedProcess(cmd, 0, json.dumps(self.prefs))
         if cmd[1:] == ["ping", "--tsmp", "--c=1", "--timeout=3s", exit_node.DESKTOP]:
-            return subprocess.CompletedProcess(cmd, int(not self.online))
+            return subprocess.CompletedProcess(cmd, int(not self.online),
+                                               "" if self.online else f'ping "{exit_node.DESKTOP}" timed out\n')
         if cmd[1] == "set":
             self.switches.append(cmd[2:])
             if not self.fail_set:
@@ -137,6 +138,32 @@ class FailoverTests(unittest.TestCase):
         self.assertEqual(self.switches, [DIRECT, DESKTOP])
         self.check(130)
         self.assertEqual(self.switches, [DIRECT, DESKTOP, DESKTOP])
+
+    def test_uncertain_probes_never_trigger_direct(self):
+        for result in (subprocess.CompletedProcess([], 2, "", "invalid flag"),
+                       subprocess.CompletedProcess([], 1, "", "daemon unavailable")):
+            self.check(0)
+            self.run_cli.side_effect = lambda cmd, **kw: result if cmd[1] == "ping" else self.cli(cmd, **kw)
+            self.check(60, 120)
+            self.run_cli.side_effect = self.cli
+            self.assertEqual(self.switches, [])
+        self.status["Peer"] = {}
+        self.check(125, 190)
+        self.assertEqual(self.switches, [])
+
+    def test_restores_original_lan_access_without_guessing_true(self):
+        for access in (False, True, None):
+            self.service = exit_node.Failover()
+            self.prefs = {"ExitNodeID": exit_node.NODE_ID}
+            if access is not None:
+                self.prefs["ExitNodeAllowLANAccess"] = access
+            self.switches.clear()
+            self.online = False
+            self.check(0, 60)
+            self.online = True
+            self.check(65, 95)
+            restored = "--exit-node-allow-lan-access=" + ("true" if access else "false")
+            self.assertEqual(self.switches, [DIRECT, [DESKTOP[0], restored]])
 
 
 if __name__ == "__main__":

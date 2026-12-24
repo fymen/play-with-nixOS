@@ -1,0 +1,73 @@
+# Evaluate only the requested host. Never force desktop secrets in public checks.
+{ name, spec, host, lib }:
+let
+  c = host.config;
+  home = c.home-manager.users.${spec.username};
+  fw = c.networking.firewall;
+  ssh = c.services.openssh.settings;
+  interactive = ssh.KbdInteractiveAuthentication;
+  opens = rules: port: builtins.elem port rules.allowedTCPPorts
+    || lib.any (range: range.from <= port && port <= range.to) rules.allowedTCPPortRanges;
+  local = spec.desktop != null;
+  stateVersions = {
+    desktop = "25.05";
+    laptop = "26.11";
+    vps = "25.05";
+    oracle-vps = "26.05";
+    racknerd-vps = "26.05";
+    "104-vps" = "26.11";
+  };
+  monitor = { "104-vps" = "relay-monitor"; racknerd-vps = "racknerd-monitor"; };
+  tests = {
+    system-version = c.system.stateVersion == stateVersions.${name};
+    platform = host.pkgs.stdenv.hostPlatform.system == spec.system;
+    firewall = fw.enable;
+    ssh = c.services.openssh.enable && !ssh.PasswordAuthentication
+      && (!interactive || (ssh.UsePAM && !c.security.pam.services.sshd.unixAuth))
+      && (if local then ssh.PermitRootLogin == "no"
+          else builtins.elem ssh.PermitRootLogin [ "no" "prohibit-password" ]);
+    nix-trust = !(builtins.elem "@wheel" c.nix.settings.trusted-users);
+    critical-services = lib.all (s: c.systemd.services.${s}.enable or false) spec.criticalServices;
+    activation = (c.services.comin.enable or false) == spec.useComin;
+  } // lib.optionalAttrs spec.useHomeManager {
+    home-version = home.home.stateVersion == "25.05";
+  } // lib.optionalAttrs (name == "desktop") {
+    desktop = home.wayland.windowManager.hyprland.enable && c.modules.theme.enable;
+    editor = home.modules.editors.emacs.enable && !home.services.emacs.enable
+      && builtins.elem home.programs.emacs.package home.home.packages;
+    exit-node = !home.modules.desktop.hyprland.suspendOnIdle
+      && builtins.elem "--advertise-exit-node" c.services.tailscale.extraSetFlags;
+    theme = import ./themes.nix { inherit lib; };
+    data-mounts = let
+      bind = target: source:
+        let fs = c.fileSystems."${home.home.homeDirectory}/${target}"; in
+        fs.device == "/data/${source}" && builtins.elem "bind" fs.options
+        && builtins.elem "x-systemd.requires-mounts-for=/data" fs.options;
+    in builtins.hasAttr "/data" c.fileSystems
+      && lib.all (part: bind ".local/share/strata-qwen4/${part}" "models/strata-qwen4/${part}") [ "models" "packs" ]
+      && lib.all (part: let path = "projects/anime/martial-motion/${part}"; in bind path path) [ "generated" "archive" ];
+  } // lib.optionalAttrs (name == "laptop") {
+    plasma = c.services.desktopManager.plasma6.enable && !spec.useStylix;
+    media = c.services.samba.enable && c.services.jellyfin.enable
+      && c.networking.networkmanager.enable && !c.networking.nftables.enable
+      && !(builtins.elem "wlp1s0" fw.trustedInterfaces)
+      && !(lib.any (opens fw) [ 445 8096 ])
+      && lib.all (iface: !(opens fw.interfaces.${iface} 445)
+        && ((opens fw.interfaces.${iface} 8096) == (iface == "tailscale0"))) (builtins.attrNames fw.interfaces)
+      && builtins.hasAttr "tailscale0" fw.interfaces
+      && lib.hasInfix "laptop-media-firewall" fw.extraCommands
+      && lib.all (t: lib.any (d: d.type == t && lib.hasInfix "laptop-media-firewall" (toString d.source))
+        c.networking.networkmanager.dispatcherScripts) [ "basic" "pre-up" "pre-down" ];
+  } // lib.optionalAttrs (builtins.hasAttr name monitor) {
+    private-monitor = let unit = c.systemd.services.${monitor.${name}}.serviceConfig; in
+      unit.DynamicUser && unit.IPAddressDeny == "any" && unit.IPAddressAllow == "localhost"
+      && !(lib.any (opens fw) [ 9091 9092 ]);
+  };
+  failures = builtins.attrNames (lib.filterAttrs (_: ok: !ok) tests);
+in
+if failures != [] then
+  throw "${name} failed checks: ${lib.concatStringsSep ", " failures}"
+else {
+  drv = c.system.build.toplevel.drvPath;
+  checks = builtins.attrNames tests;
+}

@@ -14,6 +14,23 @@
 - 修改网络策略时核对实际接口、监听地址、来源和转发。区分服务监听、系统防火墙、tailnet 权限和应用认证。
 - [[file:../deploy/xianyu-ubuntu/xianyu-bootstrap.py][闲鱼初始化]]可能修改凭证和数据库。只可在明确授权的部署范围内执行。测试使用临时目录、模拟接口和假数据。
 
+* laptop 家庭网络
+
+Nix 仅信任 root。wheel 组成员的 sudo 授权保持原样。
+[[file:../hosts/laptop/media.nix][媒体配置]]让 Jellyfin 继续经 tailscale0 接受 TCP 8096。
+在 wlp1s0 上，[[file:../scripts/laptop-media.sh][防火墙脚本]]仅为来自家庭 IPv4 子网且当前使用已核实的加密连接配置的流量放行 TCP 445、8096。
+切换连接时先撤销例外，防火墙重载时重新核对。无法读取连接信息时不开放。
+连接 UUID 的摘要标识本机配置，不能单独证明接入点的身份。请勿将家庭配置复用于不可信网络。
+
+如果重建过家庭连接，确认当前连接和接口后在 laptop 上获取新摘要，核对后更新 =homeProfile= 。不要导出连接文件或无线密码。
+
+#+begin_src bash
+uuid=$(nmcli -w 3 -g GENERAL.CON-UUID device show wlp1s0) &&
+  [[ $uuid =~ ^[a-f0-9-]{36}$ ]] && printf '%s' "$uuid" | sha256sum
+#+end_src
+
+获授权激活后，分别验证家庭 Wi-Fi、同网段的其他 Wi-Fi、断线及防火墙重载。单独确认 Tailscale 的 Jellyfin 与 SMB 访问范围。
+
 * 发布边界
 
 CI 读取公开声明并可发布构建闭包。不要让 PR 检查依赖真实部署凭证。保护缓存写入权限和部署分支。

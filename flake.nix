@@ -113,6 +113,11 @@
     in
     {
       nixosConfigurations = builtins.mapAttrs mkHost hosts;
+      lib.hostChecks = builtins.mapAttrs (name: spec: import ./checks/hosts.nix {
+        inherit name spec;
+        inherit (nixpkgs) lib;
+        host = inputs.self.nixosConfigurations.${name};
+      }) hosts;
 
       packages.x86_64-linux =
         let
@@ -167,6 +172,7 @@
         pkgs.runCommand "offline-script-tests" {
           nativeBuildInputs = [ python pkgs.gnumake ];
           RELAY_MONITOR = ./system/relay-monitor/monitor.py;
+          XIANYU_BOOTSTRAP = ./deploy/xianyu-ubuntu/xianyu-bootstrap.py;
         } ''
           export PYTHONDONTWRITEBYTECODE=1
           export HOME="$TMPDIR"

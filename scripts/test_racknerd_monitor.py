@@ -51,7 +51,7 @@ class RelayTests(unittest.TestCase):
         ]}
         totals, active = monitor.counters(data, {"users": ["user>>>client-1>>>online", "private"]})
         self.assertEqual(active, {"client-1"})
-        self.assertEqual(totals, {"client-1": [0, 19], "websocket": [0, 0], "reality": [0, 0]})
+        self.assertEqual(totals, {"client-1": [None, 19], "websocket": [0, None]})
         self.assertEqual(monitor.counters({}, {})[1], set())
 
     def test_traffic_without_xray_online(self):
@@ -99,6 +99,7 @@ class RelayTests(unittest.TestCase):
 
         stats = {"stat": [
             {"name": "inbound>>>reality>>>traffic>>>uplink", "value": "42"},
+            {"name": "inbound>>>reality>>>traffic>>>downlink"},
             {"name": "inbound>>>websocket>>>traffic>>>uplink", "value": "9"},
         ]}
         with patch.object(monitor, "TAGS", ("reality",)):
@@ -109,3 +110,32 @@ class RelayTests(unittest.TestCase):
                                             {"reality": [62, 30]}, set()), [2, 3])
             self.assertEqual(monitor.report(self.db, self.now + 10)["today"],
                              {"reality": [20, 30]})
+
+    def test_first_partial_sample_after_restart_keeps_zero_baseline(self):
+        self.record(0, 1000, 2000)
+        self.record(10, None, 10, "two")
+        self.assertEqual(self.record(20, 5, 20, "two"), [0, 0])
+        today = monitor.report(self.db, self.now + 20)["today"]
+        self.assertEqual(today["websocket"], [5, 20])
+        self.assertEqual(today["client-1"], [5, 20])
+
+    def test_partial_samples_do_not_reset_either_direction(self):
+        def sample(offset, up, down, epoch="one"):
+            stats = {"stat": [{"name": "inbound>>>reality>>>traffic>>>" + key, "value": val}
+                              for key, val in (("uplink", up), ("downlink", down)) if val is not None]}
+            totals, active = monitor.counters(stats, {})
+            return monitor.record(self.db, self.now + offset, epoch, totals, active)
+        sample(0, 1000, 2000)
+        sample(10, None, None)
+        sample(20, None, 2020)
+        sample(30, 1010, 2030)
+        self.assertEqual(monitor.report(self.db, self.now + 30)["today"]["reality"], [10, 30])
+        sample(40, 0, 0)
+        sample(50, 5, 6)
+        sample(60, 7, 8, "two")
+        self.assertEqual(monitor.report(self.db, self.now + 60)["today"]["reality"], [22, 44])
+
+    def test_partial_sample_crossing_midnight(self):
+        for offset, up in [(-10, 100), (0, None), (10, 105)]:
+            monitor.record(self.db, self.now + offset, "epoch", {"reality": [up, 42]}, set())
+        self.assertEqual(monitor.report(self.db, self.now + 10)["today"]["reality"], [5, 0])

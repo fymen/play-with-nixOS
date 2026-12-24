@@ -26,19 +26,31 @@ def read_json(*args):
 
 
 def reachable(status):
-    peer = next((p for p in (status.get("Peer") or {}).values()
-                 if p.get("ID") == NODE_ID), {})
-    return bool(
-        peer.get("ExitNodeOption")
-        and DESKTOP in peer.get("TailscaleIPs", [])
-        and tailscale("ping", "--tsmp", "--c=1", "--timeout=3s", DESKTOP).returncode == 0
-    )
+    peers = status.get("Peer")
+    if not isinstance(peers, dict):
+        return None
+    peer = next((p for p in peers.values() if isinstance(p, dict) and p.get("ID") == NODE_ID), None)
+    if not peer or not isinstance(peer.get("TailscaleIPs"), list) or DESKTOP not in peer["TailscaleIPs"]:
+        return None
+    if peer.get("ExitNodeOption") is False:
+        return False
+    if peer.get("ExitNodeOption") is not True:
+        return None
+    ping = tailscale("ping", "--tsmp", "--c=1", "--timeout=3s", DESKTOP)
+    if ping.returncode == 0:
+        return True
+    # Only a confirmed TSMP timeout counts as an outage. CLI failures and
+    # unrecognized output interrupt the timer rather than changing the route.
+    if ping.returncode == 1 and f'ping "{DESKTOP}" timed out' in (ping.stdout or "").splitlines():
+        return False
+    return None
 
 
 class Failover:
     def __init__(self):
         # Direct access on startup may be intentional. Only undo our own fallback.
         self.fell_back = False
+        self.restore_lan = False
         self.pending = None
         self.since = 0
 
@@ -49,6 +61,7 @@ class Failover:
         selected = prefs.get("ExitNodeID") or prefs.get("ExitNodeIP")
         if selected:
             self.fell_back = False
+            self.restore_lan = prefs.get("ExitNodeAllowLANAccess") is True
             return "direct" if selected in (NODE_ID, DESKTOP) else None
         return "desktop" if self.fell_back else None
 
@@ -59,7 +72,10 @@ class Failover:
         target = self.allowed_target()
         if not target:
             return None
-        desired = "desktop" if reachable(status) else "direct"
+        online = reachable(status)
+        if online is None:
+            return None
+        desired = "desktop" if online else "direct"
         return desired if desired == target else None
 
     def check(self):
@@ -81,7 +97,8 @@ class Failover:
             if action == "direct":
                 args = ["--exit-node=", "--exit-node-allow-lan-access=false"]
             else:
-                args = ["--exit-node=" + DESKTOP, "--exit-node-allow-lan-access=true"]
+                lan = "true" if self.restore_lan else "false"
+                args = ["--exit-node=" + DESKTOP, "--exit-node-allow-lan-access=" + lan]
             tailscale("set", *args).check_returncode()
             self.fell_back = action == "direct"
             print("Switched to", action)

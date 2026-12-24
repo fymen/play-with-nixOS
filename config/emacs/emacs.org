@@ -1950,15 +1950,30 @@ QT_QPA_PLATFORM=wayland flameshot gui --raw > \"$tmp\" &&
 ** meta-agent-shell
 在本地项目中运行 =M-x meta-agent-shell-jump-to-dispatcher= 打开项目调度器，
 或运行 =M-x meta-agent-shell-start= 打开跨项目协调会话。
-会话间通信工具通过 =emacsclient= 连接运行会话的本机 Emacs server。
+会话间通信工具通过 =emacsclient= 连接当前 Emacs 实例。首次启动调度或工作会话时
+才创建本机 Unix socket，子进程通过 =EMACS_SOCKET_NAME= 选择该实例。
 
 #+begin_src emacs-lisp :tangle yes :lexical no
+(defun my/meta-agent-shell-socket ()
+  "Return this instance's local socket, starting a server only on demand."
+  (require 'server)
+  (when server-use-tcp
+    (user-error "Agent coordination requires a local Emacs socket"))
+  (unless (and server-process (process-live-p server-process))
+    (setq server-name (format "meta-agent-%d" (emacs-pid)))
+    (server-start))
+  (unless (and server-process (process-live-p server-process))
+    (user-error "Could not start the local Emacs server"))
+  (expand-file-name server-name server-socket-dir))
+
 (defun my/meta-agent-shell-start (&optional _arg name)
   "Start a fresh agent shell for the coordinator or named worker."
   (let* ((config (or (agent-shell--auto-preferred-config)
                      (agent-shell-select-config :prompt "Start agent: ")
                      (user-error "No agent config selected")))
-         (decorator meta-agent-shell--pending-decorator))
+         (decorator meta-agent-shell--pending-decorator)
+         (process-environment (copy-sequence process-environment)))
+    (setenv "EMACS_SOCKET_NAME" (my/meta-agent-shell-socket))
     (when (and decorator (eq (map-elt config :identifier) 'codex))
       ;; Codex ACP uses the standard systemPrompt field.
       (let* ((request (funcall decorator (list (cons :method "session/new")

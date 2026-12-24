@@ -47,6 +47,10 @@ EXTRA_CONSUMERS = {
 
 
 def affected(path, hosts):
+    if path == "checks/hosts.nix":
+        return set(hosts)
+    if path in ("checks/themes.nix", "checks/desktop.nix", "checks/emacs.el", "checks/hyprland.lua"):
+        return {"desktop"}
     if path.startswith("scripts/test_") and path.endswith(".py"):
         return set()
     if path in ("AGENTS.md", "agents.org", "Readme.org", "scripts/doctor.py",
@@ -58,7 +62,7 @@ def affected(path, hosts):
             if tail == "README.md":
                 return set()
             return {owner, EXTRA_CONSUMERS.get(path, owner)}
-    if path == "scripts/tailscale_exit_failover.py":
+    if path in ("scripts/tailscale_exit_failover.py", "scripts/laptop-media.sh"):
         return {"laptop"}
     if path == "config/bash.nix":
         return {"desktop", "laptop"}
@@ -116,15 +120,10 @@ def unit():
     return int(count[1])
 
 
-def evaluate(host, data):
-    expr = "h: { drv = h.config.system.build.toplevel.drvPath; services = builtins.attrNames h.config.systemd.services; }"
+def evaluate(host):
     result = run(["nix", "eval", "--offline", *NIX_FLAGS, "--json",
-                  ".#nixosConfigurations." + host, "--apply", expr], timeout=300)
-    evaluated = json.loads(result.stdout)
-    missing = set(data["criticalServices"]) - set(evaluated["services"])
-    if missing:
-        raise ValueError(f"Expected service definitions missing on {host}: {sorted(missing)}")
-    return evaluated["drv"]
+                  ".#lib.hostChecks." + host], timeout=300)
+    return json.loads(result.stdout)
 
 
 def parse_plan(output):
@@ -209,11 +208,15 @@ def main():
                 report.update(host=args.host, lint="not_run", unit="not_run", evaluation="not_run",
                               integration="not_run", build="not_run", activation="not_run")
             stages = {"lint": lambda: lint(hosts), "unit": unit,
-                      "evaluation": lambda: evaluate(args.host, hosts[args.host])}
+                      "evaluation": lambda: evaluate(args.host)}
             for stage, check in stages.items():
                 if cmd in (stage, "verify"):
                     report[stage] = "failed"
-                    report[stage + "Result"] = check()
+                    value = check()
+                    if stage == "evaluation":
+                        report["hostChecks"] = value["checks"]
+                        value = value["drv"]
+                    report[stage + "Result"] = value
                     report[stage] = "passed"
     except (OSError, RuntimeError, ValueError, SyntaxError, subprocess.TimeoutExpired) as exc:
         report.update(status="failed", error=str(exc))

@@ -60,7 +60,9 @@ Remote deployments with =HOST=vps= or =HOST=desktop= require an explicit
 Run it on its own. It compares booted, running and default generations, checks
 space available to ordinary users and reports clock synchronization and service
 restarts. The desktop checks also cover the Tailscale exit, local listeners,
-the generated RackNerd SSH alias, display mode and editor dependencies.
+the generated RackNerd SSH alias, display mode, editor dependencies and the
+four Motion and Strata bind mounts on =/data=. Check mount warnings before
+writing large files. The diagnostic does not block writes.
 The current boot report counts NVIDIA Xid and flip timeouts, suspend entries
 and returns, user freeze failures, SPD5118 resume errors and PolicyKit agent
 crashes. A kernel return alone cannot confirm that the screen lit up.
@@ -74,7 +76,8 @@ The Git change count alone cannot tell whether a configuration was activated.
 =make check-desktop= builds a local test using generated Hyprland bindings,
 packaged Emacs, fonts and TeX. It checks duplicate bindings and executables,
 verifies that the PolicyKit agent skips startup without a display, reads
-tangled Lisp and exports a Chinese PDF in a temporary directory.
+tangled Lisp, checks early-init.el and runs emacsclient against an isolated
+Unix socket. It also exports a Chinese PDF in a temporary directory.
 It runs without a graphical session or activation.
 
 * Desktop Honk rules
@@ -112,7 +115,10 @@ a backup of the service or its credentials.
 On another host, first configure the local groups, geodata, node exceptions,
 relay bypass and listener. Check the candidate before restoring. Restore
 requires rule mode and retains the destination's private configuration.
-It refuses to drop existing direct(must) exemptions. Writes use the API's
+Both check and restore protect existing =direct(must)= exceptions and their
+priority over ordinary rules. Snapshot operations lock the directory. Export
+undoes the first replacement if the second fails. Review both files after an
+interruption or power loss. Writes to the service use the API's
 strong ETag and a read-back check. Refresh before retrying a stale write.
 
 For the previous Nix-managed layout only, switch to this system generation
@@ -145,6 +151,8 @@ The laptop restores the desktop exit after 30 seconds of recovery only if
 the running service deselected it after 60 seconds of failure. A service
 restart preserves direct mode. Selecting direct mode again during automatic
 fallback leaves no observable change in Tailscale preferences.
+Uncertain probes interrupt the timer. A successful restore preserves the
+previous LAN access setting. See [[file:docs/security.org][the laptop media policy]] for Wi-Fi restrictions.
 
 * Desktop environments
 

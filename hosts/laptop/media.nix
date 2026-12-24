@@ -1,6 +1,14 @@
 { pkgs, username, ... }:
 
 let
+  # SHA-256 of the verified NetworkManager profile UUID, without a newline.
+  # Keep the connection name and wireless credentials outside this checkout.
+  homeProfile = "3eeaf595ff023c128a4d183ad97a28af63d9a8cd012c9e247241100ff1205bcd";
+  mediaFirewall = pkgs.writeShellScript "laptop-media-firewall" ''
+    export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.iptables pkgs.networkmanager ]}
+    exec ${pkgs.util-linux}/bin/flock -w 15 /run/laptop-media-firewall.lock \
+      ${pkgs.bash}/bin/bash ${../../scripts/laptop-media.sh} ${homeProfile} "$@"
+  '';
   mediaDirs = [
     "/srv/media"
     "/srv/media/movies"
@@ -66,10 +74,18 @@ in
     };
   };
 
-  # Limit SMB to home Wi-Fi. Jellyfin also accepts authenticated tailnet peers.
+  # Never grant Wi-Fi access solely because of an overlapping subnet.
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 8096 ];
   networking.firewall.extraCommands = ''
-    iptables -A nixos-fw -i wlp1s0 -s 192.168.1.0/24 -p tcp --dport 445 -j nixos-fw-accept
-    iptables -A nixos-fw -i wlp1s0 -s 192.168.1.0/24 -p tcp --dport 8096 -j nixos-fw-accept
+    # Block surviving conntrack entries after a move to another Wi-Fi profile.
+    # The hook inserts a verified home exception above this rule.
+    iptables -w 5 -I nixos-fw 1 -i wlp1s0 -p tcp -m multiport --dports 445,8096 -j DROP
+    if ! ${mediaFirewall}; then
+      echo "Home media remains closed on Wi-Fi: firewall hook failed" >&2
+    fi
   '';
+  networking.networkmanager.dispatcherScripts = map (type: {
+    inherit type;
+    source = mediaFirewall;
+  }) [ "pre-up" "pre-down" "basic" ];
 }

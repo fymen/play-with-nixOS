@@ -3,7 +3,7 @@
 * 先确认动作
 
 =make= 显示帮助。传入明确的 HOST，核对 [[file:../Makefile][实际配方]]和 =make inspect= 结果。
-在授权前只做预检。每次只选一个激活动作，先用 make -n 查看最终命令，检查外部 REBUILD_ACTION 等变量是否改变动作。
+在授权前只做预检。每次只选一个激活动作，用 =make -n= 核对最终命令。本地动作固定由目标名决定，忽略环境或命令行传入的 =REBUILD_ACTION= 。
 
 | 目标 | 作用 |
 |------+------|
@@ -17,7 +17,7 @@
 本机默认匹配 hostname，Vivobook 的映射由清单生成。ALLOW_HOST_MISMATCH 只用于有意的系统迁移。
 远程操作显式指定 HOST。=make plan HOST=oracle-vps= 展示配置、目标和构建端。
 desktop 与 vps 需要显式 DEPLOY_HOST。空值或 localhost 的 BUILD_HOST 表示本地构建。
-自定义 SSH 别名、IPv6 等价表示和实际主机身份仍需独立核对。plan 只做离线预检。
+预检会统一比较清单中的 IPv6 压缩、展开与方括号形式，拒绝已知的其他主机或回环地址。自定义 SSH 别名、DNS 和实际主机身份仍需独立核对。plan 不连接远端。
 
 * CI 路径
 

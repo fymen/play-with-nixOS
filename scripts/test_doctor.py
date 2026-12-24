@@ -121,3 +121,25 @@ desktop-polkit-agent.service: Main process exited, code=dumped, status=6/ABRT"""
             doctor.resume_history()
         self.assertIn("[INFO] Suspend", self.output.getvalue())
         self.assertIn("未见挂起记录", self.output.getvalue())
+
+    def test_mounts_require_exact_subdirectory_on_the_data_device(self):
+        with patch.object(doctor, "run", side_effect=[
+            "8:2", "8:2 /projects/anime/martial-motion/generated", None,
+            "8:3 /models/strata-qwen4/models", "8:2 /models/strata-qwen4/wrong",
+        ]):
+            doctor.data_mounts(Path("/home/test"))
+        self.assertEqual(self.output.getvalue().count("[WARN]"), 3)
+        with patch.object(doctor, "run", return_value=None) as query:
+            doctor.data_mounts(Path("/home/test"))
+        self.assertEqual(query.call_count, 1)
+        self.assertIn("/data", self.output.getvalue())
+
+    def test_desktop_checks_standalone_editor_without_daemon(self):
+        for name in ("generations", "workspace", "disk", "clock", "data_mounts",
+                     "exit_node", "listeners", "display", "resume_history"):
+            self.enterContext(patch.object(doctor, name))
+        self.enterContext(patch.object(doctor.os, "uname", return_value=SimpleNamespace(nodename="desktop")))
+        with patch.object(doctor, "editor") as editor, patch.object(doctor, "service") as service:
+            doctor.main("desktop")
+        editor.assert_called_once()
+        self.assertNotIn("emacs", [call.args[0] for call in service.call_args_list])

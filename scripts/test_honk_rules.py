@@ -125,3 +125,26 @@ class RuleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rules.run("restore", self.root)
         self.api.assert_not_called()
+
+    def test_protect_priority_and_complete_rules_in_check_and_restore(self):
+        early = ROUTE.replace("routing {", "routing {\n    l4proto(tcp, udp) -> proxy")
+        for invalid in (early, ROUTE.replace("direct(must)", "direct"),
+                        ROUTE.replace("dport(123)", "dport(1234)")):
+            self.paths()[1].write_text(invalid)
+            for command in ("check", "restore"):
+                with patch.object(rules, "apply") as apply, self.assertRaises(ValueError):
+                    rules.run(command, self.root)
+                apply.assert_not_called()
+        self.paths()[1].write_text(ROUTE.replace(" && ", " &&\n   ").replace(
+            "routing {", "routing {\n # example -> proxy"))
+        self.assertEqual(rules.run("check", self.root), 0)
+
+    def test_export_restores_both_files_on_second_replace_failure(self):
+        real = rules.os.replace
+        def fail_second(source, dest):
+            if dest == self.paths()[1]:
+                raise OSError("mock failure")
+            real(source, dest)
+        with patch.object(rules.os, "replace", side_effect=fail_second), self.assertRaises(OSError):
+            rules.export(self.paths(), [DNS + "# new\n", ROUTE + "# new\n"])
+        self.assertEqual([p.read_text() for p in self.paths()], [DNS, ROUTE])

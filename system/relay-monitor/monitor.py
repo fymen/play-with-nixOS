@@ -32,7 +32,7 @@ def api(command):
 
 
 def counters(stats, online):
-    totals = {tag: [0, 0] for tag in TAGS}
+    totals = {}
     active = set()
     for name in online.get("users", []):
         # Different Xray releases return the counter name or just its label.
@@ -48,7 +48,12 @@ def counters(stats, online):
                 (kind == "user" and ACCOUNT.fullmatch(key))):
             continue
         if direction in ("uplink", "downlink"):
-            totals.setdefault(key, [0, 0])[direction == "downlink"] = int(item.get("value", 0))
+            # Proto JSON can omit the zero value of an observed counter.
+            # Missing the entire counter is different: retain its last baseline.
+            value = int(item.get("value", 0))
+            if value < 0:
+                raise ValueError("Negative traffic counter")
+            totals.setdefault(key, [None, None])[direction == "downlink"] = value
     return totals, active
 
 
@@ -73,14 +78,28 @@ def record(db, now, epoch, totals, active):
         ).fetchone()
         for name, pair in totals.items():
             old = db.execute("SELECT epoch,up,down,ts FROM baseline WHERE name=?", (name,)).fetchone()
-            delta = list(pair) if established and ACCOUNT.fullmatch(name) else [0, 0]
-            if old:
-                for i, value in enumerate(pair):
-                    delta[i] = value - old[i+1] if epoch == old[0] and value >= old[i+1] else value
-                    elapsed = now - old[3]
-                    if name in TAGS and 0 < elapsed <= 3 * STEP:
-                        rate[i] += delta[i] / elapsed
-            db.execute("INSERT OR REPLACE INTO baseline VALUES(?,?,?,?,?)", (name, epoch, *pair, now))
+            same = old is not None and old[0] == epoch
+            # A known restart or a newly created account starts at zero.
+            # An incomplete first observation of an existing relay is unknown.
+            fresh = (old is not None and not same) or (
+                old is None and established is not None and ACCOUNT.fullmatch(name) is not None
+            )
+            baseline = list(pair)
+            delta = [0, 0]
+            for i, value in enumerate(pair):
+                previous = old[i+1] if same else (0 if fresh else None)
+                if value is None:
+                    baseline[i] = previous
+                    continue
+                if previous is not None:
+                    delta[i] = value - previous if value >= previous else value
+                if name in TAGS and old and old[3] is not None and 0 < now - old[3] <= 3 * STEP:
+                    rate[i] += delta[i] / (now - old[3])
+            # A partial pair no longer has a common timestamp. Suppress the
+            # next instantaneous rate instead of attributing a gap to one step.
+            timestamp = now if None not in pair else None
+            db.execute("INSERT OR REPLACE INTO baseline VALUES(?,?,?,?,?)",
+                       (name, epoch, *baseline, timestamp))
             db.execute("""INSERT INTO buckets VALUES(?,?,?,?) ON CONFLICT(ts,name)
                        DO UPDATE SET up=up+excluded.up,down=down+excluded.down""",
                        (now // 300 * 300, name, *delta))
@@ -167,7 +186,8 @@ def collect(aliases):
                 totals, active = counters(api("statsquery"), api("statsgetallonlineusers"))
                 now = int(time.time())
                 rate = record(db, now, epoch, totals, active)
-                info.update(rate=rate, ready=True, **presence(db, now, active))
+                partial = any(tag not in totals or None in totals[tag] for tag in TAGS)
+                info.update(rate=rate, ready=True, partial=partial, **presence(db, now, active))
             except Exception as error:
                 print("Sample failed:", type(error).__name__, flush=True)
                 info["ready"] = False

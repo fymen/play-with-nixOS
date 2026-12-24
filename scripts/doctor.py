@@ -211,6 +211,25 @@ def resume_history():
         report("PolicyKit", f"本次开机认证代理崩溃 {crashes} 次", False)
 
 
+def data_mounts(home):
+    """A writable underlying directory is not a successful bind mount."""
+    device = run("findmnt", "-nro", "MAJ:MIN", "--mountpoint", "/data")
+    motion = "projects/anime/martial-motion"
+    bindings = {
+        f"{motion}/generated": f"/{motion}/generated",
+        f"{motion}/archive": f"/{motion}/archive",
+        ".local/share/strata-qwen4/models": "/models/strata-qwen4/models",
+        ".local/share/strata-qwen4/packs": "/models/strata-qwen4/packs",
+    }
+    if not device:
+        report("Data", "/data 未挂载或无法核实，暂停依赖该盘的写入", False)
+        return
+    for target, source in bindings.items():
+        value = run("findmnt", "-nro", "MAJ:MIN,FSROOT", "--mountpoint", str(home / target))
+        ok = value == f"{device} {source}"
+        report("Data", target + (" 已挂载" if ok else " 挂载缺失或来源不符"), ok)
+
+
 def editor():
     ghostel = run("emacs", "-Q", "--batch", "--eval",
                   '(princ (if (locate-library "ghostel") "yes" "no"))')
@@ -238,10 +257,10 @@ def main(host):
     if host in ("desktop", "laptop", "vps"):
         service("tailscaled")
     if host == "desktop":
+        data_mounts(Path.home())
         service("honk-core")
         service("104-vps-monitor-tunnel", user=True)
         service("mihomo", user=True, legacy=True)
-        service("emacs", user=True)
         service("desktop-polkit-agent", user=True)
         exit_node()
         listeners()
