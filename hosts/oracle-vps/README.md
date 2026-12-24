@@ -10,6 +10,31 @@ recreating the instance. GRUB uses `/boot/efi` and keeps three generations.
 SSH uses public keys for `root` and `oscar`; password login is disabled.
 Zram is enabled and local Nix builds are limited to one job.
 
+## Tsubasa
+
+The independent `tsubasa.service` listens on the primary VNIC's private
+address `10.0.0.247` (ens3, UDP 15300–15303). OCI maps the public address
+to that VNIC. The separate `oracle-vps-tsubasa` NSG permits these ports
+from the desktop's current public IPv4 /32. Update that source in OCI
+when the home IP changes. The NSG is outside NixOS. If the VNIC changes,
+check its private address, interface, NSG membership and public mapping.
+
+The streams-only peer uses its own agenix secret (`secrets/tsubasa.age`,
+64 lowercase hex characters), independent of RackNerd and VLESS. The
+service creates tsub0 on 10.94.0.1/24 without gateway mode or system NAT.
+The pinned binaries use PolyForm Noncommercial 1.0.0.
+
+On desktop, `yamabiko-oracle.service` exposes a local SOCKS proxy.
+Honk sends only Yamabiko's UDP traffic to the specified exit ports
+directly. The existing RackNerd client remains on 10808. Test Oracle with:
+
+```sh
+curl --noproxy '' --proxy socks5h://127.0.0.1:10809 https://example.com/
+```
+
+The listener starts after the first handshake. If it is missing, check
+the service journal and OCI source restriction before changing routing.
+
 ## Installation
 
 The installation uses the reviewed `elitak/nixos-infect` script, followed by

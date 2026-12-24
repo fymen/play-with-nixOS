@@ -92,6 +92,7 @@
 in {
   imports = [
     ./hardware-configuration.nix
+    ./tsubasa.nix
     ../../system/system.nix
   ];
 
