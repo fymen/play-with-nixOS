@@ -33,6 +33,7 @@ in
       ./hardware-configuration.nix
       ../../config/themes
       ./honk.nix
+      ./yamabiko.nix
       ../../system/system.nix
       ../../system/system-packages.nix
       ../../system/desktop-packages.nix
