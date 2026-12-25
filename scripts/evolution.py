@@ -12,6 +12,7 @@ import tempfile
 import evolution_security as security
 import evolution_signals as signals
 import issue_queue as q
+import github_roles as roles
 import maintenance_gate as gate
 
 WEEK_LIMIT = 3
@@ -146,7 +147,9 @@ def ranked(report):
 
 
 def identity():
-    if (q.api("user")["id"] != q.OWNER or q.api(signals.REPO)["id"] != q.REPO_ID):
+    if roles.active():
+        roles.verify()
+    if (not roles.active() and q.api("user")["id"] != q.OWNER) or q.api(signals.REPO)["id"] != q.REPO_ID:
         raise ValueError("Unexpected identity")
 
 
@@ -162,7 +165,7 @@ def history():
 
 
 def owned(row):
-    return (row["user"] or {}).get("id") == q.OWNER
+    return roles.feedback(row["user"]) or roles.author(row["user"])
 
 
 def agent_proposal(row):
@@ -251,7 +254,7 @@ def publish(payload, folder, reservations, now, commit, baseline, report):
     if type(number) is not int or number <= 0:
         raise ValueError("Bad receipt")
     live = q.api(signals.REPO + "/issues/" + str(number))
-    if (not owned(live) or "pull_request" in live or live["number"] != number or live["state"] != "open"
+    if (not roles.coordinator(live['user']) or "pull_request" in live or live["number"] != number or live["state"] != "open"
             or live["title"] != payload["title"] or live["body"].replace("\r\n", "\n") != payload["body"]
             or {l["name"] for l in live["labels"]} != set(payload["labels"])):
         raise ValueError("Unverified proposal")

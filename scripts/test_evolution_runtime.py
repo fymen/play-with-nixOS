@@ -178,7 +178,7 @@ class Control(unittest.TestCase):
 
     def test_spoofed_duplicated_or_retried_signal(self):
         ctx = release.context(RUN, 0)
-        ok = dict(context=ctx, creator=dict(id=15723862), state="success", description="proceed")
+        ok = dict(context=ctx, creator=dict(id=373509388,type="Bot",login="fymen-maintainer[bot]"), state="success", description="proceed")
         self.assertEqual(release.decision([ok], ctx), "proceed")
         self.assertIsNone(release.decision([], ctx))
         for items in ([ok, ok], [dict(ok, creator=dict(id=7))], [dict(ok, state="pending")], [ok]*100):
@@ -206,7 +206,7 @@ class Control(unittest.TestCase):
         hosts = [HOST, "oracle-vps"]
         body = release.manifest(BASE, HEAD, hosts, REFS)
         env = dict(GITHUB_SHA=SHA, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1",
-                   GITHUB_EVENT_NAME="push", GITHUB_ACTOR_ID="15723862", GITHUB_REF="refs/heads/master",
+                   GITHUB_EVENT_NAME="push", GITHUB_ACTOR_ID="373509388", GITHUB_REF="refs/heads/master",
                    GITHUB_REPOSITORY="fymen/play-with-nixOS", BEFORE=BASE, DEPLOY_HOSTS=" ".join(hosts),
                    EXPECTED=json.dumps({h:BASE for h in hosts}))
         for signal, expected in (("proceed", [HOST, hosts[1]]), ("recover", [HOST, HOST]), ("timeout", [HOST])):

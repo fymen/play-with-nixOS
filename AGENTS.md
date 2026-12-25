@@ -10,6 +10,10 @@
 - NixOS、Home Manager 与包搜索使用 [nixos-config](skills/nixos-config/SKILL.md)，搜包遵循 [搜包简报](skills/nixos-config/SKILL.md#nix-搜包简报)。Emacs、Hyprland、网络及发布按 [技能索引](agents.org) 选取指南。
 - 遵循 [模块与脚本约定](docs/conventions.org)。不要顺带修改硬件标识、stateVersion 或无关的 flake 输入。Git 模式会忽略未跟踪的新文件，按任务授权处理索引。
 
+## 自动维护身份
+
+按 [ADR 0014](docs/decisions/0014-agent-identities.org) 区分 Developer、Reviewer 和 Maintainer。仅已安装的运行器可调用对应受限服务。禁止代发本人批准、借个人凭证兜底或让机器人放宽保护。L5 仍需本人批准。人工 PR 参见[审查说明](docs/review.org)。
+
 ## 验证和交付
 
 - 独立任务按 [交付流程](docs/agent-workflow.org) 处理。用 `make worktree TASK=<slug>` 预览，`make review FORMAT=json` 核对已提交和未提交的差异，`make draft-pr` 预览草稿。分别确认建树、提交、推送、创建 PR 和合并权限。路径等级仅提示复核范围。

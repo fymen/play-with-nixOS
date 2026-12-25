@@ -11,6 +11,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import maintenance
+import github_roles as roles
 import agent_scope as scope
 import issue_lifecycle as life
 import issue_comments as comments
@@ -53,6 +54,8 @@ query($after:String) {
 
 
 def api(path, *args, method=None, payload=None):
+    if roles.active():
+        return roles.api(path, args, method, payload)
     command = ["gh", "api", "--hostname", "github.com", path, *args]
     if method:
         command.extend(["--method", method])
@@ -73,15 +76,17 @@ def issues():
     after = None
     seen = set()
     while True:
-        data = api("graphql", payload={"query": QUERY, "variables": {"after": after}})
+        data = api("graphql", payload={"query": roles.QUERY if roles.active() else QUERY, "variables": {"after": after}})
         if data.get("errors"):
             raise ValueError("Partial response")
         repo = data["data"]["repository"]
-        if (data["data"]["viewer"]["databaseId"] != OWNER or repo["databaseId"] != REPO_ID
+        if (data["data"]["viewer"]["databaseId"] != (roles.ROLES["maintainer"][1] if roles.active() else OWNER) or repo["databaseId"] != REPO_ID
                 or repo["owner"]["databaseId"] != OWNER):
             raise ValueError("Unexpected repository or account")
         page = repo["issues"]
         for issue in page["nodes"]:
+            if roles.active() and not known_author(issue):
+                continue
             if issue["number"] in seen:
                 raise ValueError("Inconsistent pagination")
             seen.add(issue["number"])
@@ -101,10 +106,14 @@ def issues():
         after = cursor
 
 
+def known_author(issue):
+    return (issue["author"] or {}).get("databaseId") == OWNER or roles.issue_bot(issue["author"])
+
+
 def eligible(issue):
     n = issue["number"]
     return (type(n) is int and 0 < n < 10**10 and issue["state"] == "OPEN"
-            and (issue["author"] or {}).get("databaseId") == OWNER
+            and known_author(issue)
             and len(life.names(issue)) == issue["labels"]["totalCount"])
 
 
@@ -239,7 +248,7 @@ def marker(item, kind):
 
 def posted(item, kind):
     pages = api(endpoint(item) + "/comments?per_page=100", "--paginate", "--slurp")
-    return any((comment["user"] or {}).get("id") == OWNER and marker(item, kind) in comment["body"]
+    return any(roles.feedback(comment["user"]) and marker(item, kind) in comment["body"]
                for page in pages for comment in page)
 
 
@@ -250,7 +259,7 @@ def queue():
         item = classify(issue)
         if not item:
             ignored.append(issue["number"])
-        elif any((row["user"] or {}).get("id") == OWNER and
+        elif any(roles.feedback(row["user"]) and
                  any(marker(item, kind) in row["body"] for kind in ("blocked", "draft", "plan"))
                  for row in issue.get("_comments", [])):
             ignored.append(issue["number"])
@@ -311,7 +320,7 @@ def validate_draft(task, pr_number, head):
     item, _ = actionable(task)
     pr = api(f"repos/{REPO}/pulls/{pr_number}")
     branch = pr["head"]["ref"]
-    if (pr["state"] != "open" or pr["draft"] is not True or pr["user"]["id"] != OWNER
+    if (pr["state"] != "open" or pr["draft"] is not True or not roles.author(pr["user"])
             or pr["base"]["repo"]["id"] != REPO_ID or pr["base"]["ref"] != "master"
             or pr["head"]["repo"]["id"] != REPO_ID or pr["head"]["sha"] != head
             or not (branch == "codex/" + task or

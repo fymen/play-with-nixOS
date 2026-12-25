@@ -160,7 +160,11 @@ jobs:
           fi
           if ! gh api "$repo/pulls/$number" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
             .merged and .merge_commit_sha == $sha and .base.ref == "master" and .base.repo.full_name == $repo
-            and .merged_by.type == "User" and .auto_merge == null' >/dev/null; then
+            and ((.merged_by.type == "User" and .merged_by.id == 15723862)
+                 or (.merged_by.type == "Bot" and .merged_by.id == 373509388
+                     and .merged_by.login == "fymen-maintainer[bot]" and .user.id == 373509328
+                     and .user.type == "Bot" and .user.login == "fymen-developer[bot]"))
+            and .auto_merge == null' >/dev/null; then
             echo "PR merge not verified. Leaving laptop unchanged."
             exit 1
           fi

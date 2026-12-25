@@ -7,7 +7,7 @@ import unicodedata
 
 
 TIERS = {"L1", "L2", "L4"}
-BOUNDARY = 2
+BOUNDARY = 3
 # A single new data fixture, never executable prose, commands, or a skill definition.
 EXAMPLE = re.compile(r"skills/(nixos-config|deployment|troubleshooting|package-maintenance|"
                      r"network-maintenance|emacs-config|hyprland-desktop)/examples/(config-change|diagnosis|delivery)\.json")
@@ -26,7 +26,10 @@ def example(path, old, new, body, files):
     require(body == json.dumps(expected, indent=2) + "\n")
 
 # Policy documents and the controller's trusted inputs change who may act.
-POLICY = {"docs/deployment.org", "docs/testing.org", "agents.org", "docs/review.org", "docs/agent-workflow.org", "docs/issue-webhook.org",
+POLICY = {"scripts/github_roles.py", "scripts/github_broker.py", "scripts/agent_developer.py",
+          "scripts/test_agent_identities.py", "system/agent-identities.nix", "scripts/weekly.py",
+          "scripts/honk_rules.py", "scripts/honk_dns.py",
+          "docs/deployment.org", "docs/testing.org", "agents.org", "docs/review.org", "docs/agent-workflow.org", "docs/issue-webhook.org",
           "docs/issue-intake.org", "docs/weekly-maintenance.org", "docs/continuous-improvement.org",
           "docs/honk-snapshots.org", "scripts/agent_scope.py", "scripts/inventory.py",
           "scripts/autonomy.py", "scripts/agent_release.py", "scripts/test_autonomy.py",

@@ -84,3 +84,7 @@ hostChecks 给出当前主机通过的[[file:../checks/hosts.nix][配置断言]]
 * 自动维护故障回放
 
 在仓库根运行 =python3 -B -m unittest discover -s scripts -p test_evolution_runtime.py -v= 。覆盖分批等待、超时、回执丢失、回退、待重启、重复调度、缺失样本、示例边界和本地知识模板。使用合成状态，不能代替实机上线验收。
+
+* 身份与故障回放
+
+=make unit= 包含 [[file:../scripts/test_agent_identities.py][身份回归]]，本地 Git 仓库回放传输，不连接 GitHub。实际接入另行核对三个安装范围、独立服务用户和主线保护。一次性验证草稿只能签发需要人工处理的 probe 结果，不得合并或部署。离线成功不代表实机服务或线上保护已生效。

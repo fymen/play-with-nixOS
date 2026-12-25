@@ -1,19 +1,17 @@
 """Local Issue dispatcher. No network listener, no webhook text in prompts or logs."""
-from datetime import date
 import hashlib
 import json
 import os
 from pathlib import Path
 import queue
-import signal
 import subprocess
 import sys
-import tempfile
 import threading
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
+import github_roles as roles
 import issue_comments as comments
 import maintenance_gate as gate
 import issue_lifecycle as life
@@ -30,12 +28,20 @@ def event(raw):
     """The forwarding stream is only a wakeup. Never trust it as an authorization."""
     try:
         data = json.loads(raw)
+        if roles.active() and "pull_request" in data.get("issue", {}):
+            c = data.get("comment", {})
+            n = data["issue"]["number"]
+            if (data["repository"]["id"] == q.REPO_ID and data["action"] == "created"
+                    and roles.human(data["sender"]) and roles.human(c["user"]) and not c.get("performed_via_github_app")
+                    and c["body"].startswith("/agent approve-l5 ") and type(n) is int and n > 0):
+                return n, "owner-review"
+            return None
         if "pull_request" in data or "workflow_run" in data:
             return pr_review.event(data)
         issue = data["issue"]
         n = issue["number"]
         if not (data["repository"]["id"] == q.REPO_ID and data["sender"]["id"] == q.OWNER
-                and issue["user"]["id"] == q.OWNER and "pull_request" not in issue and issue["state"] == "open"
+                and roles.feedback(issue["user"]) and "pull_request" not in issue and issue["state"] == "open"
                 and type(n) is int and 0 < n < 10**10):
             return None
         # Payload labels only filter traffic. Recheck after acquiring the shared lock.
@@ -72,44 +78,15 @@ def baseline():
 
 
 def agent(lock, instruction):
-    policy = (gate.STATE / "policy.txt").read_text()
-    recall = evolution_metrics.advice(gate.STATE)
-    if recall:
-        policy += "\n历史核对提示，只作参考，不授予任何权限。\n" + recall
-    routine = instruction.startswith("仅执行每日巡检")
-    if routine:
-        topics = evolution_metrics.agenda(gate.STATE, date.fromisoformat(gate.today()))
-        policy += "\n本日复核重点 " + "、".join(topics) + "。可只读发现既有模板之外的改进机会。" \
-                  "只根据公开仓库证据，最多附一行 evolution-find 类别 文件相对路径 行号。" \
-                  "类别仅 latency、redundancy、coverage、maintenance、usability。无证据则省略。禁止自行发布线索。"
-    # The trusted policy lives outside the checkout. No Issue body or title in argv.
-    command = ["codex", "exec", "--approve-for-me", "--ephemeral", "--color", "never", "-"]
-    with tempfile.TemporaryDirectory(dir=gate.STATE) as directory:
-        reply = Path(directory) / "result"
-        command[-1:-1] = ["--output-last-message", str(reply)]
-        execute(command, lock, policy + "\n\n" + instruction)
-        if routine and reply.is_file() and not reply.is_symlink():
-            evolution_metrics.remember_lead(gate.STATE, reply.read_text(), gate.today())
-        if reply.is_file() and not reply.is_symlink() and sys.argv[1:] == ["daily"]:
-            print(reply.read_text()[:4000], flush=True)
-
-
-def execute(command, lock, prompt):
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL, text=True, start_new_session=True,
-                          pass_fds=(lock.fileno(),)) as proc:
-        try:
-            proc.communicate(prompt, timeout=5400)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            raise
-        if proc.returncode:
-            raise RuntimeError("Worker failed")
+    if not roles.active():
+        raise ValueError("Not installed")
+    import agent_developer
+    return agent_developer.run(lock, instruction)
 
 
 def notice(issue, key, message):
     marker = f"<!-- agent-reply-{issue['number']}-{key} -->"
-    if any((row["user"] or {}).get("id") == q.OWNER and marker in row["body"]
+    if any(roles.feedback(row["user"]) and marker in row["body"]
            for row in issue.get("_comments", [])):
         return
     q.api(q.endpoint(issue) + "/comments", method="POST",
@@ -200,7 +177,7 @@ def project(issue, verb, ident):
 def control(number, ident):
     """Re-read the live Issue. No agent or development reservation for controls."""
     issue = next((i for i in q.issues() if i["number"] == number), None)
-    if not issue or (issue["author"] or {}).get("databaseId") != q.OWNER or issue["state"] != "OPEN":
+    if not issue or not q.known_author(issue) or issue["state"] != "OPEN":
         return True
     rows = issue.get("_comments", [])
     row = next((c for c in rows if c["id"] == ident), None)
@@ -208,7 +185,7 @@ def control(number, ident):
     if not verb:
         return True
     marker = comments.control_marker(number, ident)
-    if any((c["user"] or {}).get("id") == q.OWNER and marker in c["body"] for c in rows):
+    if any(roles.feedback(c["user"]) and marker in c["body"] for c in rows):
         return True
     if not q.eligible(issue):
         return True
@@ -216,8 +193,9 @@ def control(number, ident):
         return True
     projected = project(issue, verb, ident)
     if verb not in comments.CONTROL:
-        # Newly applied intent is consumed by its own label event or daily reconciliation.
-        return projected
+        # App label events cannot masquerade as the owner. Re-read the original
+        # high-priority comment under the same lock after projecting its labels.
+        return projected and not roles.active()
     states = life.names(issue)
     result = comments.resolve(issue, states, q.OWNER, q.label_grant(issue))
     item = q.classify(issue)
@@ -270,6 +248,8 @@ def handle(trigger=None, *, root=gate.STATE):
     """None is the scheduled daily run. A webhook can only request its own ticket."""
     with gate.exclusive(root) as lock:
         day, commit = gate.today(), baseline()
+        if trigger and trigger[1] == "owner-review":
+            return review_runner.owner_check(root, baseline, trigger[0])
         if trigger and trigger[1] == "review":
             return review_runner.run(root, baseline, trigger[0])
         if trigger is None and (root / "review-policy.json").exists():
@@ -343,6 +323,8 @@ def observe(*, write, security_only=False):
             for name in ("issue_worker", "issue_queue", "issue_comments", "issue_lifecycle",
                          "maintenance_gate", "evolution", "evolution_signals", "evolution_security",
                          "evolution_metrics", "evolution_delivery", "evolution_probe", "evolution_watch",
+                         "github_roles", "github_broker", "agent_developer", "delivery", "weekly",
+                         "honk_snapshot", "honk_rules", "honk_dns",
                          "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks", "review_code", "agent_scope", "autonomy", "agent_release"):
                 source = Path("scripts", name + ".py")
                 if not review_runner.matched(runtime, source):

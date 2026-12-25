@@ -14,6 +14,7 @@ from urllib.request import urlopen
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import github_roles as roles
 import ci_checks
 import delivery
 import maintenance as m
@@ -42,6 +43,8 @@ FAILURES = (KeyError, IndexError, TypeError, ValueError, OSError, RuntimeError,
 
 
 def api(path):
+    if roles.active():
+        return roles.api(path)
     cmd = ["gh", "api", "--hostname", "github.com", "--method", "GET", path]
 
     def read():

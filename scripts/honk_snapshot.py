@@ -14,6 +14,7 @@ import tempfile
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import github_roles as roles
 import ci_checks
 import honk_rules as rules
 import maintenance as m
@@ -162,7 +163,7 @@ def scope(action, revision, base, saved):
     for flags in ([], ["--push"]):
         guard(git("remote", "get-url", *flags, "--all", "origin").strip() in allowed, "origin")
     guard(git("rev-parse", BASE).strip() == base.encode() and
-          git("ls-remote", "--refs", "origin", "refs/heads/master").split() ==
+          git("ls-remote", "--refs", "https://github.com/"+roles.REPO+".git" if roles.active() else "origin", "refs/heads/master").split() ==
           [base.encode(), b"refs/heads/master"], "stale_master")
     return paths
 

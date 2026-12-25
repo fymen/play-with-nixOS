@@ -43,3 +43,9 @@ uuid=$(nmcli -w 3 -g GENERAL.CON-UUID device show wlp1s0) &&
 
 CI 读取公开声明并可发布构建闭包。不要让 PR 检查依赖真实部署凭证。保护缓存写入权限和部署分支。
 任何工作流或清单变更都需核对发布范围。仓库内的配置不能自行扩大本次操作权限。
+
+* 本机 GitHub App
+
+仅 desktop 加载 [[file:../system/agent-identities.nix][三项凭证服务]]。每个系统用户只接收自己的 =github-角色= 凭证，密文在 =/etc/credstore.encrypted/play-with-nixos-角色.cred= 。私钥只用于短期安装认证，禁止在命令行、仓库、Nix store、工作树、模型或日志中传递。按[[file:decisions/0014-agent-identities.org][ADR 0014]]维护安装范围。更换、撤销密钥和更改主线规则须本人批准。
+
+只读排查先检查三个 =agent-角色.socket= 与对应 service。服务由 socket 按需启动。暂停后保留账本，核实旧运行器与旧系统代匹配再决定恢复。恢复系统代不会撤销 GitHub 规则或远端写入。

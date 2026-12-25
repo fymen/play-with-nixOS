@@ -10,6 +10,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
+import github_roles as roles
 import maintenance_gate as gate
 import review_code as code
 import agent_scope as scope
@@ -46,7 +47,7 @@ def ensure(ok, message="Evidence changed"):
 
 
 def identity(pr, n):
-    return (pr["number"] == n and pr["state"] == "open" and pr["user"]["id"] == q.OWNER
+    return (pr["number"] == n and pr["state"] == "open" and roles.author(pr["user"])
             and pr["base"]["ref"] == "master" and (pr["head"]["repo"] or {}).get("id") == q.REPO_ID
             and pr["base"]["repo"]["id"] == q.REPO_ID
             and SHA.fullmatch(pr["head"]["sha"]) and SHA.fullmatch(pr["base"]["sha"]))
@@ -92,9 +93,9 @@ def original_grant(pr):
     result = q.comments.resolve(projection, names, q.OWNER, base)
     context = [text for _, text in result[3]] if result else []
     if result and isinstance(result[2], tuple):
-        context.append(result[2][1].split("<!--")[0])
+        context.append(result[2][1][1].split("<!--")[0])
     for row in live.get("_comments", []):
-        if ((row.get("user") or {}).get("id") == q.OWNER and row.get("created_at") == row.get("updated_at")
+        if (roles.coordinator(row.get("user")) and row.get("created_at") == row.get("updated_at")
                 and q.marker(item, "draft") in row["body"] and re.search(rf"PR #{pr['number']}(?!\d)", row["body"])):
             return {"task": task, "mode": item["mode"], "title": live["title"], "body": live["body"],
                     "hosts": item["hosts"], "context": context, "proposal": bool(item.get("proposal"))}
@@ -138,7 +139,10 @@ def workflow(n, head, base, branch):
         return run["id"], "waiting"
     checks = api(f"commits/{head}/check-runs?per_page=100")
     rows = checks["check_runs"]
-    verified = (run["conclusion"] == "success" and checks["total_count"] == len(rows)
+    complete = checks["total_count"] == len(rows)
+    if roles.active():
+        rows = [c for c in rows if not (c["name"] == roles.CHECK and c["app"]["id"] == roles.ROLES["reviewer"][0])]
+    verified = (run["conclusion"] == "success" and complete
                 and all(c["status"] == "completed" and c["conclusion"] == "success" for c in rows)
                 and any(c["name"] == "checks" and c["head_sha"] == head and c["app"]["id"] == CHECK_APP
                         and c["check_suite"]["id"] == run["check_suite_id"] for c in rows))
@@ -168,6 +172,10 @@ def snapshot(n, base):
 
 def protected(rules):
     kinds = {r["type"] for r in rules}
+    if roles.active() and not any(
+            c.get("context") == roles.CHECK and c.get("integration_id") == roles.ROLES["reviewer"][0]
+            for r in rules if r["type"] == "required_status_checks" for c in r["parameters"]["required_status_checks"]):
+        return False
     return ({"deletion", "non_fast_forward", "pull_request", "required_status_checks"} <= kinds
             and any(r["type"] == "pull_request"
                     and r["parameters"].get("required_review_thread_resolution") is True for r in rules)

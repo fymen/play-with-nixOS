@@ -72,7 +72,7 @@ JSON 的 committed 和 pending 允许同一路径同时出现。Markdown 仅列�
 
 取得创建草稿的授权后，向 =make draft-pr= 显式传入 =PUBLISH= ，值为已审查的完整 head 提交号。
 发布要求工作树干净、有已提交差异、origin 指向本仓库、远端 master 和任务分支均与本地审查版本一致。
-工具调用已登录的 GitHub CLI 创建目标为 master 的 Draft PR，不代为提交、推送、合并或激活。
+人工交付工具调用已登录的 GitHub CLI 创建目标为 master 的 Draft PR，不代为提交、推送、合并或激活。
 预检和 GitHub 创建操作之间仍可能发生并发更新。回读 PR 核对分支和提交，遇到超时先检查现有 PR。
 本地使用 Git、GNU Make、Bash 和 Python 3，仅线上建 PR 需要 gh。
 
@@ -82,3 +82,5 @@ PR 工作流检查凭证、生成变更摘要、运行脚本测试与静态检�
 四台 VPS 和 laptop 在公开 CI 求值到系统派生。desktop 仅执行断言，合并前用 =make check-all= 在本地核对真实私有输入。
 =make cost-report= 可在本地补齐 desktop 预览，详情见[[file:testing.org][验证说明]]。日常开发者只交付草稿。[[file:review.org][独立控制器]]仅对有发布目标的变更生成发布清单。人工合并到 master 后沿用[[file:deployment.org][现有缓存和分支发布流程]]。
 交付时附上工作树、分支、提交、PR、验证证据和未执行操作。保留工作树，清理时另行确认范围。
+
+自动维护通过[[file:decisions/0014-agent-identities.org][三个 App]]分工交付。开发模型仅提出相对路径与精确文本替换。可信运行器核对原文、范围、候选提交和六机证据，调用 Developer 创建草稿。审查与合并分别使用 Reviewer 和 Maintainer。人工 PR 的批准方式见[[file:review.org][审查说明]]。

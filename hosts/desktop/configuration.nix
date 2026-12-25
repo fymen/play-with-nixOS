@@ -38,6 +38,7 @@ in
       ../../system/system-packages.nix
       ../../system/desktop-packages.nix
       ../../system/desktop-base.nix
+      ../../system/agent-identities.nix
       inputs.codex-desktop-linux.nixosModules.default
       # ../../system/window-systems
       ../../system/fonts.nix
