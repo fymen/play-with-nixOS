@@ -204,3 +204,107 @@ class RoleTests(unittest.TestCase):
                                                 base64.b64encode(bundle).decode()), head)
             self.assertEqual(pushed, [head+":"+ref])
             self.assertEqual(agent_scope.inspect(repo, base, head)[0], ["Readme.org"])
+
+
+class PublicPlanningTests(unittest.TestCase):
+    docs = {"AGENTS.md", "agents.org", "docs/issue-intake.org", "docs/decisions/0014-agent-identities.org"}
+    controller = {"scripts/issue_comments.py", "scripts/issue_worker.py", "scripts/agent_scope.py",
+                  "scripts/agent_developer.py", "scripts/test_issue_queue.py", "scripts/test_agent_identities.py"}
+    restricted = {"secrets/entry.age", "mysecrets/helpers.py", "inventory/hosts.json",
+                  "docs/decisions/notes.org", "docs/decisions/0001-a.pem", "scripts/relay_users.py",
+                  ".github/workflows/ci.yml", "hosts/desktop/configuration.nix", "config/honk/dns.dae",
+                  "skills/deployment/SKILL.md", "system/agent-identities.nix"}
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(dev.project(self.root))
+        self.git("init", "-q")
+        for name in self.docs | self.controller | self.restricted | {"Readme.org"}:
+            target = self.root / name
+            target.parent.mkdir(exist_ok=True, parents=True)
+            target.write_text("committed\n")
+        (self.root / "scripts/issue_queue.py").symlink_to("../Readme.org")
+        (self.root / "scripts/issue_lifecycle.py").write_bytes(b"binary\0")
+        (self.root / "scripts/test_issue_worker.py").write_bytes(b"x" * 160001)
+        self.git("add", "-f", ".")
+        self.git(*roles.author_args(), "commit", "-qm", "public baseline")
+        self.base = self.git("rev-parse", "HEAD")
+        self.repo = dict(id=roles.REPO_ID, full_name=roles.REPO, owner=USER, private=False, visibility="public")
+        self.enterContext(patch.object(roles, "active", return_value=True))
+        self.api = self.enterContext(patch.object(dev.q, "api", return_value=self.repo))
+        self.baseline = self.enterContext(patch.object(issue_worker, "baseline", return_value=self.base))
+        self.enterContext(patch.object(dev.metrics, "advice", return_value=""))
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_read_only_from_verified_public_commit(self):
+        objects = dev.sources(self.base, "planning")
+        self.api.assert_called_once_with("repos/" + roles.REPO)
+        self.assertTrue((self.docs | self.controller) <= objects.keys())
+        for path in self.docs | self.controller:
+            (self.root / path).write_text("unpublished\n")
+            self.assertEqual(dev.read(objects, path), "committed\n")
+            self.assertEqual(agent_scope.level(path), 5)
+            with self.assertRaises(ValueError):
+                dev.changes([dict(path=path, old="committed", new="edit")], {path: "committed\n"})
+        # A local replacement object must not change the contents behind the pinned hash.
+        replacement = self.git("hash-object", "-w", "AGENTS.md")
+        self.git("replace", objects["AGENTS.md"], replacement)
+        self.assertEqual(dev.read(objects, "AGENTS.md"), "committed\n")
+
+    def test_untrusted_paths_cannot_request_unlisted_objects(self):
+        (self.root / "scripts/review_runner.py").write_text("untracked\n")
+        objects = dev.sources(self.base, "planning")
+        for name in self.restricted | {"scripts/issue_queue.py", "scripts/review_runner.py",
+                                       "scripts/test_issue_worker.py", "../AGENTS.md", "/etc/passwd",
+                                       "HEAD:AGENTS.md", "docs//issue-intake.org", objects["AGENTS.md"]}:
+            self.assertNotIn(name, objects)
+            with self.assertRaises(ValueError):
+                dev.read(objects, name)
+        with self.assertRaises(ValueError):
+            dev.read(objects, "scripts/issue_lifecycle.py")
+
+    def test_other_modes_do_not_inherit_planning_access(self):
+        for mode in ("ready", "approved", "observe", "unknown"):
+            objects = dev.sources(self.base, mode)
+            self.assertEqual(set(objects), {"Readme.org"})
+            self.assertEqual(dev.read(objects, "Readme.org"), "committed\n")
+            with self.assertRaises(ValueError):
+                dev.read(objects, "AGENTS.md")
+        self.api.assert_not_called()
+
+    def test_private_wrong_or_stale_source_fails_before_model_call(self):
+        with patch.object(dev, "ask") as ask:
+            for diff in (dict(private=True), dict(visibility="internal"), dict(id=99),
+                         dict(full_name="another/repo"), dict(owner={"id": 99})):
+                self.api.return_value = dict(self.repo, **diff)
+                with self.assertRaises(ValueError):
+                    dev.design(None, self.base, {"mode": "planning"})
+            self.api.return_value = self.repo
+            self.baseline.return_value = HEAD
+            with self.assertRaises(ValueError):
+                dev.design(None, self.base, {"mode": "planning"})
+            ask.assert_not_called()
+
+    def test_planning_never_emits_edits(self):
+        for action, edits in (("patch", []), ("plan", [{"path": "Readme.org"}])):
+            with patch.object(dev, "ask", return_value=dict(action=action, edits=edits)):
+                with self.assertRaises(ValueError):
+                    dev.design(None, self.base, {"mode": "planning"})
+
+    def test_blocked_issue_can_request_a_plan_but_not_delivery(self):
+        item = dict(task="daily-issue-37-" + "c"*24, mode="planning", hosts=["desktop"], number=37)
+        ticket = dict(title="改进评论和授权规划", body="仅评估", labels={"nodes": []})
+        paths = ["scripts/issue_comments.py", "scripts/agent_scope.py", "docs/issue-intake.org"]
+        replies = [dict(action="read", files=paths, edits=[]),
+                   dict(action="plan", summary="核实授权和评论处理，回放受阻任务。", edits=[])]
+        with patch.object(dev.q, "require", return_value=(item, ticket)), \
+                patch.object(dev.q, "label_grant", return_value={"mode": "planning"}), \
+                patch.object(dev.q.comments, "resolve", return_value=None), \
+                patch.object(dev, "ask", side_effect=replies) as ask, \
+                patch.object(dev.q, "feedback") as feedback, patch.object(dev, "deliver") as deliver:
+            dev.issue(None, self.base, "2026-12-25", item["task"])
+        self.assertEqual(set(ask.call_args.args[1]["files"]), set(paths))
+        feedback.assert_called_once_with(item["task"], "plan", replies[1]["summary"])
+        deliver.assert_not_called()
