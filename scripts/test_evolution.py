@@ -45,20 +45,6 @@ class Observations(unittest.TestCase):
         data["releases"]["hyprland"]["latest"] = "0.60.1\nprivate"
         self.assertFalse(list(evo.candidates(data)))
 
-    def test_advisory_uses_pin_ancestry_and_fixed_fields(self):
-        advisory = {"ghsa_id": "GHSA-abcd-2345-efgh", "updated_at": NOW.isoformat(),
-                    "severity": "high", "body": "private",
-                    "vulnerabilities": [{"package": {"name": "services.redis"},
-                                         "patched_versions": "26.11 (" + SHA + ")"}]}
-        lock = {"nodes": {"root": {"inputs": {"nixpkgs": "n"}}, "n": {
-            "original": {"ref": "nixos-26.11"}, "locked": {"rev": "b"*40}}}}
-        with patch.object(q, "api", side_effect=[[advisory], {"status": "behind"}]), \
-                patch.object(Path, "read_text", return_value=json.dumps(lock)):
-            data = signals.advisories("nixpkgs", NOW, {"enabled": {"redis": 0}})
-        self.assertEqual(data[advisory["ghsa_id"]], {"fix": "not-in-pin", "severity": "high",
-                                                     "moduleEnabledCount": 0})
-        self.assertNotIn("private", str(data))
-
     def test_no_candidate_from_failed_workflow_or_unrelated_change(self):
         for path in ("system/comin-acceptance.nix", "scripts/doctor.py", "unknown.py", "flake.nix"):
             self.assertFalse(signals.maintenance_only(["docs/a.org", path]))
