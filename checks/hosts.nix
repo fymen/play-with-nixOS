@@ -66,6 +66,16 @@ let
       && lib.all (part: let path = "projects/anime/martial-motion/${part}"; in bind path path) [ "generated" "archive" ];
   } // lib.optionalAttrs (name == "laptop") {
     plasma = c.services.desktopManager.plasma6.enable && !spec.useStylix;
+    terminal-editor = !home.programs.emacs.enable && builtins.elem host.pkgs.emacs-nox home.home.packages;
+    boot-only = let remote = builtins.head c.services.comin.remotes; in
+      spec.ci == "boot" && spec.useComin && !spec.allowSystemSubstitutes
+      && c.services.comin.hostname == name && c.networking.hostName == name
+      && remote.branches.main.operation == "boot" && remote.branches.testing.name == ""
+      && c.boot.loader.grub.enable && c.boot.loader.grub.configurationLimit >= 2;
+    read-cache = builtins.elem "https://fymen.cachix.org?priority=60" c.nix.settings.substituters
+      && builtins.elem "fymen.cachix.org-1:9wkRG9Fo1/Nohq48Duqa+NnJjuKsjAvgNhTX+/PsVnY=" c.nix.settings.trusted-public-keys
+      && lib.any (lib.hasPrefix "cache.nixos.org-1:") c.nix.settings.trusted-public-keys
+      && !(c.nix.settings ? post-build-hook);
     media = c.services.samba.enable && c.services.jellyfin.enable
       && c.networking.networkmanager.enable && !c.networking.nftables.enable
       && !(builtins.elem "wlp1s0" fw.trustedInterfaces)

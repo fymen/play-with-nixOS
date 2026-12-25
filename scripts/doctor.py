@@ -234,7 +234,8 @@ def comin_target(host, current):
         branch_ok = git["selected_branch_name"] == "deploy/" + host
         built = generation["eval_status"] == "evaluated" and generation["build_status"] == "built"
         matches = current is not None and generation["out_path"] == str(current)
-        deployed = status["deployer"]["deployment"]["status"] == "done"
+        deployment = status["deployer"]["deployment"]
+        deployed = deployment["status"] == "done"
         fetched = (status.get("fetcher") or {}).get("git_repository_status") or {}
         suspended = status["deployer"]["is_suspended"]
         if not isinstance(suspended, bool):
@@ -243,6 +244,20 @@ def comin_target(host, current):
     except (ValueError, KeyError, TypeError, AttributeError):
         report("Comin target", "无法确认本机 Comin 目标", False)
         return
+    state = (_records.get() or {}).get("NixOS", {})
+    pending = False
+    if host == "laptop":
+        # A successful boot operation can be staged for days. Never mistake
+        # a failed deployment, a stale target or a temporary test for staging.
+        target = deployment.get("generation")
+        deployed = (deployed and deployment.get("operation") == "boot"
+                    and isinstance(target, dict) and target.get("out_path") == generation["out_path"])
+        pending = bool(deployed and built and latest and branch_ok and not suspended
+                       and not matches and current and state.get("bootedPath") == str(current)
+                       and state.get("defaultSource") == "comin" and state.get("defaultPath")
+                       and state["defaultPath"] == generation["out_path"])
+        if pending:
+            state.update(level="INFO", pendingBoot=True)
     note = f"选中提交 {commit[:12]}"
     if not branch_ok:
         note += " · 分支不符"
@@ -254,7 +269,10 @@ def comin_target(host, current):
         note += " · 与运行代一致" if matches else " · 与运行代不同"
     if not deployed:
         note += " · 部署未成功完成"
-    report("Comin target", note, branch_ok and not suspended and built and deployed and matches,
+    if pending:
+        note += " · 已准备下次启动，尚未验收新系统"
+    report("Comin target", note, None if pending else branch_ok and not suspended and built and deployed and matches,
+           pendingBoot=pending,
            selectedCommit=commit, matchesBranch=branch_ok, built=built, deploymentDone=deployed,
            matchesCurrent=matches, suspended=suspended, matchesFetched=latest)
 

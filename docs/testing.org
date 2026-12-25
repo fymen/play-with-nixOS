@@ -31,7 +31,7 @@ CI 在 PR 及通常的 master 推送中提供基线。手动触发或新建分�
 
 * 本机健康报告
 
-=make doctor HOST=desktop FORMAT=json= 输出 schema 1。清单中的六台主机各自只检查本机，laptop 使用清单的 localName。
+=make doctor HOST=desktop FORMAT=json= 输出 schema 1。清单中的六台主机各自只检查本机，laptop 的 hostname、Flake 名与 Comin 目标均为 laptop。
 默认文本接口继续显示提醒。JSON 的 checks 按检查项名称索引，warnings 列出提醒，requiredUnits 和 unavailable 反映系统必需单元。
 status 为 warning 时仍可成功读取报告。报告生成失败或主机不符才返回非零。不要只凭退出码判断业务健康。
 
@@ -52,9 +52,10 @@ status 为 warning 时仍可成功读取报告。报告生成失败或主机不�
 不等于编译时长或实际缓存命中率。无解析依据的下载量标为 unknown。Nix 输出格式与计数无法核对时检查失败。
 这些预览禁止求值期间的构建，不更新 flake.lock。
 
-=make cost-report= 在本地为六台主机查询缓存。GitHub Actions 跳过需要私有输入的 desktop，在任务摘要中报告其他五台。
-待构建派生达到 20 个、预计下载达到 1 GiB、命中重型包、无法估算或下载量未知时给出提醒。
-提醒不会阻止发布。数值反映执行机器当时的缓存状态，不能直接归因于本次改动。摘要不列出派生名或原始错误。
+=make cost-report= 本地默认与 origin/master 比较，也可把 CI_BASE 设为完整基线提交。公开 CI 比较 PR 基线或推送前的提交，跳过私有 desktop。发布时 laptop 优先使用上次发布的提交。
+先比较系统输出。相同则跳过两次预览，新增成本为零。否则在同一机器、同一组缓存上分别 dry-run，按派生和下载路径完整哈希取差集。即使总数相同也能识别替换。
+根据构建输入、工具链、名称和生成方式估计重型源码、普通源码、包装、系统组装、配置生成和未知项。分类是启发式判断。下载量是候选计划总量，新增下载列是路径数，两者都不能直接代表目标机流量。
+新增普通源码达到 20 项或候选下载达到 1 GiB 时提醒。重型编译、未知项、缺基线、缓存查询失败或无法估算时，人工 PR 仍可复核，=make cost-gate= 阻止 Agent 自动交付。laptop 发布单独检查该主机的结果。公开摘要不含派生名、路径或原始错误。
 
 * 如何解释验证结果
 

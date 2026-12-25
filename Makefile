@@ -10,7 +10,7 @@ $(error Select one activation target per invocation)
 endif
 
 delivery_goals := worktree review draft-pr
-maintenance_goals := inspect impact issue-queue weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report $(delivery_goals)
+maintenance_goals := inspect impact issue-queue weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report cost-gate $(delivery_goals)
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run maintenance checks separately from other goals)
@@ -157,6 +157,9 @@ check-all:
 scan-secrets:
 	@nix shell --no-update-lock-file --option allow-import-from-derivation false '.#gitleaks' --command python3 -I -B scripts/ci_checks.py scan
 
+cost-gate:
+	@python3 -I -B scripts/ci_checks.py gate
+
 cost-report:
 	@python3 -I -B scripts/ci_checks.py cost
 
@@ -186,7 +189,8 @@ help:
 	  '  check-public     Check six hosts, with assertion-only desktop evaluation' \
 	  '  check-all        Evaluate all six toplevels offline with real inputs' \
 	  '  scan-secrets     Scan the checkout and optional CI_BASE..HEAD with Gitleaks' \
-	  '  cost-report      Preview cached build costs for all hosts locally' \
+	  '  cost-report      Compare system plans against CI_BASE or origin/master' \
+	  '  cost-gate        Stop automatic delivery on heavy or unknown additions' \
 	  '  user-list / user-add NAME=... / user-rotate USER=client-N / user-remove USER=client-N' \
 	  '  user-export USER=client-N|all [OUTPUT=...]  Export private VLESS links and QR codes' \
 	  '  User commands require HOST=104-vps or HOST=racknerd-vps. Local only, never deploy.' \
@@ -212,7 +216,7 @@ help:
 	  '  test_deploy      Temporarily activate HOST on DEPLOY_HOST' \
 	  '  deploy           Switch HOST on DEPLOY_HOST permanently' \
 	  '  plan             Preview the permanent deployment command without SSH' \
-	  'Remote targets require HOST. Local targets default to the hostname (vivobook-nixos maps to laptop).' \
+	  'Remote targets require HOST. Local targets default to the hostname.' \
 	  'Local activation requires HOST to match the hostname unless ALLOW_HOST_MISMATCH=1.' \
 	  'clean / cleanup remove rollback history; neither activates a system.' \
 	  'Deployment: make test_deploy HOST=oracle-vps (or make deploy HOST=oracle-vps)' \

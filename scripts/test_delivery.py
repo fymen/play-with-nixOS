@@ -169,6 +169,16 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(args[args.index("--base") + 1], "master")
         self.assertEqual(body, preview["body"])
 
+    def test_agent_delivery_rechecks_cost_and_stops_before_publication(self):
+        info = dict(self.feature(), branch="codex/weekly-2026-w52")
+        refs = info["base"] + "\trefs/heads/master\n" + info["head"] + "\trefs/heads/" + info["branch"]
+        with patch.object(d, "git", side_effect=["https://github.com/" + d.REPOSITORY, refs]), \
+                patch("ci_checks.cost_report", return_value=1) as cost, patch.object(
+                    d.maintenance_gate, "allow_publish") as publish, self.assertRaisesRegex(ValueError, "cost"):
+            d.draft(info, info["head"])
+        cost.assert_called_once_with(False, base=info["base"], gate=True, emit=False)
+        publish.assert_not_called()
+
     def test_make_does_not_inherit_write_parameters(self):
         # Exercise Make's environment handling without calling the Git writer.
         makefile = Path(__file__).resolve().parents[1] / "Makefile"

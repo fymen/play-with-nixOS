@@ -46,7 +46,7 @@ description: 维护 play-with-nixOS 仓库的多主机 NixOS 与 Home Manager �
 - `make debug HOST=<host>`：构建并输出 trace/nom 摘要，不激活；管道失败会正确返回错误。
 - `make test HOST=<host>`：临时激活；`make install HOST=<host>`：永久切换。
 - `make update`：只更新全部输入；`make update-secrets`：只更新 `mysecrets`，均不激活。
-- `make boot HOST=<host>`：配置下次启动的系统，不切换当前系统。本地激活目标要求 `HOST` 与本机对应的 flake 名一致（`vivobook-nixos` 映射到 `laptop`），可用 `ALLOW_HOST_MISMATCH=1` 显式覆盖。
+- `make boot HOST=<host>`：配置下次启动的系统，不切换当前系统。本地激活目标要求 `HOST` 与本机对应的 flake 名一致，可用 `ALLOW_HOST_MISMATCH=1` 显式覆盖。
 - 远程目标必须显式指定 `HOST`。先用 `make plan HOST=oracle-vps` 核对配置和目的地。`make deploy HOST=oracle-vps` 和 `make test_deploy HOST=oracle-vps` 分别执行远程 `switch` 和 `test`。可覆盖 `DEPLOY_HOST` 和 `BUILD_HOST`，其中 `HOST=vps` 和 `HOST=desktop` 需要显式指定 `DEPLOY_HOST`。
 - `make clean`、`make cleanup`：清理历史或 store，不激活，会减少可回滚代数。
 - 本地目标未指定 `HOST` 时使用本机对应的 flake 名。普通验证和激活目标均禁止自动更新锁文件。

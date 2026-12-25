@@ -14,6 +14,7 @@
     packages = with pkgs; [
       bat
       dust
+      emacs-nox # SSH editor without Home Manager's Emacs package wrapper.
       fd
       ripgrep
       rsync
@@ -25,11 +26,5 @@
     enable = true;
     enableDefaultConfig = false;
     settings."*".serverAliveInterval = 60;
-  };
-
-  # Keep a small editor available over SSH, independent of the KDE session.
-  programs.emacs = {
-    enable = true;
-    package = pkgs.emacs-nox;
   };
 }

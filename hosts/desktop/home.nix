@@ -404,7 +404,7 @@ in
       enable = true;
       enableDefaultConfig = false;
       settings = {
-        "mylaptop" = {
+        "laptop mylaptop" = {
           hostname = "100.85.105.99";
           user = "oscar";
         };
