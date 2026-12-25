@@ -14,6 +14,7 @@ import time
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_roles as roles
+import issue_implementation as implementation
 from github_roles import require, REPO_ID, REPO, OWNER, SHA
 
 
@@ -23,7 +24,12 @@ ROOT = "/repos/" + REPO
 def request(token, method, path, body=None):
     require(path.startswith("/") and not path.startswith("//") and "../" not in path and "#" not in path)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "play-with-nixos",
-               "Authorization": "Bearer " + token, "Content-Type": "application/json"}
+               "Content-Type": "application/json"}
+    if token is not None:
+        headers["Authorization"] = "Bearer " + token
+    else:
+        require(method == "GET" and body is None and re.fullmatch(
+            ROOT + r"/issues/[1-9][0-9]{0,9}(?:/(?:comments|events)\?per_page=100)?", path))
     conn = http.client.HTTPSConnection("api.github.com", timeout=35)
     try:
         conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=headers)
@@ -153,6 +159,36 @@ def review_check(client, number, base, head, kind, verdict, reason):
     return dict(id=row["id"], conclusion=conclusion)
 
 
+def implementation_grant(client, branch, base):
+    """Independently recheck public owner evidence. The Developer has no private Issue access."""
+    match = implementation.BRANCH.fullmatch(branch)
+    require(match and SHA.fullmatch(base))
+    n = int(match[1])
+    repo = client.api("GET", ROOT)
+    require(repo["id"] == REPO_ID and repo["full_name"] == REPO and repo["owner"]["id"] == OWNER
+            and repo["private"] is False and repo["visibility"] == "public")
+    route = ROOT + f"/issues/{n}"
+    ticket = request(None, "GET", route)
+    require(ticket["number"] == n and ticket["state"] == "open" and "pull_request" not in ticket
+            and roles.human(ticket["user"]) and ticket["user"]["type"] == "User")
+    labels = {v["name"] for v in ticket["labels"]}
+    require("status:working" in labels)
+    rows = request(None, "GET", route + "/comments?per_page=100")
+    require(len(rows) == ticket["comments"])
+    grant = implementation.approval(n, ticket["title"], ticket["body"], labels, rows)
+    require(grant["branch"] == branch and grant["base"] == base)
+    events = request(None, "GET", route + "/events?per_page=100")
+    require(isinstance(events, list) and len(events) < 100)
+    for event in events:
+        if event["created_at"] >= grant["created"]:
+            require(event["event"] not in ("closed", "reopened", "renamed", "transferred"))
+            if event["event"] in ("labeled", "unlabeled"):
+                require(not event["label"]["name"].startswith(("task:", "auth:", "control:", "host:", "agent:")))
+    require(client.api("GET", ROOT + "/pulls?state=all&head=fymen:" + branch + "&per_page=1") == [])
+    require(client.api("GET", ROOT + "/commits/master")["sha"] == base)
+    return grant
+
+
 def publish(client, branch, old, base, head, bundle):
     import agent_scope
     require(roles.BRANCH.fullmatch(branch) and all(SHA.fullmatch(v) for v in (base, head))
@@ -189,7 +225,12 @@ def publish(client, branch, old, base, head, bundle):
         # New branches contain one commit. Repairs and refreshes must fast-forward the exact tip.
         parents = git("show", "-s", "--format=%P", head).split()
         require(parents == [old or base] or old and parents == [old, base])
-        agent_scope.inspect(Path(tmp), base, head)
+        if implementation.BRANCH.fullmatch(branch):
+            require(old is None)
+            grant = implementation_grant(client, branch, base)
+            agent_scope.inspect(Path(tmp), base, head, implementation_paths=grant["paths"])
+        else:
+            agent_scope.inspect(Path(tmp), base, head)
         require(client.api("GET", ROOT+"/commits/master")["sha"] == base)
         require(git("ls-remote", "--refs", url, ref) == (old+"\t"+ref if old else ""))
         git("push", "--no-verify", url, head+":"+ref, push=True)
@@ -200,6 +241,15 @@ def publish(client, branch, old, base, head, bundle):
 def draft(client, branch, head, title, body):
     require(roles.BRANCH.fullmatch(branch) and SHA.fullmatch(head) and 0 < len(title) <= 160
             and 0 < len(body) <= 48000)
+    match = implementation.BRANCH.fullmatch(branch)
+    if match:
+        base = client.api("GET", ROOT + "/commits/master")["sha"]
+        grant = implementation_grant(client, branch, base)
+        require((title, body) == implementation.draft(int(match[1]), grant))
+        commit = client.api("GET", ROOT + "/commits/" + head)
+        require(commit["sha"] == head and [p["sha"] for p in commit["parents"]] == [base])
+        require(0 < len(commit["files"]) <= len(grant["paths"]) and all(
+            row["status"] == "modified" and row["filename"] in grant["paths"] for row in commit["files"]))
     require(client.api("GET", ROOT+"/git/ref/heads/"+branch)["object"]["sha"] == head)
     return client.api("POST", ROOT+"/pulls", dict(title=title, base="master", head=branch, body=body, draft=True))
 

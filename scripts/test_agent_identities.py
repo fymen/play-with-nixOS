@@ -265,14 +265,17 @@ class PublicPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dev.read(objects, "scripts/issue_lifecycle.py")
 
-    def test_other_modes_do_not_inherit_planning_access(self):
-        for mode in ("ready", "approved", "observe", "unknown"):
+    def test_verified_public_reads_never_grant_writes(self):
+        expected = dev.sources(self.base, "planning")
+        for mode in ("ready", "approved", "observe", "implementation"):
             objects = dev.sources(self.base, mode)
-            self.assertEqual(set(objects), {"Readme.org"})
-            self.assertEqual(dev.read(objects, "Readme.org"), "committed\n")
-            with self.assertRaises(ValueError):
-                dev.read(objects, "AGENTS.md")
-        self.api.assert_not_called()
+            self.assertEqual(objects, expected)
+            self.assertEqual(dev.read(objects, "AGENTS.md"), "committed\n")
+            for path in self.docs | self.controller:
+                with self.assertRaises(ValueError):
+                    dev.location(path)
+        with self.assertRaises(ValueError):
+            dev.sources(self.base, "unknown")
 
     def test_private_wrong_or_stale_source_fails_before_model_call(self):
         with patch.object(dev, "ask") as ask:
