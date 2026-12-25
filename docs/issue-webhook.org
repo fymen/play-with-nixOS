@@ -4,9 +4,12 @@
 
 desktop 用 GitHub CLI 官方扩展 [[https://github.com/cli/gh-webhook][gh-webhook]] v0.2.0 的 issues 和 issue_comment 开发订阅。只主动连向 GitHub，事件从扩展的标准输出进入本地进程，无公网入口。会话断开时可能漏事件，每天北京时间 09:00 的本地 Codex 任务补查当前队列。不要在日志中保存事件、正文、令牌或 WebSocket 地址。
 
-仓库所有者可给本人创建的开放 Issue 加上 [[file:issue-intake.org][有效处理标签]] 或发布有效的新评论来唤醒任务。先移除旧状态，最后添加唯一授权。暂停后即使移除暂停标签也必须重新授权。授权撤回后在下一次复核时停止，已经完成的远端写入不会自动撤销。
+只有唯一优先级为 =priority:high= 的开放 Issue 才会通过 Webhook 即时发起规划或实施。事件入口过滤标签，获得互斥锁后重新读取 GitHub 状态，登记额度前再次核对任务。普通、低、未标或多个优先级的 Issue 留给每天北京时间 09:00 巡检。将已授权的需求改为唯一高优先级会唤醒复查，无需重复评论。降级不终止已开工的任务，需要停止时请暂停。
 
-=agent:approved= 允许针对当前版本指明的具体功能或应用配置提交变更和测试。禁止扩大到密钥、权限、网络边界、自动化规则、工作流、磁盘、部署和激活。授权不明确时只反馈阻塞。只有核验通过的固定指令可以调整任务状态。普通文本不得作为可执行命令。人工审查后才可合并。
+本人发送的 =/agent status=、=/agent pause= 和 =/agent cancel= 在所有优先级下均可触发控制处理，不启动开发或占用需求额度。其他指令和自然语言回复遵循相同的优先级规则。
+仓库所有者通过 [[file:issue-intake.org][有效处理标签或指令]] 授权本人创建的需求。优先级不能授予权限，意图和批准分别核实。暂停后恢复需要明确指令或重新授权。授权撤回后在下一次复核时停止，已经完成的远端写入不会自动撤销。
+
+=auth:approved= 允许针对当前版本指明的具体功能或应用配置提交变更和测试。禁止扩大到密钥、权限、网络边界、自动化规则、工作流、磁盘、部署和激活。授权不明确时只反馈阻塞。只有核验通过的固定指令可以调整任务状态。普通文本不得作为可执行命令。人工审查后才可合并。
 
 * 并发、限额和交付
 
@@ -17,7 +20,7 @@ desktop 用 GitHub CLI 官方扩展 [[https://github.com/cli/gh-webhook][gh-webh
 
 * 本机运行
 
-已审查的 master 版本复制到 =~/.local/state/play-with-nixos/runtime= ，包含 scripts 中的工作进程、额度、队列、issue_comments、maintenance、inventory 和 vps_plan 模块以及 inventory/hosts.json。本地维护策略保存在同级状态目录的 policy.txt 中，仅由维护者更新。更新运行器时从已合入的干净 master 重新安装并重启用户服务。不要从 PR 工作树启动生产监听。
+已审查的 master 版本复制到 =~/.local/state/play-with-nixos/runtime= ，包含 scripts 中的工作进程、额度、队列、issue_comments、issue_lifecycle、maintenance、inventory 和 vps_plan 模块以及 inventory/hosts.json。本地维护策略保存在同级状态目录的 policy.txt 中，仅由维护者更新。更新运行器时从已合入的干净 master 重新安装并重启用户服务。不要从 PR 工作树启动生产监听。
 
 - =systemctl --user status nixos-issue-webhook.service= 查看会话。停止订阅用 =systemctl --user disable --now nixos-issue-webhook.service= ，每日补查仍会运行。
 - 在仓库主目录运行 =python3 -I -B ~/.local/state/play-with-nixos/runtime/scripts/issue_worker.py report= 查询当天额度。=check= 只核对主树。=daily= 会实际处理已授权的任务，不用于试跑。

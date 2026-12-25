@@ -27,7 +27,7 @@ def with_comments(*bodies, mode="ready"):
 def event(row):
     return {"action": "created", "repository": {"id": q.REPO_ID},
             "sender": {"id": q.OWNER}, "issue": {"number": 42, "state": "open",
-            "user": {"id": q.OWNER}}, "comment": row}
+            "labels": [{"name": "priority:high"}], "user": {"id": q.OWNER}}, "comment": row}
 
 
 class Comments(unittest.TestCase):
@@ -54,12 +54,15 @@ class Comments(unittest.TestCase):
             obj = with_comments("/agent " + verb)
             item = q.classify(obj)
             self.assertEqual(item["mode"], mode)
+            self.assertTrue(worker.matches(item, None))
+            self.assertFalse(worker.matches(item, (42, 1)))
+            item = dict(item, priority="high")
             self.assertTrue(worker.matches(item, (42, 1)))
             self.assertFalse(worker.matches(item, (42, 2)))
             obj["_comments"].clear()
             self.assertNotEqual(item["task"], q.classify(obj)["task"])
         self.assertEqual(q.classify(with_comments("/agent start", mode="blocked"))["mode"], "ready")
-        self.assertEqual(q.classify(with_comments("clarification", mode="blocked"))["mode"], "planning")
+        self.assertIsNone(q.classify(with_comments("clarification", mode="blocked")))
 
     def test_followup_cannot_expand_grant(self):
         item = q.classify(with_comments("please deploy now"))
@@ -102,7 +105,7 @@ class Comments(unittest.TestCase):
     def test_status_reply_and_pause_never_run_agent(self):
         for verb in ("status", "pause"):
             issue = with_comments("/agent " + verb)
-            with patch.object(worker, "baseline", return_value="sha"), patch.object(worker, "agent") as run, \
+            with patch.object(worker, "baseline", return_value="sha"), patch.object(worker, "agent") as run, patch.object(gate, "snapshot", return_value=(set(), 0, 0, 0, set())), \
                     patch.object(q, "issues", return_value=[issue]), patch.object(q, "api", return_value=[[]]) as api, \
                     tempfile.TemporaryDirectory() as d:
                 worker.handle((42, 1), root=Path(d))
@@ -112,7 +115,7 @@ class Comments(unittest.TestCase):
                 issue["_comments"].append(comment(reply, 2))
                 self.assertIsNone(worker.event(json.dumps(event(issue["_comments"][-1]))))
                 worker.handle((42, 1), root=Path(d))
-                self.assertEqual(sum(c.kwargs.get("method") == "POST" for c in api.call_args_list), 1)
+                self.assertEqual(sum(c.kwargs.get("method") == "POST" and c.args[0].endswith("comments") for c in api.call_args_list), 1)
                 run.assert_not_called()
                 self.assertFalse(gate.claims(Path(d), gate.today()))
 
@@ -137,11 +140,11 @@ class Comments(unittest.TestCase):
         before = with_comments("/agent start", mode="blocked")
         item = q.classify(before)
         after = with_comments("/agent start", mode="blocked")
-        after["labels"]["nodes"].append({"name": "agent:review"})
+        after["labels"]["nodes"].append({"name": "status:review"})
         after["labels"]["totalCount"] += 1
         with patch.object(q, "issues", side_effect=[[before], [after]]), patch.object(q, "api") as api:
-            q.move(item, "agent:review")
-            self.assertTrue(api.call_args.args[0].endswith("/labels/agent:blocked"))
+            q.move(item, "review")
+            self.assertTrue(api.call_args.args[0].endswith("/labels/status:blocked"))
 
     def test_approval_is_bound_to_a_specific_plan(self):
         plan = "**建议方案**\n\n测试方案\n\n" + q.marker(q.classify(request()), "plan")
