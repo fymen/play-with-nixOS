@@ -100,7 +100,7 @@ journalctl -u comin-acceptance.service --no-pager -n 30
 
 laptop 只读取已有的签名缓存，无上传令牌，不在公共系统闭包上传矩阵内。缓存未命中时仍可能在本机下载或构建。首次安装后只跟踪主分支并执行 boot，不跟踪测试分支，不立即切换，不自动重启。实际何时重启由使用者决定。
 
-=pending-boot= 表示运行代仍与开机时一致、最新 boot 操作及目标路径已经核对、当前服务健康。它不代表新系统已在运行，也不能证明引导菜单正确。下次启动后需看到 =accepted= 并复核当前输出。验收还覆盖 NetworkManager、显示管理器、Home Manager、Jellyfin 和 Samba。保留 GRUB 旧代以便人工恢复。
+=pending-boot= 要求可读取开机代，当前运行代等于开机代或首次 switch 持久化的传统系统代，且最新 boot 操作、Comin 管理代、目标路径和当前服务均通过核验。临时试运行代不符合条件。该状态不代表新系统已在运行，也不能证明引导菜单正确。下次启动后需看到 =accepted= 并复核当前输出。验收还覆盖 NetworkManager、显示管理器、Home Manager、Jellyfin 和 Samba。保留 GRUB 旧代以便人工恢复。
 
 * 授权后的验收
 
