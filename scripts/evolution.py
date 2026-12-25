@@ -6,8 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 
+import evolution_security as security
 import evolution_signals as signals
 import issue_queue as q
 import maintenance_gate as gate
@@ -241,10 +243,10 @@ def experience(rows, now, root):
 
 def findings(report):
     return [ident for items in report["security"].values() for ident, info in (items or {}).items()
-            if info["severity"] in {"critical", "high"} and info["fix"] != "in-pin"]
+            if info.get("risk", "Unknown") in {"P0", "P1", "Unknown"} and not info.get("withdrawn")]
 
 
-def run(commit, baseline, root, *, write=False):
+def run(commit, baseline, root, *, write=False, security_only=False):
     """Call only under the maintenance lock for writes. Observation has no code delivery path."""
     now = datetime.now(gate.ZONE)
     folder = root / "evolution"
@@ -255,12 +257,33 @@ def run(commit, baseline, root, *, write=False):
         folder.mkdir(mode=0o700, exist_ok=True)
         if folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077:
             raise PermissionError("Private state required")
+    records, evidence = security.load(folder, now.date())
+    tracked = {}
+    for source in security.SOURCES:
+        entries = records.get(source, {})
+        ids = entries.keys() | evidence.get(source, {}).keys()
+        tracked[source] = sorted(ids, key=lambda k: (entries.get(k, {}).get("lastSeen", ""), k))
+    report = signals.observe(commit, now, tracked, security_only=security_only)
+    day = now.date().isoformat()
+    risks = security.update(report, records, evidence, day, commit)
+    result = {"day": day, "commit": commit, "attention": findings(report), "securitySummary": risks,
+              "signals": report, "candidates": {}, "published": None}
+    if write:
+        if baseline() != commit or gate.today() != day:
+            raise ValueError("Stale security observation")
+        save(folder / "security-history.json", records)
+        if risks["newUrgent"]:
+            try:
+                subprocess.run(["notify-send", "--urgency=critical", "NixOS 本地安全巡检",
+                                "发现新增 P0 风险，请查看本地巡检记录。"],
+                               capture_output=True, timeout=5, check=True)
+            except (OSError, subprocess.SubprocessError):
+                report["unavailable"].append("local-notification")
+    if security_only:
+        return result
     reservations = json.loads(ledger.read_text()) if ledger.exists() else []
     if not isinstance(reservations, list):
         raise ValueError("Corrupt ledger")
-    report = signals.observe(commit, now)
-    result = {"day": now.date().isoformat(), "commit": commit, "attention": findings(report),
-              "signals": report, "candidates": {}, "published": None}
     path = folder / (result["day"] + ".json")
     try:
         identity()

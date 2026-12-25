@@ -295,7 +295,7 @@ def handle(trigger=None, *, root=gate.STATE):
         print(f"completed attempts={len(attempted)}", flush=True)
 
 
-def observe(*, write):
+def observe(*, write, security_only=False):
     """Independent of developer dispatch. Never invoked from the webhook listener."""
     import evolution
     from contextlib import nullcontext
@@ -306,15 +306,17 @@ def observe(*, write):
             if Path(__file__).resolve() != runtime / "scripts/issue_worker.py":
                 raise ValueError("Not installed")
             for name in ("issue_worker", "issue_queue", "issue_comments", "issue_lifecycle",
-                         "maintenance_gate", "evolution", "evolution_signals", "vps_plan", "inventory", "maintenance"):
+                         "maintenance_gate", "evolution", "evolution_signals", "evolution_security",
+                         "vps_plan", "inventory", "maintenance"):
                 source = Path("scripts", name + ".py")
                 if source.read_bytes() != (runtime / source).read_bytes():
                     raise ValueError("Refresh installed runtime")
             if Path("inventory/hosts.json").read_bytes() != (runtime / "inventory/hosts.json").read_bytes():
                 raise ValueError("Refresh installed inventory")
-        result = evolution.run(head, baseline, gate.STATE, write=write)
+        result = evolution.run(head, baseline, gate.STATE, write=write, security_only=security_only)
         # Detailed advisory and host information belongs only in the local record.
         print(json.dumps({"evolution": result["day"], "attentionCount": len(result["attention"]),
+                          "security": result["securitySummary"],
                           "unavailable": result["signals"]["unavailable"],
                           "lessons": result.get("experience", {}).get("lessons", []),
                           "candidates": result["candidates"], "published": result["published"]}), flush=True)
@@ -365,6 +367,8 @@ if __name__ == "__main__":
             except Exception as exc:
                 print("Observation blocked: " + type(exc).__name__, flush=True)
             handle()
+        elif sys.argv[1:] == ["security"]:
+            observe(write=True, security_only=True)
         elif sys.argv[1:] == ["observe"]:
             observe(write=True)
         elif sys.argv[1:] == ["preview"]:
@@ -375,6 +379,6 @@ if __name__ == "__main__":
             print(json.dumps(dict(day=day, issues=sorted(used | set(map(int, gate.claims(gate.STATE, day)))),
                                   created=created, pending=pending, routine=routine)))
         else:
-            sys.exit("Use listen, daily, observe, preview, check or report")
+            sys.exit("Use listen, daily, observe, security, preview, check or report")
     except Exception as error:
         sys.exit("Maintenance stopped: " + type(error).__name__)

@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
+import evolution_security as security
 import issue_queue as q
 import maintenance_gate as gate
 import vps_plan
@@ -24,7 +25,7 @@ RELEASES = {
 TOPICS = {"hdr": r"\b(?:hdr|sdr|color management)\b",
           "xwayland": r"\bxwayland\b", "workspace": r"\bworkspaces?\b",
           "input": r"\b(?:input|keybinds?)\b"}
-ERRORS = (OSError, RuntimeError, ValueError, LookupError, TypeError, AttributeError, subprocess.SubprocessError)
+ERRORS = security.ERRORS
 
 
 def command(*args):
@@ -42,24 +43,27 @@ def versions():
     data = command("nix", "eval", "--offline", "--no-update-lock-file",
                    "--option", "allow-import-from-derivation", "false", "--json",
                    ".#nixosConfigurations", "--apply", """hosts: let
-  count = f: builtins.length (builtins.filter (s: f s.config.services) (builtins.attrValues hosts));
+  enabled = f: builtins.filter (h: f hosts.${h}.config.services) (builtins.attrNames hosts);
   desktop = hosts.desktop.config;
 in {
   hyprland = desktop.programs.hyprland.package.version;
   nix = desktop.nix.package.version;
+  hosts = builtins.attrNames hosts;
   enabled = {
-    redis = count (s: builtins.any (x: x.enable or false) (builtins.attrValues (s.redis.servers or {})));
-    nginx = count (s: s.nginx.enable or false);
-    writefreely = count (s: s.writefreely.enable or false);
-    discourse = count (s: s.discourse.enable or false);
-    openssh = count (s: s.openssh.enable or false);
-    postgresql = count (s: s.postgresql.enable or false);
+    redis = enabled (s: builtins.any (x: x.enable or false) (builtins.attrValues (s.redis.servers or {})));
+    nginx = enabled (s: s.nginx.enable or false);
+    writefreely = enabled (s: s.writefreely.enable or false);
+    discourse = enabled (s: s.discourse.enable or false);
+    openssh = enabled (s: s.openssh.enable or false);
+    postgresql = enabled (s: s.postgresql.enable or false);
   };
 }""")
     result = json.loads(data)
     enabled = result.pop("enabled")
-    if not all(type(n) is int and 0 <= n <= len(vps_plan.SYSTEMS) for n in enabled.values()):
-        raise ValueError("unexpected counts")
+    if (result.pop("hosts") != sorted(vps_plan.SYSTEMS) or set(enabled) != security.MODULES
+            or not all(isinstance(names, list) and names == sorted(set(names))
+                       and set(names) <= vps_plan.SYSTEMS.keys() for names in enabled.values())):
+        raise ValueError("Incomplete service coverage")
     if set(result) != {"hyprland", "nix"} or not all(VERSION.fullmatch(v) for v in result.values()):
         raise ValueError("unexpected versions")
     return {**result, "enabled": enabled}
@@ -83,48 +87,6 @@ def release(package, local):
         result["topics"] = [name for name, pattern in TOPICS.items()
                             if name in cfg and re.search(pattern, row["body"] or "", re.I)]
     return result
-
-
-def advisories(project, now, local):
-    # No package names, descriptions or host details leave this process.
-    rows = q.api(f"repos/NixOS/{project}/security-advisories?state=published&per_page=100&sort=updated&direction=desc")
-    cutoff = now - timedelta(days=30)
-    if not isinstance(rows, list) or (len(rows) >= 100 and stamp(rows[-1]["updated_at"]) >= cutoff):
-        raise ValueError("incomplete advisory window")
-    lock = json.loads(Path("flake.lock").read_text())["nodes"]
-    pin = lock[lock["root"]["inputs"]["nixpkgs"]]
-    branch = pin["original"]["ref"].removeprefix("nixos-")
-    rev = pin["locked"]["rev"]
-    if not re.fullmatch(r"\d\d\.\d\d", branch) or not re.fullmatch("[a-f0-9]{40}", rev):
-        raise ValueError("unexpected lock")
-    results = {}
-    for row in rows:
-        if stamp(row["updated_at"]) < cutoff or row.get("withdrawn_at"):
-            continue
-        ident = row["ghsa_id"]
-        if not re.fullmatch(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", ident):
-            raise ValueError("invalid advisory")
-        severity = row["severity"] if row["severity"] in ("critical", "high", "medium", "low") else "unknown"
-        signal = {"severity": severity, "fix": "unknown"}
-        results[ident] = signal
-        if project != "nixpkgs":
-            continue
-        names = {item["package"]["name"].removeprefix("services.").removeprefix("nixos/")
-                 for item in row.get("vulnerabilities") or []}
-        counts = [n for service, n in (local or {}).get("enabled", {}).items() if service in names]
-        if len(counts) == 1 and len(names) == 1:
-            signal["moduleEnabledCount"] = counts[0]
-        patches = {m[1] for item in row.get("vulnerabilities") or []
-                   if (m := re.fullmatch(re.escape(branch) + r" \(([a-f0-9]{40})\)", item.get("patched_versions") or ""))}
-        if len(patches) == 1:
-            # Ancestry is evidence about a commit, not proof of host exposure.
-            try:
-                status = q.api(f"repos/NixOS/nixpkgs/compare/{patches.pop()}...{rev}?per_page=1")["status"]
-                signal["fix"] = {"behind": "not-in-pin", "ahead": "in-pin",
-                                 "identical": "in-pin"}.get(status, "unknown")
-            except ERRORS:
-                pass
-    return results
 
 
 def maintenance_only(paths):
@@ -181,7 +143,7 @@ def debt(now):
             "duplicateGroups": sum(n > 1 for n in bodies.values())}
 
 
-def observe(commit, now):
+def observe(commit, now, tracked, *, security_only=False):
     unavailable = []
 
     def read(key, fn):
@@ -192,8 +154,11 @@ def observe(commit, now):
             return None
 
     local = read("versions", versions)
-    security = {p: read(p, lambda: advisories(p, now, local)) for p in ("nixpkgs", "nix")}
+    advisories = {p: read(p, lambda: security.advisories(p, now, local, tracked.get(p, {})))
+                  for p in security.SOURCES}
+    if security_only:
+        return {"security": advisories, "versions": local, "unavailable": unavailable}
     releases = {p: read(p, lambda: release(p, (local or {}).get("hyprland"))) for p in RELEASES}
-    return {"security": security, "versions": local, "releases": releases,
+    return {"security": advisories, "versions": local, "releases": releases,
             "workflow": read("workflow", lambda: workflow(commit)), "debt": read("debt", lambda: debt(now)),
             "unavailable": unavailable}
