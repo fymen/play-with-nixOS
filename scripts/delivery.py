@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+import agent_scope as scope
+from agent_scope import level
 import issue_queue
 import maintenance_gate
 import maintenance as m
@@ -47,27 +49,6 @@ def worktree(task, create):
     if create:
         git("worktree", "add", "--no-track", "-b", branch, str(path), base)
     return {"branch": branch, "base": base, "path": str(path), "created": create}
-
-
-def level(path):
-    """Conservative review hints. A path never grants permission to act."""
-    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py",
-                 "scripts/honk_snapshot.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
-            or path.startswith(("inventory/", ".github/workflows/", "skills/", "scripts/evolution"))
-            or path in {"scripts/pr_review.py", "scripts/review_code.py", "scripts/review_runner.py", "scripts/issue_worker.py", "scripts/maintenance_gate.py", "scripts/issue_comments.py", "scripts/issue_lifecycle.py"}
-            or "secrets" in Path(path).parts
-            or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
-            or path in {"hosts/laptop/media.nix", "scripts/laptop-media.sh"}):
-        return 5
-    if path.startswith("deploy/") or path in {
-        "Makefile", "scripts/vps_plan.py", "flake.nix", "scripts/rollout.py",
-        "scripts/rollout-worker.sh", "scripts/doctor.py", "scripts/comin_accept.py", "system/comin-acceptance.nix",
-    }:
-        return 4
-    if (path.startswith("docs/") or path in {"Readme.org", "agents.org", ".github/pull_request_template.md"}
-            or (path.startswith("scripts/test_") and path.endswith(".py"))):
-        return 1
-    return 2
 
 
 def review(base="origin/master"):
@@ -151,6 +132,10 @@ def draft(report, publish, issue_task=""):
     if issue_task:
         try:
             issue_queue.actionable(issue_task)
+            if not issue_queue.dispatchable(maintenance_gate.STATE):
+                raise ValueError("Controller paused")
+            if issue_queue.autonomous():
+                scope.inspect(m.ROOT, report["base"], publish)
         except (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, subprocess.TimeoutExpired):
             raise ValueError("Cannot confirm current Issue authorization") from None
     if slug.startswith("daily-honk-"):

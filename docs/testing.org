@@ -2,7 +2,7 @@
 
 * PR 审查与发布隔离
 
-=make merge-plan PR=24= 只读预检。=make unit= 包含审查与熔断回归。用 =python3 -IB -m unittest discover -s scripts -p test_review_code.py= 在临时 Git 仓库核对测试增量、独立工具语法、额度和拒绝路径。线上另核对[[file:review.org][自动合并验收]]，测试不会发评论、退出草稿或合并。
+=make merge-plan PR=24= 只读预检。=make unit= 包含审查与熔断回归。用 =python3 -IB -m unittest discover -s scripts -p test_autonomy.py= 离线回放提案、L5 拒绝、费用、额度、定向发布和验收失败。用 =python3 -IB -m unittest discover -s scripts -p test_review_code.py= 在临时 Git 仓库核对测试增量、独立工具语法、额度和拒绝路径。线上另核对[[file:review.org][自动合并验收]]，测试不会发评论、退出草稿或合并。
 
 * 日常检查
 

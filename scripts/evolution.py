@@ -42,7 +42,7 @@ def proposal(key, category, evidence, benefit, plan, risk, acceptance):
         "body": (f"## 观察依据\n\n{evidence}\n\n## 预期收益\n\n{benefit}\n\n"
                  f"## 建议范围\n\n{plan}\n\n## 成本与风险\n\n{risk}\n\n"
                  f"## 验收与恢复\n\n{acceptance}\n\n"
-                 "由维护 Agent 提议，尚未授权开发。请维护者决定是否采纳。\n\n"
+                 "由维护 Agent 提议。控制器核实本机回执后按当前授权处理，可暂停或指定仅规划。\n\n"
                  f"<!-- evolution-v1:{key}:{signature} -->"),
     }
 
@@ -177,6 +177,8 @@ def reconcile(rows, reservations):
 
 def publish(payload, folder, reservations, now, commit, baseline, report):
     """Under the worker lock. A lost response blocks further writes pending reconciliation."""
+    if not q.dispatchable(gate.STATE):
+        return "paused"
     if payload not in candidates(report):
         raise ValueError("Unexpected proposal content")
     key, digest = MARKER.search(payload["body"]).groups()
@@ -203,6 +205,10 @@ def publish(payload, folder, reservations, now, commit, baseline, report):
             or live["title"] != payload["title"] or live["body"].replace("\r\n", "\n") != payload["body"]
             or {l["name"] for l in live["labels"]} != set(payload["labels"])):
         raise ValueError("Unverified proposal")
+    # Lost-response recovery is sufficient for deduplication, never for implementation.
+    if (q.autonomous(proposals=True) and live.get("node_id") and live.get("created_at")):
+        entry.update(node=live["node_id"], created=live["created_at"],
+                     proof=q.scope.binding(payload["title"], payload["body"], payload["labels"]))
     entry["number"] = number
     save(folder / "proposals.json", reservations)
     return number

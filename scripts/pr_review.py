@@ -12,11 +12,12 @@ if __name__ == "__main__":
 import issue_queue as q
 import maintenance_gate as gate
 import review_code as code
+import agent_scope as scope
 
 
 REPO = "repos/" + q.REPO
 SHA = re.compile("[0-9a-f]{40}")
-CATEGORIES = {"readme", "guide"} | code.GROUPS
+CATEGORIES = {"readme", "guide"} | code.GROUPS | scope.TIERS
 # Explicit files, not a directory or the path-based reviewLevel heuristic.
 GUIDES = {"docs/douyin-open-cli.org", "docs/yxer.org", "docs/strata-qwen4.org"}
 RULES = {
@@ -86,15 +87,24 @@ def original_grant(pr):
     item = q.classify(projection)
     if not item or item["task"] != task or item["mode"] not in ("ready", "approved"):
         return None
+    names = q.life.names(projection)
+    base = q.label_grant(projection) or q.proposal_grant(projection, names)
+    result = q.comments.resolve(projection, names, q.OWNER, base)
+    context = [text for _, text in result[3]] if result else []
+    if result and isinstance(result[2], tuple):
+        context.append(result[2][1].split("<!--")[0])
     for row in live.get("_comments", []):
         if ((row.get("user") or {}).get("id") == q.OWNER and row.get("created_at") == row.get("updated_at")
                 and q.marker(item, "draft") in row["body"] and re.search(rf"PR #{pr['number']}(?!\d)", row["body"])):
-            return {"task": task, "mode": item["mode"], "title": live["title"], "body": live["body"]}
+            return {"task": task, "mode": item["mode"], "title": live["title"], "body": live["body"],
+                    "hosts": item["hosts"], "context": context, "proposal": bool(item.get("proposal"))}
     return None
 
 
 def category(files):
     paths = {f["filename"] for f in files}
+    if any(scope.level(p) == 5 for p in paths):
+        return "protected"
     if not files or len(paths) != len(files):
         return "manual"
     if paths & {"scripts/vps_plan.py", "scripts/comin_accept.py", "scripts/doctor.py",
@@ -148,8 +158,11 @@ def snapshot(n, base):
     return {"number": n, "base": base, "head": head, "branch": branch, "node": pr["node_id"],
             "draft": pr["draft"], "native": pr["auto_merge"] is not None,
             "clear": (not pr["requested_reviewers"] and not pr.get("requested_teams")
-                      and pr["mergeable"] is True and pr["mergeable_state"] in ("clean", "draft", "blocked")),
-            "class": category(files), "ci": ci, "run": run, "files": files,
+                      and pr["mergeable"] is True and (pr["mergeable_state"] in ("clean", "draft", "blocked")
+                           or (ci == "stale" and pr["mergeable_state"] == "behind")
+                           or (ci == "failed" and pr["mergeable_state"] == "unstable"))),
+            "class": scope.classify(files) if set(policy(gate.STATE)["categories"]) == scope.TIERS
+                     else category(files), "ci": ci, "run": run, "files": files,
             "grant": original_grant(pr), "labels": sorted(l["name"] for l in pr["labels"])}
 
 
@@ -165,7 +178,8 @@ def protected(rules):
 
 
 def key(s):
-    return f"{s['number']}-{s['base']}-{s['head']}-{s['run']}"
+    suffix = "-tiers" if s["class"] in scope.TIERS else ""
+    return f"{s['number']}-{s['base']}-{s['head']}-{s['run']}" + suffix
 
 
 def history(data, group, today):
@@ -191,14 +205,24 @@ def admit(s, data, policy, day, *, exception=False):
         reasons.append("no-current-grant")
     if not s["clear"] or s["native"] or s["labels"]:
         reasons.append("hold")
-    if not report or report["verdict"] != "PASS" or not report["equal"]:
-        reasons.append("review-or-host-evidence")
     group = s["class"]
+    tiered = group in scope.TIERS
+    if not report or report["verdict"] != "PASS" or not (tiered or report["equal"]):
+        reasons.append("review-or-host-evidence")
+    if tiered and not (report and s["grant"] and not exception and scope.classify(s["files"]) == group
+                       and report["class"] == group and report.get("scope") == scope.BOUNDARY
+                       and report.get("task") == s["grant"]["task"] and report.get("hostsChecked") == 6
+                       and report.get("costOK") is True and report.get("trustOK") is True
+                       and report.get("risk") in scope.TIERS and isinstance(report.get("changed"), list)
+                       and (not report["changed"] or policy.get("release") == "comin")):
+        reasons.append("scope-or-system-evidence")
     if group in code.GROUPS:
         if (not report or report.get("validatedCode") != code.VERSION or report["class"] != group
                 or category(s["files"]) != group or exception):
             reasons.append("code-evidence")
-    if not exception:
+    if exception:
+        reasons.append("no-exceptions")
+    else:
         if group not in CATEGORIES or group not in policy["categories"]:
             reasons.append("manual-category")
         if group == "guide" and not history(data, group, day)["qualified"]:
@@ -228,6 +252,9 @@ def policy(root):
     cfg = read_json(root / "review-policy.json", {"mode": "off", "categories": []})
     ensure(cfg["mode"] in {"off", "shadow", "live"} and isinstance(cfg["categories"], list)
            and set(cfg["categories"]) <= CATEGORIES)
+    if set(cfg["categories"]) & scope.TIERS:
+        ensure(set(cfg["categories"]) == scope.TIERS and cfg.get("release") == "comin"
+               and type(cfg.get("proposals")) is bool)
     return cfg
 
 

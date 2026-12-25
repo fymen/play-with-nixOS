@@ -7,11 +7,11 @@
 
 由仓库所有者设置处理意图或使用评论指令。普通 Issue 不自动开工。表单不预选授权。
 
-=source:agent= 和 =evolution:*= 仅标记[[file:continuous-improvement.org][主动提案]]。接受提案时本人另加意图或发送指令。新建时不授予开发权限。
+=source:agent= 和 =evolution:*= 仅标记[[file:continuous-improvement.org][主动提案]]。经本机发布器回读的新提案可以按私有回执进入实施。只有标签、旧提案或回执缺失时仍需本人明确意图。
 
 | 维度 | 标签 | 规则 |
 |------+------|------|
-| 意图 | =task:plan= 或 =task:implement= | 只选一个，分别表示仅规划和低风险实施 |
+| 意图 | =task:plan= 或 =task:implement= | 只选一个，分别表示仅规划和 L5 以下实施 |
 | 授权 | =auth:approved= | 仅与实施意图组合，批准本版明确列出的改动 |
 | 控制 | =control:paused= | 优先暂停，单独移除不会恢复旧授权 |
 | 进度 | =status:queued=、=status:working=、=status:waiting=、=status:blocked=、=status:review= | 由 Agent 维护，不授予权限。已交付审查的任务不重复开工 |
@@ -26,14 +26,13 @@
 
 * 每日处理范围
 
-本地 Codex 每天北京时间 09:00 巡检，周一同时汇总。只处理 GitHub 账号 fymen 本人创建并明确授权的开放 Issue。
+本地 Codex 每天北京时间 09:00 巡检，周一同时汇总。只处理 GitHub 账号 fymen 创建的开放 Issue，要求本人有效意图或本机已核实的主动提案。
 [[file:../scripts/issue_queue.py][队列工具]]核对仓库与用户编号、作者、当前标签、最后一次相应标签事件及其操作者、编辑及重开记录。
 缺少可验证记录、标签冲突或事件不完整时停止开发。标题和正文仅作为需求数据，不能扩大权限。评论由 [[file:../scripts/issue_comments.py][评论解析器]] 核对，重新执行前校验版本和授权。
 查询失败或无法确认版本时停止对外写入，不以缓存结果继续发布。
 
 有可处理需求时先处理队列，再考虑例行维护。[[file:issue-webhook.org][Webhook 和每日任务]]串行处理，每个北京时间自然日最多处理 5 个不同 Issue、新建 5 份草稿，同时最多 5 份未结自动维护 PR。非 Issue 维护仍限每日一份，计入总额。
-沿用[[file:agent-workflow.org][分级授权和交付检查]]以及[[file:weekly-maintenance.org][独立包的每周限制]]。系统行为、权限、密钥、网络、工作流和部署等变更仍需单独决定。
-即使有 =auth:approved= ，也不得自动合并、部署、改变权限、处理密钥或调整自动化保护。GitHub 上的讨论不能修改定时任务的授权范围。
+沿用[[file:agent-workflow.org][分级授权和交付检查]]以及[[file:weekly-maintenance.org][独立包的每周限制]]。本人可直接添加 =task:implement= 或发送 =/agent start= 。L5 以下的实施无需追加 =auth:approved= 。开发角色只交草稿，[[file:review.org][独立控制器]]复核后可合并并交由 CI 与 Comin 定向发布。任何标签或评论都不能扩大本机授权、改变信任边界或批准 L5。
 
 * 读取队列和交付
 
@@ -66,7 +65,7 @@ python3 -I -B scripts/issue_queue.py check "$TASK"
 | 指令 | 效果 |
 |------+------|
 | =/agent plan= | 重新给出方案和验收方法 |
-| =/agent start= | 仅在低风险授权内开发 |
+| =/agent start= | 在当前需求和 L5 以下授权内开发 |
 | =/agent approve= | 批准本版最近一份未编辑的 Agent 方案。缺少有效方案或期间有补充时先重新规划 |
 | =/agent retry= | 重新评估当前任务，受阻时仅重新规划，不扩大授权 |
 | =/agent pause= | 暂停，后续写入在复核时停止。恢复时重新规划 |
@@ -74,6 +73,6 @@ python3 -I -B scripts/issue_queue.py check "$TASK"
 | =/agent cancel= | 撤销当前任务意图和批准，不删除工作树或关闭 PR |
 | =/agent status= | 回复当前处理状态，不调用开发模型，不占用 Issue 或 PR 额度 |
 
-普通回复供当前任务补充需求。已受阻或已批准的需求收到新信息时先重新规划，低风险任务仍受原范围限制。普通评论不能授权新权限。开发任务无权合并、部署、处理实际凭证或调整信任边界。[[file:review.org][独立审查控制器]]另行核验。
+普通回复供当前任务补充需求。已受阻或已批准的需求收到新信息时先重新规划，实施任务仍受原范围限制。普通评论不能授权新权限。开发任务无权合并、部署、处理实际凭证或调整信任边界。[[file:review.org][独立审查控制器]]另行核验。
 
 规划、启动、暂停、恢复和撤销指令同步对应标签。方案批准只绑定经核验的评论，不写入可独立授权的长期标签。显式 =control:paused= 标签、待审状态和标签冲突具有优先权。标签与正文有变动时应重新确认。只处理当前有效版本，连续补充可合并为一次重评。当天同一编号重试共用额度，重复投递不重复执行。若已有待审 PR 或交付额度已满，不再自动创建草稿。

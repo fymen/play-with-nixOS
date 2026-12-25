@@ -30,6 +30,8 @@ jobs:
       hosts: ${{ steps.plan.outputs.hosts }}
       deploy: ${{ steps.plan.outputs.deploy }}
       release: ${{ steps.plan.outputs.release }}
+      laptop: ${{ steps.plan.outputs.laptop }}
+      previous: ${{ steps.plan.outputs.previous }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -47,8 +49,12 @@ jobs:
             exit 0
           fi
           [[ -n "$title" ]]
+          if [[ "$title" == "[agent-reviewed]"* || "$message" == *"Agent-Targets:"* ]]; then
+            python3 -IB scripts/agent_release.py "$BEFORE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           python3 scripts/vps_plan.py "$BEFORE" >> "$GITHUB_OUTPUT"
-          echo "release=yes" >> "$GITHUB_OUTPUT"
+          printf 'release=yes\nlaptop=yes\n' >> "$GITHUB_OUTPUT"
 
   cache:
     needs: [checks, plan]
@@ -99,6 +105,7 @@ jobs:
       - name: Advance VPS deployment branches
         env:
           DEPLOY_HOSTS: ${{ needs.plan.outputs.deploy }}
+          EXPECTED: ${{ needs.plan.outputs.previous }}
         run: |
           refs=()
           for host in $DEPLOY_HOSTS; do
@@ -106,6 +113,10 @@ jobs:
               104-vps|oracle-vps|racknerd-vps) refs+=("$GITHUB_SHA:refs/heads/deploy/$host") ;;
               *) exit 1 ;;
             esac
+            if [[ -n "$EXPECTED" ]]; then
+              old=$(jq -er --arg host "$host" '.[$host]' <<< "$EXPECTED")
+              [[ "$(git ls-remote --exit-code origin "refs/heads/deploy/$host" | cut -f1)" == "$old" ]]
+            fi
           done
           (( ${#refs[@]} > 0 )) || exit 1
           master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
@@ -118,7 +129,7 @@ jobs:
     if: >-
       needs.plan.outputs.release == 'yes' &&
       github.event_name == 'push' && github.ref == 'refs/heads/master'
-      && needs.checks.outputs.laptop_safe == 'yes'
+      && needs.plan.outputs.laptop == 'yes' && needs.checks.outputs.laptop_safe == 'yes'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -127,11 +138,15 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - name: Advance laptop boot branch after a human PR merge
+      - name: Advance laptop boot branch after a verified PR merge
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ needs.checks.outputs.laptop_before }}
+          EXPECTED: ${{ needs.plan.outputs.previous }}
         run: |
+          if [[ -n "$EXPECTED" ]]; then
+            [[ "$(jq -er .laptop <<< "$EXPECTED")" == "$BEFORE" ]]
+          fi
           # No Nix build, Cachix upload, SSH, activation or reboot here.
           repo="repos/$GITHUB_REPOSITORY"
           number=$(gh api "$repo/commits/$GITHUB_SHA/pulls" |
@@ -143,7 +158,7 @@ jobs:
           if ! gh api "$repo/pulls/$number" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
             .merged and .merge_commit_sha == $sha and .base.ref == "master" and .base.repo.full_name == $repo
             and .merged_by.type == "User" and .auto_merge == null' >/dev/null; then
-            echo "Human merge not verified. Leaving laptop unchanged."
+            echo "PR merge not verified. Leaving laptop unchanged."
             exit 1
           fi
           master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)

@@ -224,7 +224,7 @@ def control(number, ident):
     else:
         progress = {"queued": "排队中", "working": "正在处理", "blocked": "遇到阻塞",
                     "waiting": "等待确认"}.get(stage, "尚未排队")
-        mode = {"ready": "低风险开发", "approved": "特定改动已授权",
+        mode = {"ready": "已提交实施需求", "approved": "已确认特定方案",
                 "planning": "仅规划"}.get(item and item["mode"], "无有效授权")
         status = f"{progress}，{mode}"
     if verb == "status":
@@ -265,6 +265,14 @@ def handle(trigger=None, *, root=gate.STATE):
             commit = baseline()
         if trigger and type(trigger[1]) is int and control(*trigger):
             return
+        if not q.dispatchable(root):
+            print("Controller paused or awaiting verification", flush=True)
+            return
+        if root == gate.STATE and Path(__file__).resolve() == root / "runtime/scripts/issue_worker.py":
+            # The installed dispatcher must never fall back to a permissive policy.
+            if not q.autonomous():
+                return
+            review_runner.installed(root)
         if trigger is None or trigger[1] == "refresh":
             for issue in q.issues():
                 if trigger is not None:
@@ -280,7 +288,7 @@ def handle(trigger=None, *, root=gate.STATE):
                     and matches(i, trigger)]
             if not work:
                 break
-            if day != gate.today() or baseline() != commit:
+            if day != gate.today() or baseline() != commit or not q.dispatchable(root):
                 raise ValueError("Baseline changed")
             for item in work:
                 attempted.add(item["number"])
@@ -298,7 +306,7 @@ def handle(trigger=None, *, root=gate.STATE):
                         "禁止执行日常维护、处理其他需求或补发旧任务。")
             if trigger is not None:
                 break
-        if trigger is None and day == gate.today() and baseline() == commit:
+        if trigger is None and day == gate.today() and baseline() == commit and q.dispatchable(root):
             used, created, pending, routine, _ = gate.snapshot(day)
             report_only = bool(used or gate.claims(root, day) or routine or q.queue()["queue"]
                                or max(created, pending) >= gate.LIMIT)
@@ -319,9 +327,9 @@ def observe(*, write, security_only=False):
                 raise ValueError("Not installed")
             for name in ("issue_worker", "issue_queue", "issue_comments", "issue_lifecycle",
                          "maintenance_gate", "evolution", "evolution_signals", "evolution_security",
-                         "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks", "review_code"):
+                         "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks", "review_code", "agent_scope", "autonomy", "agent_release"):
                 source = Path("scripts", name + ".py")
-                if source.read_bytes() != (runtime / source).read_bytes():
+                if not review_runner.matched(runtime, source):
                     raise ValueError("Refresh installed runtime")
             if Path("inventory/hosts.json").read_bytes() != (runtime / "inventory/hosts.json").read_bytes():
                 raise ValueError("Refresh installed inventory")
