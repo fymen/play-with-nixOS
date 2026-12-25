@@ -170,7 +170,7 @@ class Intake(unittest.TestCase):
             with patch.object(delivery, "git", side_effect=["https://github.com/" + q.REPO, refs]), \
                     patch.object(subprocess, "run") as publish, self.assertRaises(ValueError):
                 delivery.draft(report, HEAD)
-            check.assert_called_once_with(item["task"], "ready")
+            check.assert_called_once_with(item["task"])
             publish.assert_not_called()
 
     def test_transport_uses_fixed_host_stdin_timeout_and_redacts_errors(self):

@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import issue_queue
+import maintenance_gate
 import maintenance as m
 from vps_plan import SYSTEMS
 
@@ -148,7 +149,7 @@ def draft(report, publish, issue_task=""):
         raise ValueError("Remote base or feature branch differs from the reviewed revisions")
     if issue_task:
         try:
-            issue_queue.require(issue_task, "ready")
+            issue_queue.actionable(issue_task)
         except (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, subprocess.TimeoutExpired):
             raise ValueError("Cannot confirm current Issue authorization") from None
     if slug.startswith("daily-honk-"):
@@ -157,8 +158,12 @@ def draft(report, publish, issue_task=""):
             honk_snapshot.run("verify", publish)
         except (honk_snapshot.Blocked, OSError, ValueError, RuntimeError, LookupError, subprocess.TimeoutExpired):
             raise ValueError("Honk snapshot verification failed") from None
+    if branch.startswith(maintenance_gate.AUTO):
+        maintenance_gate.allow_publish(issue_task)
     if review() != report:
         raise ValueError("Worktree changed during preflight")
+    if issue_task:
+        issue_queue.actionable(issue_task)
     response = subprocess.run(
         ["gh", "pr", "create", "--repo", "github.com/" + REPOSITORY, "--draft",
          "--base", "master", "--head", branch, "--title", title, "--body-file", "-"],

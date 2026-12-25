@@ -1,0 +1,17 @@
+[Unit]
+Description=Forward GitHub Issue authorizations for play-with-nixOS
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/codes/play-with-nixOS
+ExecStart=/etc/profiles/per-user/oscar/bin/python3 -I -B %h/.local/state/play-with-nixos/runtime/scripts/issue_worker.py listen
+Restart=always
+RestartSec=60
+UMask=0077
+KillMode=control-group
+LimitCORE=0
+
+[Install]
+WantedBy=default.target
