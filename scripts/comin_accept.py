@@ -11,6 +11,7 @@ import doctor
 
 
 EXTRA_UNITS = {
+    "laptop": ("NetworkManager", "display-manager", "home-manager-oscar", "jellyfin", "samba-smbd"),
     "oracle-vps": ("cf-relay-tunnel", "home-manager-oscar"),
     "racknerd-vps": ("racknerd-monitor",),
     "104-vps": ("relay-monitor", "systemd-networkd", "systemd-resolved"),
@@ -50,9 +51,11 @@ def inspect(host, units):
 
 def sample(host, units):
     rows = doctor.collect(inspect, host, units)
-    failures = [key for key in ("NixOS", "Comin target", "Comin metrics", "metrics-http")
-                if rows.get(key, {}).get("level") != "OK"]
     target = rows.get("Comin target", {})
+    pending = bool(host == "laptop" and target.get("pendingBoot") and rows.get("NixOS", {}).get("pendingBoot"))
+    expected = {"NixOS": "INFO", "Comin target": "INFO"} if pending else {}
+    failures = [key for key in ("NixOS", "Comin target", "Comin metrics", "metrics-http")
+                if rows.get(key, {}).get("level") != expected.get(key, "OK")]
     if not target.get("matchesFetched"):
         failures.append("fetch")
     if host in MONITORS and rows.get("monitor", {}).get("level") != "OK":
@@ -65,14 +68,14 @@ def sample(host, units):
         if not unit.get("loaded") or unit.get("active") != "active" or unit.get("restarts") is None:
             failures.append(name)
         restarts.append(unit.get("restarts"))
-    identity = (target.get("selectedCommit"), rows.get("NixOS", {}).get("currentPath"), restarts)
+    identity = (target.get("selectedCommit"), rows.get("NixOS", {}).get("currentPath"), restarts, pending)
     return identity, failures
 
 
 def accept(host, attempts=12):
     spec = doctor.local_spec(host)
     if not spec["useComin"] or host not in EXTRA_UNITS:
-        raise ValueError("not a managed VPS")
+        raise ValueError("not a managed host")
     units = [*doctor.required_units(spec), *EXTRA_UNITS[host]]
     previous = None
     for attempt in range(attempts):
@@ -80,7 +83,8 @@ def accept(host, attempts=12):
             time.sleep(8)
         identity, failures = sample(host, units)
         if not failures and identity == previous:
-            print(f"accepted host={host} commit={identity[0]} samples=2")
+            result = "pending-boot" if identity[3] else "accepted"
+            print(f"{result} host={host} commit={identity[0]} samples=2")
             return 0
         previous = None if failures else identity
     print(f"rejected host={host} checks={','.join(failures) or 'unstable'}")

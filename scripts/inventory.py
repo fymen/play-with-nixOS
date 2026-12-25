@@ -32,7 +32,12 @@ def validate(hosts):
             raise ValueError(f"{name}: invalid critical service list")
         if any(type(host.get(k)) is not bool for k in FLAGS) or type(host.get("askSudoPassword", False)) is not bool:
             raise ValueError(f"{name}: expected boolean capability flags")
-        if host["ci"] not in ("none", "cache", "publish") or (host["useComin"] and host["ci"] != "publish"):
+        mode = host["ci"]
+        if (mode not in ("none", "cache", "publish", "boot")
+                or (host["useComin"] and mode not in ("publish", "boot"))
+                or (mode == "boot" and not host["useComin"])
+                or (mode == "boot") != (name == "laptop")
+                or (mode == "boot" and host["allowSystemSubstitutes"])):
             raise ValueError(f"{name}: inconsistent CI and Comin settings")
         aliases = host.get("aliases", [])
         local = host.get("localName", name)

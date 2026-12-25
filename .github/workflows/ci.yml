@@ -5,6 +5,11 @@ on:
   workflow_dispatch:
   # Master pushes run this job once, as a prerequisite of the VPS workflow.
   workflow_call:
+    outputs:
+      laptop_safe:
+        value: ${{ jobs.checks.outputs.laptop_safe }}
+      laptop_before:
+        value: ${{ jobs.checks.outputs.laptop_before }}
     secrets:
       CACHIX_AUTH_TOKEN:
         required: true
@@ -18,6 +23,9 @@ defaults:
 
 jobs:
   checks:
+    outputs:
+      laptop_safe: ${{ steps.cost.outputs.laptop_safe }}
+      laptop_before: ${{ steps.base.outputs.before }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -59,11 +67,27 @@ jobs:
       - name: Evaluate six hosts (desktop assertions, five full toplevels)
         run: make check-public
 
-      - name: Preview build and download costs without building
+      - name: Identify the last published laptop revision
+        id: base
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          ref=refs/remotes/origin/deploy/laptop
+          if git show-ref --verify --quiet "$ref"; then
+            printf 'before=%s\n' "$(git rev-parse --verify "$ref")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Preview incremental build and download costs without building
+        id: cost
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          LAPTOP_BEFORE: ${{ steps.base.outputs.before }}
         run: make cost-report
 
       - name: Push checks to the fymen cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/master'
+          && github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[agent-no-deploy] ')
+          && !contains(github.event.head_commit.message, 'Agent-Deployment: disabled')
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: cachix push fymen < "$RUNNER_TEMP/nix-check-paths"

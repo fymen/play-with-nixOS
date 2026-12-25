@@ -14,7 +14,7 @@
 | test_deploy | 远程临时激活 |
 | deploy | 远程永久切换 |
 
-本机默认匹配 hostname，Vivobook 的映射由清单生成。ALLOW_HOST_MISMATCH 只用于有意的系统迁移。
+本机默认匹配 hostname，laptop 使用同名配置。ALLOW_HOST_MISMATCH 只用于有意的系统迁移。
 远程操作显式指定 HOST。=make plan HOST=oracle-vps= 展示配置、目标和构建端。
 desktop 与 vps 需要显式 DEPLOY_HOST。空值或 localhost 的 BUILD_HOST 表示本地构建。
 预检会统一比较清单中的 IPv6 压缩、展开与方括号形式，拒绝已知的其他主机或回环地址。自定义 SSH 别名、DNS 和实际主机身份仍需独立核对。plan 不连接远端。
@@ -63,7 +63,7 @@ make rollout-plan HOST=desktop FORMAT=json
 
 * CI 路径
 
-[[file:agent-workflow.org][任务分支]]的 PR 使用只读权限，按 PR 基线生成摘要并执行公开检查。合并和部署各自需要授权。
+[[file:agent-workflow.org][任务分支]]的 PR 使用只读权限，按 PR 基线生成摘要并执行公开检查。合并和部署各自需要授权。[[file:review.org][控制器]]合并的提交带 =[agent-no-deploy]= 标识，仅执行检查并验证发布隔离。
 [[file:../.github/workflows/ci.yml][公开检查]]由 master 推送触发的 [[file:../.github/workflows/vps-cache.yml][VPS 工作流]]复用。
 [[file:../scripts/vps_plan.py][计划脚本]]依据清单选择矩阵。cache 比较上一次 master 修订，publish 比较各自 deploy/<host>。
 手动运行或缺少比较基线可能构建全部 VPS。缓存验证和分支推进均不能证明系统已切换。
@@ -74,7 +74,7 @@ Oracle、RackNerd 和 104 均由 Comin 跟踪各自的 =deploy/<host>= 分支。
 
 * Comin 部署后的本机自动验收
 
-三台由 Comin 管理的 VPS 使用 [[file:../system/comin-acceptance.nix][systemd 定时器]]和[[file:../scripts/comin_accept.py][本机检查脚本]]。
+三台由 Comin 管理的 VPS 和 laptop 使用 [[file:../system/comin-acceptance.nix][systemd 定时器]]和[[file:../scripts/comin_accept.py][本机检查脚本]]。
 部署钩子异步重置定时器，约 30 秒后检查。定时器首次启动也会检查，之后每次检查结束约 15 分钟后复查。
 这样首次安装或复用旧系统输出时仍有验收机会。定时器只读取主机本地状态，不向 GitHub 回传报告。
 
@@ -93,6 +93,14 @@ journalctl -u comin-acceptance.service --no-pager -n 30
 
 将最新 accepted 记录里的提交与预期部署分支比较，检查时间和单元退出状态。尚无采样时不能据此判定成功。
 检查依赖本机最后拉取的状态，无法证明远端没有新提交，也不替代外部客户端连通性测试。
+
+** laptop 只准备下次启动
+
+人工合并 PR 后，独立作业在公开检查通过、laptop 增量成本可接受、master 与上次发布分支仍符合预期时快进 =deploy/laptop= 。直接推送、手动重跑入口和 Agent 都没有推进这一分支的日常授权。首次启用需单独批准一次安装。旧机器可能仍叫 vivobook-nixos，先核对身份。新配置的系统名、Flake 和 Comin 名统一为 laptop。desktop 新配置保留 mylaptop 作为 SSH 兼容别名。
+
+laptop 只读取已有的签名缓存，无上传令牌，不在公共系统闭包上传矩阵内。缓存未命中时仍可能在本机下载或构建。首次安装后只跟踪主分支并执行 boot，不跟踪测试分支，不立即切换，不自动重启。实际何时重启由使用者决定。
+
+=pending-boot= 要求可读取开机代，当前运行代等于开机代或首次 switch 持久化的传统系统代，且最新 boot 操作、Comin 管理代、目标路径和当前服务均通过核验。临时试运行代不符合条件。该状态不代表新系统已在运行，也不能证明引导菜单正确。下次启动后需看到 =accepted= 并复核当前输出。验收还覆盖 NetworkManager、显示管理器、Home Manager、Jellyfin 和 Samba。保留 GRUB 旧代以便人工恢复。
 
 * 授权后的验收
 

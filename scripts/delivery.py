@@ -54,7 +54,7 @@ def level(path):
     if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py",
                  "scripts/honk_snapshot.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
             or path.startswith(("inventory/", ".github/workflows/", "skills/", "scripts/evolution"))
-            or path in {"scripts/issue_worker.py", "scripts/maintenance_gate.py", "scripts/issue_comments.py", "scripts/issue_lifecycle.py"}
+            or path in {"scripts/pr_review.py", "scripts/review_runner.py", "scripts/issue_worker.py", "scripts/maintenance_gate.py", "scripts/issue_comments.py", "scripts/issue_lifecycle.py"}
             or "secrets" in Path(path).parts
             or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
             or path in {"hosts/laptop/media.nix", "scripts/laptop-media.sh"}):
@@ -160,6 +160,9 @@ def draft(report, publish, issue_task=""):
         except (honk_snapshot.Blocked, OSError, ValueError, RuntimeError, LookupError, subprocess.TimeoutExpired):
             raise ValueError("Honk snapshot verification failed") from None
     if branch.startswith(maintenance_gate.AUTO):
+        import ci_checks
+        if ci_checks.cost_report(False, base=report["base"], gate=True, emit=False):
+            raise ValueError("Incremental cost requires manual review")
         maintenance_gate.allow_publish(issue_task)
     if review() != report:
         raise ValueError("Worktree changed during preflight")

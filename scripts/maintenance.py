@@ -135,6 +135,21 @@ def evaluate(host):
     return json.loads(result.stdout)
 
 
+# Match package names at a version boundary, not unit names or wrappers.
+HEAVY_SOURCE = re.compile(
+    r"(?:chromium(?:-unwrapped)?|llvm|clang|cuda(?:-toolkit)?|emacs(?:-nox|-pgtk|-gtk3)?|"
+    r"firefox(?:-unwrapped)?|webkit(?:gtk)?|gcc|rustc|qtwebengine|linux|electron|libreoffice|"
+    r"thunderbird(?:-unwrapped)?|mesa|qtbase|nodejs|ghc|zig)(?:-(?:unstable-)?[0-9][\w.+-]*)?$", re.I)
+
+
+def heavy_source(name):
+    return bool(HEAVY_SOURCE.fullmatch(name) and not name.endswith(("-modules-shrunk", "-modules", "-headers")))
+
+
+class CacheUnavailable(ValueError):
+    """A cache warning makes even a successful Nix exit inconclusive."""
+
+
 def parse_plan(output):
     """Validate Nix's human-readable dry-run counts before reporting costs."""
     builds = []
@@ -152,21 +167,26 @@ def parse_plan(output):
         elif line.startswith("  /nix/store/"):
             name = Path(line.strip()).name
             (builds if name.endswith(".drv") else fetches).append(name)
+        elif re.search(r"unable to download|error:|ignoring (?:untrusted )?substituter|disabling substituter|cannot connect", line, re.I):
+            raise CacheUnavailable("Cache query failed")
         elif "will be" in line or "would be" in line:
             raise ValueError("Unrecognized Nix plan format")
     if expected != [len(builds), len(fetches)]:
         raise ValueError("Incomplete Nix plan, cannot estimate build cost")
-    heavy = re.compile(r"-(chromium|llvm|cuda|emacs|firefox|webkit|gcc|rustc|qtwebengine)", re.I)
+    if len(set(builds)) != len(builds) or len(set(fetches)) != len(fetches):
+        raise ValueError("Duplicate Nix plan entry")
     return {"buildCount": len(builds), "fetchCount": len(fetches),
-            "download": download or "0 B", "heavyCandidates": [d for d in builds if heavy.search(d)],
-            "derivations": builds}
+            "download": download or "0 B", "heavyCandidates": [
+                d for d in builds if heavy_source(d.partition("-")[2].removesuffix(".drv"))],
+            "derivations": builds, "fetchPaths": fetches}
 
 
-def cost(host, cache, *, quiet=False):
+def cost(host, cache, *, quiet=False, drv=None):
     flags = [] if cache else ["--offline"]
     plan = run(["nix", "build", "--dry-run", "--no-link", *NIX_FLAGS, *flags,
                 "--option", "print-missing", "true", "--log-format", "raw",
-                f".#nixosConfigurations.{host}.config.system.build.toplevel"], timeout=300, quiet=quiet)
+                drv + "^*" if drv else f".#nixosConfigurations.{host}.config.system.build.toplevel"],
+               timeout=300, quiet=quiet)
     return {"host": host, "mode": "cache" if cache else "offline",
             **parse_plan(plan.stderr.decode(errors="replace"))}
 

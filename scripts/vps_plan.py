@@ -10,7 +10,7 @@ import inventory
 
 SYSTEMS = inventory.load()
 DEPLOY = tuple(name for name, h in SYSTEMS.items() if h["ci"] == "publish")
-HOSTS = tuple(name for name, h in SYSTEMS.items() if h["ci"] != "none")
+HOSTS = tuple(name for name, h in SYSTEMS.items() if h["ci"] in ("cache", "publish"))
 # These files are part of the Comin systemd service closure.
 COMIN_FILES = {"system/comin-acceptance.nix", "scripts/doctor.py", "scripts/comin_accept.py"}
 # Explicit exclusions only. Shared inputs, workflows and unfamiliar paths build all.

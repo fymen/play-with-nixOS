@@ -571,7 +571,7 @@ point reaches the beginning or end of the buffer, stop there."
 
 ** TRAMP
 远程命令路径随 TRAMP 加载配置，避免依赖 agent-shell 的延迟加载时机。
-通过 =/ssh:mylaptop:= 启动 Codex 时，TRAMP 使用无 PTY 的直接异步进程，
+通过 =/ssh:laptop:= 启动 Codex 时，TRAMP 使用无 PTY 的直接异步进程，
 让 ACP 通过管道通信。
 
 #+begin_src emacs-lisp :tangle yes :lexical no
@@ -584,13 +584,14 @@ point reaches the beginning or end of the buffer, stop there."
   (add-to-list 'tramp-remote-path "~/.nix-profile/bin")
   (add-to-list 'tramp-remote-path "/etc/profiles/per-user/$USER/bin")
   (connection-local-set-profile-variables
-   'my/tramp-mylaptop-direct-async '((tramp-direct-async-process . t)))
-  (connection-local-set-profiles
-   '(:application tramp :protocol "ssh" :machine "mylaptop")
-   'my/tramp-mylaptop-direct-async)
+   'my/tramp-laptop-direct-async '((tramp-direct-async-process . t)))
+  (dolist (machine '("laptop" "mylaptop"))
+    (connection-local-set-profiles
+     (list :application 'tramp :protocol "ssh" :machine machine)
+     'my/tramp-laptop-direct-async))
   ;; A boolean enables direct async without SSH's default -t -t arguments.
   (add-to-list 'tramp-connection-properties
-               '("\\`/ssh:\\(?:[^/:|]+@\\)?mylaptop:" "direct-async" t)))
+               '("\\`/ssh:\\(?:[^/:|]+@\\)?\\(?:my\\)?laptop:" "direct-async" t)))
 #+end_src
 
 ** Dired
@@ -1773,7 +1774,7 @@ or Qwen; llama.cpp loads one model at a time.
 在项目目录的 buffer 中按 =C-c x n= 新建独立会话。
 用 =C-c b= 切换会话时，Consult 在候选项右侧显示 agent 状态，并在选中候选项
 0.25 秒后预览会话。重新打开列表可查看最新状态。
-名称以 =[local]= 或 TRAMP 主机（例如 =[mylaptop]=）开头。
+名称以 =[local]= 或 TRAMP 主机（例如 =[laptop]=）开头。
 =C-c x o= 进入当前项目的 agent 会话。没有运行中的会话时启动默认 agent，
 优先恢复当前项目最近的历史会话；没有可恢复记录时创建新会话。
 只有一个时直接切换，多个时在 minibuffer 中选择。
