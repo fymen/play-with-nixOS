@@ -16,6 +16,8 @@ import issue_queue as q
 import issue_comments as comments
 import maintenance_gate as gate
 import issue_lifecycle as life
+import pr_review
+import review_runner
 
 EXTENSION = Path.home() / ".local/share/gh/extensions/gh-webhook/gh-webhook"
 SHA256 = "685b6ff3106c76619c0203a4de6e0a1dfc9b229179c1c69afc26ecf766782683"
@@ -25,6 +27,8 @@ def event(raw):
     """The forwarding stream is only a wakeup. Never trust it as an authorization."""
     try:
         data = json.loads(raw)
+        if "pull_request" in data or "workflow_run" in data:
+            return pr_review.event(data)
         issue = data["issue"]
         n = issue["number"]
         if not (data["repository"]["id"] == q.REPO_ID and data["sender"]["id"] == q.OWNER
@@ -251,6 +255,14 @@ def handle(trigger=None, *, root=gate.STATE):
     """None is the scheduled daily run. A webhook can only request its own ticket."""
     with gate.exclusive(root) as lock:
         day, commit = gate.today(), baseline()
+        if trigger and trigger[1] == "review":
+            return review_runner.run(root, baseline, trigger[0])
+        if trigger is None and (root / "review-policy.json").exists():
+            try:
+                review_runner.run(root, baseline)
+            except Exception as exc:
+                print("Review blocked: " + type(exc).__name__, flush=True)
+            commit = baseline()
         if trigger and type(trigger[1]) is int and control(*trigger):
             return
         if trigger is None or trigger[1] == "refresh":
@@ -307,7 +319,7 @@ def observe(*, write, security_only=False):
                 raise ValueError("Not installed")
             for name in ("issue_worker", "issue_queue", "issue_comments", "issue_lifecycle",
                          "maintenance_gate", "evolution", "evolution_signals", "evolution_security",
-                         "vps_plan", "inventory", "maintenance"):
+                         "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks"):
                 source = Path("scripts", name + ".py")
                 if source.read_bytes() != (runtime / source).read_bytes():
                     raise ValueError("Refresh installed runtime")
@@ -336,7 +348,7 @@ def listen():
         raise ValueError("Unverified extension")
     work = queue.Queue(maxsize=64)
     threading.Thread(target=consume, args=(work,), daemon=True).start()
-    cmd = [str(EXTENSION), "forward", "--repo=" + q.REPO, "--events=issues,issue_comment", "--github-host=github.com"]
+    cmd = [str(EXTENSION), "forward", "--repo=" + q.REPO, "--events=issues,issue_comment,pull_request,workflow_run", "--github-host=github.com"]
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as stream:
         def status():
             for line in stream.stderr:

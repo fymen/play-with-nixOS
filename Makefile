@@ -10,11 +10,12 @@ $(error Select one activation target per invocation)
 endif
 
 delivery_goals := worktree review draft-pr
-maintenance_goals := inspect impact issue-queue weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report cost-gate $(delivery_goals)
+maintenance_goals := merge-plan inspect impact issue-queue weekly weekly-verify lint unit cost verify check-public check-all scan-secrets cost-report cost-gate $(delivery_goals)
 ifneq ($(filter $(maintenance_goals),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Run maintenance checks separately from other goals)
 endif
+override export REVIEW_NUMBER := $(if $(filter command line,$(origin PR)),$(value PR))
 override export MAINT_FORMAT := $(or $(value FORMAT),text)
 override export MAINT_CACHE := $(or $(value CACHE),0)
 ifneq ($(filter $(delivery_goals),$(MAKECMDGOALS)),)
@@ -141,6 +142,9 @@ endif
 .PHONY: $(maintenance_goals)
 $(delivery_goals):
 	@python3 -B scripts/delivery.py '$@'
+
+merge-plan:
+	@python3 -I -B scripts/pr_review.py
 
 issue-queue:
 	@python3 -I -B scripts/issue_queue.py list
