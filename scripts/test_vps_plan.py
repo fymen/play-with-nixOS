@@ -23,9 +23,18 @@ class DeploymentPlanTests(unittest.TestCase):
                                      "docs/overview.org", "hosts/104-vps/README.md",
                                      "hosts/laptop/home.nix", "Readme.org"), [])
 
+    def test_maintenance_only_push(self):
+        self.assertEqual(self.select(
+            "agents.org", "docs/continuous-improvement.org", "scripts/delivery.py",
+            "scripts/evolution.py", "scripts/evolution_signals.py", "scripts/issue_comments.py",
+            "scripts/issue_queue.py", "scripts/issue_worker.py", "scripts/maintenance_gate.py",
+            "scripts/test_evolution.py",
+        ), [])
+
     def test_acceptance_sources_follow_managed_hosts(self):
         for path in ("scripts/doctor.py", "scripts/comin_accept.py", "system/comin-acceptance.nix"):
             self.assertEqual(set(self.select(path)), {"104-vps", "oracle-vps", "racknerd-vps"})
+            self.assertEqual(self.select("scripts/issue_queue.py", path), self.select(path))
 
     def test_owner_and_shared_home(self):
         self.assertEqual(self.select("hosts/104-vps/configuration.nix", "docs/file"), ["104-vps"])
@@ -35,15 +44,19 @@ class DeploymentPlanTests(unittest.TestCase):
     def test_unknown_or_shared_changes_build_all(self):
         for path in ("flake.nix", "flake.lock", "system/system.nix", "config/git.nix",
                      ".github/workflows/ci.yml", "new-module.nix", "hosts/unknown/config.nix",
-                     "config/new-module.nix", "scripts/test_shared.nix"):
+                     "config/new-module.nix", "scripts/test_shared.nix", "scripts/inventory.py",
+                     "scripts/vps_plan.py", "scripts/issue_other.py", "scripts/evolution_extra.py",
+                     "scripts/maintenance_gate.py.bak"):
             with self.subTest(path=path):
                 self.assertEqual(self.select("Readme.org", path), list(plan.HOSTS))
 
-    def test_stale_deployment_is_not_hidden_by_a_newer_docs_push(self):
+    def test_stale_deployment_is_not_hidden_by_a_newer_maintenance_push(self):
+        latest = ["Readme.org", "scripts/issue_worker.py"]
+
         def paths(base):
             if base == "refs/remotes/origin/deploy/racknerd-vps":
-                return ["system/system.nix", "Readme.org"]
-            return ["Readme.org"]
+                return latest + ["system/system.nix"]
+            return latest
 
         with patch.object(plan, "changes", side_effect=paths):
             self.assertEqual(plan.select("a" * 40), ["racknerd-vps"])
