@@ -13,6 +13,7 @@ import threading
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
+import issue_comments as comments
 import maintenance_gate as gate
 
 
@@ -27,12 +28,16 @@ def event(raw):
         data = json.loads(raw)
         issue = data["issue"]
         n = issue["number"]
-        label = data["label"]["name"]
-        if (data["action"] == "labeled" and label in MODES and
-                data["repository"]["id"] == q.REPO_ID and data["sender"]["id"] == q.OWNER
+        if not (data["repository"]["id"] == q.REPO_ID and data["sender"]["id"] == q.OWNER
                 and issue["user"]["id"] == q.OWNER and "pull_request" not in issue
                 and type(n) is int and 0 < n < 10**10):
-            return n, label[6:]
+            return None
+        if data["action"] == "created" and issue["state"] == "open":
+            comment = data["comment"]
+            if comments.kind(comment, q.OWNER):
+                return n, comment["id"]
+        if data["action"] == "labeled" and data["label"]["name"] in MODES:
+            return n, data["label"]["name"][6:]
     except (KeyError, ValueError, TypeError, RecursionError):
         pass
     return None
@@ -80,15 +85,75 @@ def execute(command, lock, prompt):
             raise RuntimeError("Worker failed")
 
 
+def control(number, ident):
+    """Re-read the live Issue. No agent or development reservation for controls."""
+    issue = next((i for i in q.issues() if i["number"] == number), None)
+    if not issue or (issue["author"] or {}).get("databaseId") != q.OWNER or issue["state"] != "OPEN":
+        return True
+    rows = issue.get("_comments", [])
+    row = next((c for c in rows if c["id"] == ident), None)
+    verb = comments.kind(row, q.OWNER) if row else None
+    if not verb:
+        return True
+    if verb not in comments.CONTROL:
+        return False
+    marker = comments.control_marker(number, ident)
+    if any((c["user"] or {}).get("id") == q.OWNER and marker in c["body"] for c in rows):
+        return True
+    states = {l["name"] for l in issue["labels"]["nodes"]}
+    result = comments.resolve(issue, states, q.OWNER, q.label_grant(issue))
+    item = q.classify(issue)
+    if "agent:paused" in states or (result and result[0] == "paused"):
+        status = "已暂停，后续写入将在授权复核时停止"
+    elif verb == "pause":
+        return True
+    elif item:
+        status = {"ready": "低风险开发已授权", "approved": "特定改动已授权",
+                  "planning": "已进入方案评估"}[item["mode"]]
+        def already(stage):
+            return any((c["user"] or {}).get("id") == q.OWNER and q.marker(item, stage) in c["body"]
+                       for c in rows)
+
+        if already("blocked"):
+            status = "等待补充信息"
+        elif already("plan"):
+            status = "方案已反馈"
+        elif already("draft"):
+            status = "已创建草稿"
+        elif already("started"):
+            status = "已登记开工，尚未确认交付"
+    elif "agent:review" in states:
+        status = "草稿待人工审查"
+    elif "agent:blocked" in states:
+        status = "等待补充信息"
+    else:
+        status = "没有有效授权"
+    body = f"当前状态为{status}。本次查询没有启动开发、合并或部署。\n\n{marker}"
+    q.api(q.endpoint(issue) + "/comments", method="POST", payload={"body": body})
+    print(f"issue={number} control={verb}", flush=True)
+    return True
+
+
+def matches(item, trigger):
+    if trigger is None:
+        return True
+    number, value = trigger
+    if type(value) is int:
+        return item["number"] == number and item.get("comment") == value
+    return item["number"] == number and item["mode"] == value and not item.get("comment")
+
+
 def handle(trigger=None, *, root=gate.STATE):
     """None is the scheduled daily run. A webhook can only request its own ticket."""
     with gate.exclusive(root) as lock:
         day, commit = gate.today(), baseline()
+        if trigger and type(trigger[1]) is int and control(*trigger):
+            return
         attempted = set()
         for _ in range(gate.LIMIT):
             items = q.queue()["queue"]
             work = [i for i in items if i["number"] not in attempted
-                    and (trigger is None or (i["number"], i["mode"]) == trigger)]
+                    and matches(i, trigger)]
             if not work:
                 break
             if day != gate.today() or baseline() != commit:
@@ -127,7 +192,7 @@ def listen():
         raise ValueError("Unverified extension")
     work = queue.Queue(maxsize=64)
     threading.Thread(target=consume, args=(work,), daemon=True).start()
-    cmd = [str(EXTENSION), "forward", "--repo=" + q.REPO, "--events=issues", "--github-host=github.com"]
+    cmd = [str(EXTENSION), "forward", "--repo=" + q.REPO, "--events=issues,issue_comment", "--github-host=github.com"]
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as stream:
         def status():
             for line in stream.stderr:
