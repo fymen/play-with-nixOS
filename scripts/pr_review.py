@@ -11,10 +11,12 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
 import maintenance_gate as gate
+import review_code as code
 
 
 REPO = "repos/" + q.REPO
 SHA = re.compile("[0-9a-f]{40}")
+CATEGORIES = {"readme", "guide"} | code.GROUPS
 # Explicit files, not a directory or the path-based reviewLevel heuristic.
 GUIDES = {"docs/douyin-open-cli.org", "docs/yxer.org", "docs/strata-qwen4.org"}
 RULES = {
@@ -99,7 +101,7 @@ def category(files):
                 "system/comin-acceptance.nix", "Makefile", "flake.nix"}:
         return "release"
     if any(p.startswith((".github/", "inventory/", "skills/", "docs/decisions/"))
-           or p in {"scripts/review_runner.py", "scripts/pr_review.py", "scripts/issue_worker.py", "AGENTS.md", "agents.org", "flake.lock", "docs/security.org"}
+           or p in {"scripts/review_code.py", "scripts/review_runner.py", "scripts/pr_review.py", "scripts/issue_worker.py", "AGENTS.md", "agents.org", "flake.lock", "docs/security.org"}
            or "/secrets/" in p or p.endswith((".key", ".age", ".pem")) for p in paths):
         return "protected"
     if (all(f["status"] == "modified" and not f.get("previous_filename") for f in files)
@@ -108,9 +110,7 @@ def category(files):
             return "readme"
         if paths <= GUIDES:
             return "guide"
-    if all(re.fullmatch(r"scripts/test_[a-z0-9_]+\.py", p) for p in paths):
-        return "tests"
-    return "manual"
+    return code.candidate(files) or "manual"
 
 
 def workflow(n, head, base, branch):
@@ -194,8 +194,12 @@ def admit(s, data, policy, day, *, exception=False):
     if not report or report["verdict"] != "PASS" or not report["equal"]:
         reasons.append("review-or-host-evidence")
     group = s["class"]
+    if group in code.GROUPS:
+        if (not report or report.get("validatedCode") != code.VERSION or report["class"] != group
+                or category(s["files"]) != group or exception):
+            reasons.append("code-evidence")
     if not exception:
-        if group not in ("readme", "guide") or group not in policy["categories"]:
+        if group not in CATEGORIES or group not in policy["categories"]:
             reasons.append("manual-category")
         if group == "guide" and not history(data, group, day)["qualified"]:
             reasons.append("insufficient-history")
@@ -223,7 +227,7 @@ def read_json(path, default):
 def policy(root):
     cfg = read_json(root / "review-policy.json", {"mode": "off", "categories": []})
     ensure(cfg["mode"] in {"off", "shadow", "live"} and isinstance(cfg["categories"], list)
-           and set(cfg["categories"]) <= {"readme", "guide"})
+           and set(cfg["categories"]) <= CATEGORIES)
     return cfg
 
 

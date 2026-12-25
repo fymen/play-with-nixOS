@@ -319,7 +319,7 @@ def observe(*, write, security_only=False):
                 raise ValueError("Not installed")
             for name in ("issue_worker", "issue_queue", "issue_comments", "issue_lifecycle",
                          "maintenance_gate", "evolution", "evolution_signals", "evolution_security",
-                         "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks"):
+                         "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks", "review_code"):
                 source = Path("scripts", name + ".py")
                 if source.read_bytes() != (runtime / source).read_bytes():
                     raise ValueError("Refresh installed runtime")
