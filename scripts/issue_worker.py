@@ -233,7 +233,8 @@ def control(number, ident):
         day = gate.today()
         used, created, pending, _, _ = gate.snapshot(day)
         count = len(used | set(map(int, gate.claims(gate.STATE, day))))
-        status += f"。今日需求 {count}/{gate.LIMIT}，新建草稿 {created}/{gate.LIMIT}，待审 {pending}/{gate.LIMIT}"
+        status += (f"。今日需求 {count}/{gate.ISSUE_LIMIT}，新建草稿 {created}/{gate.DRAFT_LIMIT}，"
+                   f"待审 {pending}/{gate.PENDING_LIMIT}")
     body = q.reply_body(f"当前状态为{status}。本次查询没有启动开发、合并或部署。", marker)
     q.api(q.endpoint(issue) + "/comments", method="POST", payload={"body": body})
     print(f"issue={number} control={verb}", flush=True)
@@ -282,7 +283,7 @@ def handle(trigger=None, *, root=gate.STATE):
                         return
                 reconcile(issue)
         attempted = set()
-        for _ in range(gate.LIMIT):
+        for _ in range(gate.ISSUE_LIMIT):
             items = q.queue()["queue"]
             work = [i for i in items if i["number"] not in attempted
                     and matches(i, trigger)]
@@ -309,7 +310,7 @@ def handle(trigger=None, *, root=gate.STATE):
         if trigger is None and day == gate.today() and baseline() == commit and q.dispatchable(root):
             used, created, pending, routine, _ = gate.snapshot(day)
             report_only = bool(used or gate.claims(root, day) or routine or q.queue()["queue"]
-                               or max(created, pending) >= gate.LIMIT)
+                               or gate.drafts_full(created, pending))
             agent(lock, "仅执行每日巡检和周一汇总，不处理 Issue。" +
                   ("本轮禁止交付，只做只读巡检。" if report_only else "符合条件才可交付一项非 Issue 维护。"))
         print(f"completed attempts={len(attempted)}", flush=True)
@@ -396,8 +397,12 @@ if __name__ == "__main__":
         elif sys.argv[1:] == ["report"]:
             day = gate.today()
             used, created, pending, routine, active = gate.snapshot(day)
+            ledger = pr_review.read_json(gate.STATE / "reviews.json", None)
+            reservations = len(pr_review.merge_records(ledger, day)) if ledger is not None else None
             print(json.dumps(dict(day=day, issues=sorted(used | set(map(int, gate.claims(gate.STATE, day)))),
-                                  created=created, pending=pending, routine=routine)))
+                                  created=created, pending=pending, routine=routine, mergeReservations=reservations,
+                                  limits=dict(issues=gate.ISSUE_LIMIT, created=gate.DRAFT_LIMIT,
+                                              pending=gate.PENDING_LIMIT, merges=gate.MERGE_LIMIT))))
         else:
             sys.exit("Use listen, daily, observe, security, preview, check or report")
     except Exception as error:

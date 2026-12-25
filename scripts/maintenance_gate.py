@@ -15,7 +15,10 @@ import issue_queue as q
 
 
 ZONE = timezone(timedelta(hours=8))
-LIMIT = 5
+ISSUE_LIMIT = 10
+DRAFT_LIMIT = 10
+PENDING_LIMIT = 5
+MERGE_LIMIT = 5
 STATE = Path.home() / ".local/state/play-with-nixos"
 AUTO = ("codex/daily-", "codex/weekly-")
 ISSUE = re.compile(r"codex/daily-issue-([1-9][0-9]*)-[0-9a-f]{24}")
@@ -100,6 +103,10 @@ def proposal_limit(day):
     return count >= 2
 
 
+def drafts_full(created, pending):
+    return created >= DRAFT_LIMIT or pending >= PENDING_LIMIT
+
+
 def reserve(root, day, item):
     # Caller owns the worker lock for the entire run, including the agent process.
     used, created, pending, _, active = snapshot(day)
@@ -110,10 +117,10 @@ def reserve(root, day, item):
     # after a different version of that same Issue has been attempted.
     previous = data.get(str(n), "").split(",")
     if (item["task"] in previous or n in active or day != today()
-            or (n not in used and len(used) >= LIMIT)
+            or (n not in used and len(used) >= ISSUE_LIMIT)
             or (n in used and not item.get("comment") and not data.get(str(n)))):
         return False
-    if item["mode"] != "planning" and max(created, pending) >= LIMIT:
+    if item["mode"] != "planning" and drafts_full(created, pending):
         return False
     if item.get("proposal") and item["mode"] != "planning" and proposal_limit(day):
         return False
@@ -131,7 +138,7 @@ def reserve(root, day, item):
 def allow_publish(task):
     day = today()
     used, created, pending, routine, active = snapshot(day)
-    if max(created, pending) >= LIMIT or day != today():
+    if drafts_full(created, pending) or day != today():
         raise ValueError("PR limit")
     if task:
         item, _ = q.actionable(task)
@@ -140,7 +147,7 @@ def allow_publish(task):
         n = item["number"]
         data = claims(STATE, day)
         if (data.get(str(n), "").split(",")[0] != task or n in active or
-                len(used | set(map(int, data))) > LIMIT):
+                len(used | set(map(int, data))) > ISSUE_LIMIT):
             raise ValueError("Missing reservation or duplicate")
     elif routine:
         raise ValueError("Routine PR limit")
