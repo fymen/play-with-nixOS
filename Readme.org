@@ -90,6 +90,9 @@ It runs without a graphical session or activation.
 
 * Desktop Honk rules
 
+The [[file:docs/honk-snapshots.org][daily snapshot guard]] checks live policy locally. Approved snapshots go to a separate draft PR.
+The scheduled task never restores or reloads rules. The commands below are for manual use.
+
 Doona owns DNS, routing, groups, subscriptions and GeoSite/GeoIP updates in
 the private Honk installation. NixOS runs the service and provides the
 =honk-rules= command. Activation never imports or exports policy. Keep the
