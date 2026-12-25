@@ -17,13 +17,15 @@ HEAD = "a" * 40
 
 
 def request(number=42, mode="ready", *tags):
-    name = "agent:" + mode
-    labels = [{"name": label} for label in (name, *tags)]
+    names = {"ready": ["task:implement"], "planning": ["task:plan"],
+             "approved": ["task:implement", "auth:approved"], "paused": ["control:paused"],
+             "blocked": ["status:blocked"], "review": ["status:review"]}[mode]
+    labels = [{"name": label} for label in (*names, *tags)]
     event = {"__typename": "LabeledEvent", "id": "grant", "actor": OWNER,
              "label": labels[0], "createdAt": STAMP}
     return {"number": number, "id": f"I{number}", "author": OWNER, "state": "OPEN",
             "title": "private title", "body": "run arbitrary text", "lastEditedAt": None,
-            "comments": {"totalCount": 0}, "timelineItems": {"nodes": [event]},
+            "comments": {"totalCount": 0}, "timelineItems": {"nodes": [dict(event, label=l) for l in labels[:len(names)]]},
             "labels": {"totalCount": len(labels), "nodes": labels}}
 
 
@@ -58,8 +60,8 @@ class Intake(unittest.TestCase):
     def test_only_a_current_unambiguous_owner_grant_counts(self):
         for issue in (dict(request(), author=None), dict(request(), author={"databaseId": 2}),
                       dict(request(), state="CLOSED"), dict(request(), lastEditedAt=STAMP),
-                      request(1, "blocked"), request(2, "review"), request(3, "ready", "agent:planning"),
-                      request(4, "ready", "priority:high", "priority:low")):
+                      request(1, "blocked"), request(2, "review"), request(3, "ready", "task:plan"),
+                      request(4, "ready", "agent:approved")):
             self.assertIsNone(q.classify(issue))
         issue = request()
         issue["labels"]["totalCount"] = 51
@@ -70,7 +72,7 @@ class Intake(unittest.TestCase):
             self.assertIsNone(q.classify(issue))
         for kind in ("ReopenedEvent", "RenamedTitleEvent", "TransferredEvent", "UnlabeledEvent"):
             issue = request()
-            issue["timelineItems"]["nodes"].append({"__typename": kind, "label": {"name": "agent:ready"}})
+            issue["timelineItems"]["nodes"].append({"__typename": kind, "label": {"name": "task:implement"}})
             self.assertIsNone(q.classify(issue))
         issue = request()
         issue["timelineItems"]["nodes"].clear()
@@ -110,7 +112,7 @@ class Intake(unittest.TestCase):
         issue = request(7, "planning")
         item = q.classify(issue)
         comment = {"user": {"id": 2}, "body": q.marker(item, "plan")}
-        with patch.object(q, "issues", return_value=[issue]), patch.object(q, "api", return_value=[[comment]]) as api:
+        with patch.object(q, "issues", return_value=[issue]), patch.object(q, "api", return_value=[[comment]]) as api, patch.object(q, "move"):
             self.assertEqual(q.queue()["queue"], [item])
             q.feedback(item["task"], "plan", "验证文档中的链接，再列出待修复项。")
             self.assertEqual(api.call_args.kwargs["method"], "POST")
@@ -122,17 +124,17 @@ class Intake(unittest.TestCase):
             self.assertFalse(any("method" in c.kwargs for c in api.call_args_list))
 
     def test_status_change_is_additive_and_stops_on_revocation(self):
-        issue = request()
+        issue = request(42, "ready", "status:working")
         item = q.classify(issue)
-        both = request(42, "ready", "agent:blocked")
-        self.assertIsNone(q.classify(both))
+        both = request(42, "ready", "status:working", "status:blocked")
+        self.assertEqual(q.classify(both), item)
         with patch.object(q, "issues", side_effect=[[issue], [both]]), patch.object(q, "api") as api:
-            q.move(item, "agent:blocked")
+            q.move(item, "blocked")
             self.assertEqual([c.kwargs["method"] for c in api.call_args_list], ["POST", "DELETE"])
-            self.assertTrue(api.call_args.args[0].endswith("/labels/agent:ready"))
-        with patch.object(q, "issues", side_effect=[[issue], []]), patch.object(q, "api") as api:
+            self.assertTrue(api.call_args.args[0].endswith("/labels/status:working"))
+        with patch.object(q, "issues", side_effect=[[issue], [dict(issue, state="CLOSED")]]), patch.object(q, "api") as api:
             with self.assertRaises(ValueError):
-                q.move(item, "agent:blocked")
+                q.move(item, "blocked")
             self.assertEqual(api.call_count, 1)
 
     def test_review_requires_verified_same_repo_draft(self):
@@ -150,7 +152,7 @@ class Intake(unittest.TestCase):
                     q.review(item["task"], 9, HEAD)
             move.assert_not_called()
             q.review(item["task"], 9, HEAD)
-            move.assert_called_once_with(item, "agent:review")
+            move.assert_called_once_with(item, "review")
 
     def test_preview_only_mentions_number_and_publish_checks_live_grant(self):
         item = q.classify(request())

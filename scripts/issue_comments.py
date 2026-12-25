@@ -2,8 +2,10 @@
 from datetime import datetime
 import re
 
+import issue_lifecycle as life
+
 COMMANDS = {"plan": "planning", "start": "ready", "approve": "approved"}
-CONTROL = {"pause", "status"}
+CONTROL = {"pause", "status", "cancel"}
 AGENT = re.compile(r"<!--\s*(?:daily-issue-|agent-reply-)", re.I)
 
 
@@ -16,7 +18,7 @@ def kind(comment, owner):
             or not comment.get("created_at") or comment["created_at"] != comment.get("updated_at")
             or type(comment.get("id")) is not int or comment["id"] <= 0):
         return None
-    match = re.fullmatch(r"/agent (plan|start|approve|retry|pause|status)", body)
+    match = re.fullmatch(r"/agent (plan|start|approve|retry|pause|status|resume|cancel)", body)
     if match:
         return match[1]
     if body.startswith("/") or body.startswith((">", "```", "<!--")):
@@ -28,19 +30,16 @@ def stamp(text):
     return datetime.fromisoformat(text)
 
 
-def resolve(issue, labels, owner, base, transition=None):
-    """Return the effective mode, latest input and plain context, or no grant."""
-    states = {s for s in labels if s.startswith("agent:")}
-    if len(states) > 1 or states - {"agent:planning", "agent:approved", "agent:ready", "agent:blocked"}:
+def resolve(issue, labels, owner, base):
+    """Replay owner commands after the last scope or authorization change."""
+    if life.conflict(labels) or "status:review" in labels:
         return None
     mode = base and base["mode"]
     cutoff = stamp(issue["lastEditedAt"]) if issue["lastEditedAt"] else None
-    events = issue["timelineItems"]["nodes"]
-    for e in reversed(events):
-        kind_name = e["__typename"]
-        if kind_name in ("LabeledEvent", "UnlabeledEvent"):
+    for e in reversed(issue["timelineItems"]["nodes"]):
+        if e["__typename"] in ("LabeledEvent", "UnlabeledEvent"):
             label = e["label"]["name"]
-            if not label.startswith("agent:") or (transition == label and kind_name == "LabeledEvent"):
+            if not label.startswith(("task:", "auth:", "control:", "host:", "agent:")):
                 continue
         if not e.get("createdAt"):
             return None
@@ -49,10 +48,16 @@ def resolve(issue, labels, owner, base, transition=None):
 
     latest, grant, plan = None, None, None
     context = []
-    paused = False
-    blocked = states == {"agent:blocked"}
+    blocked = False
+    paused = life.PAUSE in labels
     for c in issue.get("_comments", []):
         if cutoff and stamp(c["created_at"]) <= cutoff:
+            continue
+        # Progress labels rotate. Only a marked reply records that a particular
+        # attempt was blocked, even after the next attempt moves to working.
+        if ((c.get("user") or {}).get("id") == owner
+                and re.search(r"<!-- daily-issue-%d-[0-9a-f]{24} blocked -->$" % issue["number"], c["body"])):
+            blocked, plan = True, None
             continue
         # Bind approval to the last unedited plan from this Issue version.
         if ((c.get("user") or {}).get("id") == owner and c["user"].get("type") == "User"
@@ -64,6 +69,15 @@ def resolve(issue, labels, owner, base, transition=None):
         verb = kind(c, owner)
         if not verb or verb == "status":
             continue
+        if verb == "cancel":
+            paused, mode, latest, grant, plan = False, "cancelled", c, None, None
+            context = []
+            continue
+        if verb == "resume" and paused and life.PAUSE not in labels:
+            paused, mode, latest, grant = False, "planning", c, None
+            continue
+        if paused or (mode == "cancelled" and verb not in ("start", "plan")):
+            continue
         if verb == "reply":
             context.append((c["id"], c["body"]))
             plan = None
@@ -71,6 +85,7 @@ def resolve(issue, labels, owner, base, transition=None):
             plan = None
             paused, mode, latest, grant = True, None, c, None
         elif verb in COMMANDS:
+            blocked = False
             paused, mode, latest, grant = False, COMMANDS[verb], c, c["id"]
             if verb == "approve":
                 if plan is None:
@@ -78,12 +93,12 @@ def resolve(issue, labels, owner, base, transition=None):
                 else:
                     grant = (c["id"], plan)
             plan = None
-        elif not paused and (mode or blocked):
+        elif not paused and mode and verb in ("reply", "retry"):
             # Clarification never extends an approved scope to new instructions.
-            if not mode or (mode == "approved" and verb == "reply"):
+            if blocked or (mode == "approved" and verb == "reply"):
                 mode = "planning"
             latest = c
-    if paused:
+    if paused and latest:
         return "paused", latest, None, []
     if not mode or not latest:
         return None

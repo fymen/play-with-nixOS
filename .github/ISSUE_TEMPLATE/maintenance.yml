@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         这是公开仓库。请勿填写密钥、节点链接、私人文件或未经脱敏的日志。
-        提交后由仓库所有者选择一个标签。只要方案选 `agent:planning`，低风险开发选 `agent:ready`，明确批准本版具体功能或配置改动选 `agent:approved`，暂停选 `agent:paused`。
+        仅需方案选 `task:plan`，低风险开发选 `task:implement`。批准当前具体改动时再加 `auth:approved`。暂停用 `control:paused`。进度由 Agent 维护。
         表单本身不会授权修改。更改标题或正文后，请重新添加对应标签。
   - type: textarea
     id: goal
@@ -41,5 +41,5 @@ body:
   - type: markdown
     attributes:
       value: |
-        如有需要，可另加 `priority:high`、`priority:normal` 或 `priority:low`，默认普通。
+        需要即时处理时只选 `priority:high`。普通、低优先级、未设置或多选优先级的需求留给每天北京时间 09:00 巡检。
         可用 `host:desktop`、`host:laptop`、`host:vps` 帮助分类。标签和表单都不能扩大维护权限。

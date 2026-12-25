@@ -1,6 +1,5 @@
 """Read owner-confirmed requests. Only explicit feedback subcommands can write."""
 import argparse
-from datetime import datetime
 import hashlib
 import json
 import os
@@ -12,6 +11,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import maintenance
+import issue_lifecycle as life
 import issue_comments as comments
 
 
@@ -100,92 +100,80 @@ def issues():
         after = cursor
 
 
-def label_grant(issue, transition=None):
-    """Require an unambiguous live label and a matching owner grant after edits."""
-    number = issue["number"]
-    if (type(number) is not int or not 0 < number < 10**10 or issue["state"] != "OPEN"
-            or (issue["author"] or {}).get("databaseId") != OWNER):
+def eligible(issue):
+    n = issue["number"]
+    return (type(n) is int and 0 < n < 10**10 and issue["state"] == "OPEN"
+            and (issue["author"] or {}).get("databaseId") == OWNER
+            and len(life.names(issue)) == issue["labels"]["totalCount"])
+
+
+def label_grant(issue):
+    """Require a fresh owner event for each independent authority dimension."""
+    labels = life.names(issue)
+    required = labels & (life.TASKS | {life.AUTH})
+    if (not eligible(issue) or not required or life.conflict(labels)
+            or life.PAUSE in labels or "status:review" in labels):
         return None
-    labels = {label["name"] for label in issue["labels"]["nodes"]}
-    if len(labels) != issue["labels"]["totalCount"]:
-        return None
-    states = {l for l in labels if l.startswith("agent:")}
-    if transition:
-        if transition not in states:
-            return None
-        states.remove(transition)
-        labels.remove(transition)
-    if states not in ({"agent:ready"}, {"agent:planning"}, {"agent:approved"}):
-        return None
-    label, = states
-    priorities = [l[9:] for l in labels if l.startswith("priority:")]
-    if len(priorities) > 1 or (priorities and priorities[0] not in PRIORITIES):
-        return None
-    grant = None
+    grants = {}
+    times = {}
     for event in reversed(issue["timelineItems"]["nodes"]):
         if event["__typename"] not in ("LabeledEvent", "UnlabeledEvent"):
-            # Reopening, transferring and renaming require a new grant.
             return None
-        # Removing a pause must never resurrect a prior grant.
-        if event["label"]["name"] == "agent:paused":
+        label = event["label"]["name"]
+        if label == life.PAUSE or label.startswith("host:"):
             return None
-        if event["label"]["name"] == label:
-            grant = event
-            break
-    if (not grant or grant["__typename"] != "LabeledEvent"
-            or (grant["actor"] or {}).get("databaseId") != OWNER or not grant["id"]):
-        return None
-    if issue["lastEditedAt"] and datetime.fromisoformat(issue["lastEditedAt"]) >= datetime.fromisoformat(grant["createdAt"]):
-        return None
-    snapshot = [issue["id"], number, grant["id"], sorted(labels),
-                issue["title"], issue["body"], issue["lastEditedAt"]]
-    revision = hashlib.sha256(json.dumps(snapshot).encode()).hexdigest()[:24]
-    return {"number": number, "mode": label[6:], "task": f"daily-issue-{number}-{revision}",
-            "priority": priorities[0] if priorities else "normal",
-            "hosts": sorted(l[5:] for l in labels if l in ("host:desktop", "host:laptop", "host:vps"))}
+        if label not in required or label in grants:
+            continue
+        if (event["__typename"] != "LabeledEvent" or not event.get("id")
+                or (event.get("actor") or {}).get("databaseId") != OWNER
+                or (issue["lastEditedAt"] and comments.stamp(issue["lastEditedAt"]) >=
+                    comments.stamp(event["createdAt"]))):
+            return None
+        grants[label] = event["id"]
+        times[label] = comments.stamp(event["createdAt"])
+        if required == grants.keys():
+            if life.AUTH in times and times[life.AUTH] < times["task:implement"]:
+                return None
+            mode = "planning" if "task:plan" in labels else "approved" if life.AUTH in labels else "ready"
+            return {"mode": mode, "events": sorted(grants.items())}
+    return None
 
 
-def classify(issue, transition=None):
-    base = label_grant(issue, transition)
-    if not issue.get("_comments"):
-        return base
-    labels = {l["name"] for l in issue["labels"]["nodes"]}
+def classify(issue):
+    labels = life.names(issue)
+    if not eligible(issue) or life.PAUSE in labels or life.conflict(labels) or "status:review" in labels:
+        return None
+    base = label_grant(issue)
+    result = comments.resolve(issue, labels, OWNER, base)
+    if result:
+        mode, latest, grant, context = result
+        if mode in ("paused", "cancelled"):
+            return None
+    elif base:
+        mode, latest, grant, context = base["mode"], None, None, []
+    else:
+        return None
     n = issue["number"]
-    if (type(n) is not int or not 0 < n < 10**10 or issue["state"] != "OPEN"
-            or (issue["author"] or {}).get("databaseId") != OWNER
-            or len(labels) != issue["labels"]["totalCount"]):
-        return None
-    if transition:
-        if transition not in labels:
-            return None
-        labels.remove(transition)
-    priorities = [l[9:] for l in labels if l.startswith("priority:")]
-    if len(priorities) > 1 or (priorities and priorities[0] not in PRIORITIES):
-        return None
-    result = comments.resolve(issue, labels, OWNER, base, transition)
-    if not result:
-        return base
-    mode, latest, grant, context = result
-    if mode == "paused":
-        return None
-    original = next((l for l in labels if l.startswith("agent:")), None)
     snapshot = [issue["id"], n, issue["title"], issue["body"], issue["lastEditedAt"],
-                sorted(labels), base and base["task"], mode, grant, latest["id"], context]
+                sorted(s for s in labels if s.startswith(("task:", "auth:", "host:"))),
+                base, mode, grant, latest and latest["id"], context]
     revision = hashlib.sha256(json.dumps(snapshot).encode()).hexdigest()[:24]
-    return {"number": n, "mode": mode, "task": f"daily-issue-{n}-{revision}",
-            "comment": latest["id"], "original": original,
-            "priority": priorities[0] if priorities else "normal",
+    item = {"number": n, "mode": mode, "task": f"daily-issue-{n}-{revision}",
+            "priority": life.priority(labels),
             "hosts": sorted(l[5:] for l in labels if l in ("host:desktop", "host:laptop", "host:vps"))}
+    if latest:
+        item["comment"] = latest["id"]
+    return item
 
 
-def require(task, mode=None, transition=None):
+def require(task, mode=None):
     match = TASK.fullmatch(task)
     if not match:
         raise ValueError("Invalid request")
     for issue in issues():
         if issue["number"] != int(match[1]):
             continue
-        item = classify(issue, transition)
+        item = classify(issue)
         if item and item["task"] == task and (not mode or item["mode"] == mode):
             return item, issue
     raise ValueError("No matching live owner grant")
@@ -219,7 +207,9 @@ def queue():
         item = classify(issue)
         if not item:
             ignored.append(issue["number"])
-        elif item.get("original") == "agent:blocked" and posted(item, "blocked"):
+        elif any((row["user"] or {}).get("id") == OWNER and
+                 any(marker(item, kind) in row["body"] for kind in ("blocked", "draft", "plan"))
+                 for row in issue.get("_comments", [])):
             ignored.append(issue["number"])
         elif item["mode"] != "planning" or not posted(item, "plan"):
             tasks.append(item)
@@ -227,18 +217,27 @@ def queue():
     return {"queue": tasks, "ignored": ignored}
 
 
+def set_stage(issue, status, task=None):
+    """Only mutate progress labels. Never replace a concurrent owner label."""
+    if not eligible(issue) or status not in life.STAGES:
+        raise ValueError("Invalid progress")
+    target = "status:" + status
+    path = endpoint(issue) + "/labels"
+    labels = life.names(issue)
+    if target not in labels:
+        api(path, method="POST", payload={"labels": [target]})
+    for old in sorted((labels & life.STATUS) - {target}):
+        live = next((i for i in issues() if i["number"] == issue["number"]), None)
+        if (not live or not eligible(live) or target not in life.names(live)
+                or (life.names(live) - life.STATUS) != (labels - life.STATUS)
+                or (task and target != "status:review" and (classify(live) or {}).get("task") != task)):
+            raise ValueError("Concurrent update")
+        api(path + "/" + old, method="DELETE")
+
+
 def move(item, status):
-    # Adding before removing leaves an inert conflict if interrupted.
-    task = item["task"]
-    path = endpoint(item) + "/labels"
-    require(task)
-    original = item.get("original", "agent:" + item["mode"])
-    if original == status:
-        return
-    api(path, method="POST", payload={"labels": [status]})
-    require(task, transition=status)
-    if original:
-        api(path + "/" + original, method="DELETE")
+    _, issue = require(item["task"])
+    set_stage(issue, status, item["task"])
 
 
 def reply_body(message, hidden_marker, heading=None):
@@ -260,8 +259,7 @@ def feedback(task, kind, summary):
         require(task)
         api(endpoint(item) + "/comments", method="POST",
             payload={"body": reply_body(summary, marker(item, kind), heading)})
-    if kind == "blocked":
-        move(item, "agent:blocked")
+    move(item, "blocked" if kind == "blocked" else "waiting")
 
 
 def validate_draft(task, pr_number, head):
@@ -296,7 +294,7 @@ def progress(task, pr_number=None, head=None):
 
 
 def review(task, pr_number, head):
-    move(validate_draft(task, pr_number, head), "agent:review")
+    move(validate_draft(task, pr_number, head), "review")
 
 
 def main():

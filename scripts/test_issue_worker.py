@@ -15,11 +15,12 @@ from test_issue_queue import request
 class Webhook(unittest.TestCase):
     def test_event_is_only_a_number_and_mode(self):
         data = dict(action="labeled", repository={"id": q.REPO_ID}, sender={"id": q.OWNER},
-                    issue={"number": 7, "user": {"id": q.OWNER}, "body": "untrusted"},
-                    label={"name": "agent:approved"})
-        self.assertEqual(worker.event(json.dumps(data)), (7, "approved"))
+                    issue={"number": 7, "state": "open", "labels": [{"name": "priority:high"}],
+                           "user": {"id": q.OWNER}, "body": "untrusted"},
+                    label={"name": "auth:approved"})
+        self.assertEqual(worker.event(json.dumps(data)), (7, "refresh"))
         for change in (dict(action="opened"), dict(sender={"id": 3}), dict(repository={"id": 0}),
-                       dict(label={"name": "agent:paused"}), dict(issue=dict(data["issue"], pull_request={}))):
+                       dict(label={"name": "status:working"}), dict(issue=dict(data["issue"], pull_request={}))):
             self.assertIsNone(worker.event(json.dumps({**data, **change})))
         self.assertIsNone(worker.event(b"not-json"))
 
@@ -28,11 +29,11 @@ class Webhook(unittest.TestCase):
         task = q.classify(issue)["task"]
         with patch.object(q, "issues", return_value=[issue]):
             self.assertEqual(q.actionable(task)[0]["mode"], "approved")
-        self.assertIsNone(q.classify(request(7, "approved", "agent:paused")))
+        self.assertIsNone(q.classify(request(7, "approved", "control:paused")))
         events = issue["timelineItems"]["nodes"]
-        events.append(dict(__typename="UnlabeledEvent", label={"name": "agent:paused"}))
+        events.append(dict(__typename="UnlabeledEvent", label={"name": "control:paused"}))
         self.assertIsNone(q.classify(issue))
-        events.append(dict(events[0], id="new"))
+        events.extend([dict(events[0], id="new"), dict(events[1], id="newauth")])
         self.assertNotEqual(q.classify(issue)["task"], task)
 
     def test_progress_deduplicates_and_rechecks(self):
@@ -49,9 +50,9 @@ class Webhook(unittest.TestCase):
             self.assertEqual(api.call_count, 1)
 
     def test_lock_and_duplicate_delivery(self):
-        item = q.classify(request(7))
+        item = q.classify(request(7, "ready", "priority:high"))
         with tempfile.TemporaryDirectory() as d, patch.object(worker, "baseline", return_value="base"), \
-                patch.object(worker, "agent") as run, patch.object(q, "queue", return_value={"queue": [item]}), \
+                patch.object(worker, "agent") as run, patch.object(q, "issues", return_value=[]), patch.object(q, "move"), patch.object(q, "queue", return_value={"queue": [item]}), \
                 patch.object(q, "require", return_value=(item, {})), patch.object(gate, "pages", return_value=[]):
             root = Path(d)
             with gate.exclusive(root), (root / "worker.lock").open("a") as other:
@@ -59,8 +60,8 @@ class Webhook(unittest.TestCase):
                     fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
             worker.handle((7, "approved"), root=root)
             run.assert_not_called()
-            worker.handle((7, "ready"), root=root)
-            worker.handle((7, "ready"), root=root)
+            worker.handle((7, "refresh"), root=root)
+            worker.handle((7, "refresh"), root=root)
             run.assert_called_once()
             worker.handle(root=root)
             self.assertEqual(run.call_count, 2)
@@ -100,3 +101,98 @@ class Webhook(unittest.TestCase):
             with patch.object(gate, "snapshot", return_value=(set(), 0, 5, 0, set())):
                 with self.assertRaises(ValueError):
                     gate.allow_publish(item["task"])
+
+
+class PriorityDispatch(unittest.TestCase):
+    def test_only_unambiguous_high_wakes_webhook_jobs(self):
+        from test_issue_comments import comment, event
+        for tags in ([], ["priority:normal"], ["priority:low"], ["priority:high", "priority:low"],
+                     ["priority:high", "priority:normal"], ["priority:high", "priority:unknown"],
+                     ["priority:high"]):
+            labels = [{"name": s} for s in tags]
+            high = tags == ["priority:high"]
+            for body in ("details", "/agent plan", "/agent start", "/agent retry", "/agent resume",
+                         "/agent approve", "/agent pause", "/agent cancel", "/agent status"):
+                data = event(comment(body))
+                data["issue"]["labels"] = labels
+                immediate = high or body in ("/agent pause", "/agent cancel", "/agent status")
+                with self.subTest(tags=tags, body=body):
+                    self.assertEqual(worker.event(json.dumps(data)), (42, 1) if immediate else None)
+            for action, name in (("labeled", "task:implement"), ("labeled", "priority:high"),
+                                 ("unlabeled", "priority:normal")):
+                data.update(action=action, label={"name": name})
+                with self.subTest(tags=tags, action=action, name=name):
+                    self.assertEqual(worker.event(json.dumps(data)), (42, "refresh") if high else None)
+
+    def test_downgraded_delivery_never_writes_or_reserves(self):
+        from test_issue_comments import with_comments
+        live = with_comments("/agent start", mode="planning")
+        with tempfile.TemporaryDirectory() as d, patch.object(worker, "baseline", return_value="sha"), \
+                patch.object(q, "issues", return_value=[live]), patch.object(q, "api") as api, \
+                patch.object(gate, "reserve") as reserve, patch.object(worker, "agent") as run:
+            for trigger in ((42, 1), (42, "refresh")):
+                worker.handle(trigger, root=Path(d))
+            api.assert_not_called()
+            reserve.assert_not_called()
+            run.assert_not_called()
+
+    def test_daily_includes_deferred_and_high_in_priority_order(self):
+        issues = [request(3, "ready", "priority:low"), request(2, "ready", "priority:normal"),
+                  request(4), request(5, "ready", "priority:high", "priority:normal"),
+                  request(6, "ready", "priority:high")]
+        with patch.object(q, "issues", return_value=issues):
+            items = q.queue()["queue"]
+        self.assertEqual([i["number"] for i in items if worker.matches(i, None)], [6, 2, 4, 5, 3])
+        self.assertEqual([i["number"] for i in items if worker.matches(i, (i["number"], "refresh"))], [6])
+
+    def test_daily_rechecks_deferred_resume(self):
+        from test_issue_comments import with_comments
+        live = with_comments("/agent resume", mode="paused")
+        with patch.object(worker, "project", return_value=True) as project:
+            worker.reconcile(live)
+            project.assert_called_once_with(live, "resume", 1)
+
+    def test_priority_alone_cannot_authorize(self):
+        issue = request(19, "ready")
+        issue["labels"]["nodes"][0]["name"] = "priority:high"
+        self.assertIsNone(q.classify(issue))
+
+    def test_promotion_dispatches_once_and_daily_does_not_duplicate(self):
+        from test_issue_comments import comment, event
+        live = request(19, "approved", "priority:normal")
+        data = dict(event(comment("details")), action="labeled", label={"name": "priority:high"})
+        data["issue"].update(number=19, labels=live["labels"]["nodes"])
+        with tempfile.TemporaryDirectory() as d, patch.object(worker, "baseline", return_value="base"), \
+                patch.object(q, "issues", return_value=[live]), patch.object(q, "move") as move, \
+                patch.object(gate, "pages", return_value=[]), patch.object(worker, "agent") as run:
+            root = Path(d)
+            task = q.classify(live)["task"]
+            self.assertIsNone(worker.event(json.dumps(data)))
+            live["labels"]["nodes"][-1]["name"] = "priority:high"
+            self.assertEqual(q.classify(live)["task"], task)
+            trigger = worker.event(json.dumps(data))
+            self.assertEqual(trigger, (19, "refresh"))
+            worker.handle(trigger, root=root)
+            worker.handle(trigger, root=root)
+            run.assert_called_once()
+            self.assertIn(task, run.call_args.args[1])
+            move.assert_called_once_with(q.classify(live), "working")
+            worker.handle(root=root)
+            self.assertEqual(run.call_count, 2)
+            self.assertIn("只读", run.call_args.args[1])
+            self.assertEqual(gate.claims(root, gate.today()), {"19": task})
+
+    def test_non_high_only_starts_during_daily(self):
+        from test_issue_comments import with_comments
+        live = with_comments("additional information")
+        with tempfile.TemporaryDirectory() as d, patch.object(worker, "baseline", return_value="base"), \
+                patch.object(q, "issues", return_value=[live]), patch.object(q, "move") as move, \
+                patch.object(gate, "pages", return_value=[]), patch.object(worker, "agent") as run:
+            root = Path(d)
+            worker.handle((42, 1), root=root)
+            run.assert_not_called()
+            self.assertFalse(gate.claims(root, gate.today()))
+            worker.handle(root=root)
+            move.assert_called_once_with(q.classify(live), "working")
+            self.assertIn(q.classify(live)["task"], run.call_args_list[0].args[1])
+            self.assertEqual(run.call_count, 2)

@@ -15,9 +15,8 @@ if __name__ == "__main__":
 import issue_queue as q
 import issue_comments as comments
 import maintenance_gate as gate
+import issue_lifecycle as life
 
-
-MODES = {"agent:planning", "agent:ready", "agent:approved"}
 EXTENSION = Path.home() / ".local/share/gh/extensions/gh-webhook/gh-webhook"
 SHA256 = "685b6ff3106c76619c0203a4de6e0a1dfc9b229179c1c69afc26ecf766782683"
 
@@ -29,16 +28,21 @@ def event(raw):
         issue = data["issue"]
         n = issue["number"]
         if not (data["repository"]["id"] == q.REPO_ID and data["sender"]["id"] == q.OWNER
-                and issue["user"]["id"] == q.OWNER and "pull_request" not in issue
+                and issue["user"]["id"] == q.OWNER and "pull_request" not in issue and issue["state"] == "open"
                 and type(n) is int and 0 < n < 10**10):
             return None
-        if data["action"] == "created" and issue["state"] == "open":
+        # Payload labels only filter traffic. Recheck after acquiring the shared lock.
+        high = life.priority({l["name"] for l in issue.get("labels", [])}) == "high"
+        if data["action"] == "created":
             comment = data["comment"]
-            if comments.kind(comment, q.OWNER):
+            verb = comments.kind(comment, q.OWNER)
+            if verb and (high or verb in comments.CONTROL):
                 return n, comment["id"]
-        if data["action"] == "labeled" and data["label"]["name"] in MODES:
-            return n, data["label"]["name"][6:]
-    except (KeyError, ValueError, TypeError, RecursionError):
+        if high and data["action"] in ("labeled", "unlabeled"):
+            name = data["label"]["name"]
+            if name in life.WAKE or name in life.PRIORITIES or name.startswith(("host:", "agent:")):
+                return n, "refresh"
+    except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
         pass
     return None
 
@@ -85,6 +89,96 @@ def execute(command, lock, prompt):
             raise RuntimeError("Worker failed")
 
 
+def notice(issue, key, message):
+    marker = f"<!-- agent-reply-{issue['number']}-{key} -->"
+    if any((row["user"] or {}).get("id") == q.OWNER and marker in row["body"]
+           for row in issue.get("_comments", [])):
+        return
+    q.api(q.endpoint(issue) + "/comments", method="POST",
+          payload={"body": q.reply_body(message, marker)})
+
+
+def reconcile(issue):
+    labels = life.names(issue)
+    if not q.eligible(issue):
+        return
+    # A deferred command can be picked up by the daily run or a priority upgrade.
+    for row in reversed(issue.get("_comments", [])):
+        verb = comments.kind(row, q.OWNER)
+        if verb in (None, "status"):
+            continue
+        if verb in ("plan", "start", "resume") and project(issue, verb, row["id"]):
+            return
+        break
+    if life.PAUSE in labels:
+        return
+    stage = life.stage(labels)
+    if len(labels & life.STATUS) > 1:
+        q.set_stage(issue, stage)
+    if stage == "review":
+        return
+    problem = life.conflict(labels)
+    if problem:
+        q.set_stage(issue, "blocked")
+        key = hashlib.sha256(problem.encode()).hexdigest()[:12]
+        notice(issue, "conflict-" + key, problem + "。修正标签后会自动复查。")
+        return
+    if labels & life.TASKS and not q.classify(issue):
+        result = comments.resolve(issue, labels, q.OWNER, q.label_grant(issue))
+        if not result:
+            q.set_stage(issue, "waiting")
+            notice(issue, "expired", "当前授权无法核实，请核对范围并重新授权。")
+    if len([s for s in labels if s.startswith("priority:")]) > 1:
+        notice(issue, "priority", "多个优先级同时存在，本次按普通优先级处理。")
+
+
+def project(issue, verb, ident):
+    """Reflect explicit owner controls, never synthesize an approval grant."""
+    labels = life.names(issue)
+    if verb not in {"plan", "start", "pause", "resume", "cancel"} or "status:review" in labels:
+        return False
+    inputs = [c for c in issue.get("_comments", [])
+              if comments.kind(c, q.OWNER) not in (None, "status")]
+    if not inputs or inputs[-1]["id"] != ident:
+        return False
+    touched = comments.stamp(inputs[-1]["created_at"])
+    if issue["lastEditedAt"] and comments.stamp(issue["lastEditedAt"]) >= touched:
+        return False
+    for event in issue["timelineItems"]["nodes"]:
+        if event.get("label"):
+            name = event["label"]["name"]
+            if not name.startswith(("task:", "auth:", "control:", "host:", "agent:")):
+                continue
+        if not event.get("createdAt") or comments.stamp(event["createdAt"]) >= touched:
+            return False
+    path = q.endpoint(issue) + "/labels"
+    if verb == "pause":
+        if life.PAUSE not in labels:
+            q.api(path, method="POST", payload={"labels": [life.PAUSE]})
+        return True
+    if verb == "resume" and life.PAUSE not in labels:
+        return False
+    if verb != "cancel" and ((life.PAUSE in labels and verb != "resume") or life.conflict(labels)):
+        return False
+    target = {"plan": "task:plan", "start": "task:implement", "resume": "task:plan"}.get(verb)
+    if target and labels & life.WAKE == {target}:
+        return False
+    # Remove intent before approval. Interrupted transitions cannot grant implementation.
+    for label in ("task:implement", "task:plan", life.AUTH, life.PAUSE):
+        if label in labels and (label != life.PAUSE or verb == "resume"):
+            q.api(path + "/" + label, method="DELETE")
+    if target:
+        live = next(i for i in q.issues() if i["number"] == issue["number"])
+        if (not q.eligible(live) or life.names(live) & life.WAKE
+                or live["title"] != issue["title"] or live["body"] != issue["body"]
+                or live["lastEditedAt"] != issue["lastEditedAt"]
+                or live.get("_comments") != issue.get("_comments")
+                or life.names(live) - life.WAKE != labels - life.WAKE):
+            raise ValueError("Concurrent command")
+        q.api(path, method="POST", payload={"labels": [target]})
+    return True
+
+
 def control(number, ident):
     """Re-read the live Issue. No agent or development reservation for controls."""
     issue = next((i for i in q.issues() if i["number"] == number), None)
@@ -95,39 +189,47 @@ def control(number, ident):
     verb = comments.kind(row, q.OWNER) if row else None
     if not verb:
         return True
-    if verb not in comments.CONTROL:
-        return False
     marker = comments.control_marker(number, ident)
     if any((c["user"] or {}).get("id") == q.OWNER and marker in c["body"] for c in rows):
         return True
-    states = {l["name"] for l in issue["labels"]["nodes"]}
+    if not q.eligible(issue):
+        return True
+    if verb not in comments.CONTROL and life.priority(life.names(issue)) != "high":
+        return True
+    projected = project(issue, verb, ident)
+    if verb not in comments.CONTROL:
+        # Newly applied intent is consumed by its own label event or daily reconciliation.
+        return projected
+    states = life.names(issue)
     result = comments.resolve(issue, states, q.OWNER, q.label_grant(issue))
     item = q.classify(issue)
-    if "agent:paused" in states or (result and result[0] == "paused"):
-        status = "已暂停，后续写入将在授权复核时停止"
-    elif verb == "pause":
+    problem = life.conflict(states)
+    stage = life.stage(states)
+    if not projected and verb != "status" and (not result or not result[1] or result[1]["id"] != ident):
         return True
-    elif item:
-        status = {"ready": "低风险开发已授权", "approved": "特定改动已授权",
-                  "planning": "已进入方案评估"}[item["mode"]]
-        def already(stage):
-            return any((c["user"] or {}).get("id") == q.OWNER and q.marker(item, stage) in c["body"]
-                       for c in rows)
-
-        if already("blocked"):
-            status = "等待补充信息"
-        elif already("plan"):
-            status = "方案已反馈"
-        elif already("draft"):
-            status = "已创建草稿"
-        elif already("started"):
-            status = "已登记开工，尚未确认交付"
-    elif "agent:review" in states:
-        status = "草稿待人工审查"
-    elif "agent:blocked" in states:
-        status = "等待补充信息"
+    if verb == "cancel" and (projected or result[0] == "cancelled"):
+        status = "已撤销当前任务"
+    elif verb == "pause" or life.PAUSE in states or (result and result[0] == "paused"):
+        status = "已暂停，后续写入将在授权复核时停止"
+    elif problem:
+        status = problem
+    elif stage == "review":
+        status = "已交付审查，PR 最新结果以 GitHub 为准"
+    elif result and result[0] == "cancelled":
+        status = "任务已撤销"
     else:
-        status = "没有有效授权"
+        progress = {"queued": "排队中", "working": "正在处理", "blocked": "遇到阻塞",
+                    "waiting": "等待确认"}.get(stage, "尚未排队")
+        mode = {"ready": "低风险开发", "approved": "特定改动已授权",
+                "planning": "仅规划"}.get(item and item["mode"], "无有效授权")
+        status = f"{progress}，{mode}"
+    if verb == "status":
+        if item and not stage and item["priority"] != "high":
+            status += "。普通和低优先级需求由每日巡检处理"
+        day = gate.today()
+        used, created, pending, _, _ = gate.snapshot(day)
+        count = len(used | set(map(int, gate.claims(gate.STATE, day))))
+        status += f"。今日需求 {count}/{gate.LIMIT}，新建草稿 {created}/{gate.LIMIT}，待审 {pending}/{gate.LIMIT}"
     body = q.reply_body(f"当前状态为{status}。本次查询没有启动开发、合并或部署。", marker)
     q.api(q.endpoint(issue) + "/comments", method="POST", payload={"body": body})
     print(f"issue={number} control={verb}", flush=True)
@@ -137,10 +239,12 @@ def control(number, ident):
 def matches(item, trigger):
     if trigger is None:
         return True
+    if item["priority"] != "high":
+        return False
     number, value = trigger
-    if type(value) is int:
-        return item["number"] == number and item.get("comment") == value
-    return item["number"] == number and item["mode"] == value and not item.get("comment")
+    if value == "refresh":
+        return item["number"] == number
+    return type(value) is int and item["number"] == number and item.get("comment") == value
 
 
 def handle(trigger=None, *, root=gate.STATE):
@@ -149,6 +253,14 @@ def handle(trigger=None, *, root=gate.STATE):
         day, commit = gate.today(), baseline()
         if trigger and type(trigger[1]) is int and control(*trigger):
             return
+        if trigger is None or trigger[1] == "refresh":
+            for issue in q.issues():
+                if trigger is not None:
+                    if issue["number"] != trigger[0]:
+                        continue
+                    if not q.eligible(issue) or life.priority(life.names(issue)) != "high":
+                        return
+                reconcile(issue)
         attempted = set()
         for _ in range(gate.LIMIT):
             items = q.queue()["queue"]
@@ -161,7 +273,12 @@ def handle(trigger=None, *, root=gate.STATE):
             for item in work:
                 attempted.add(item["number"])
                 if gate.reserve(root, day, item):
+                    q.move(item, "working")
                     break
+                if item["task"] not in gate.claims(root, day).get(str(item["number"]), "").split(","):
+                    _, live = q.require(item["task"])
+                    q.set_stage(live, "queued", item["task"])
+                    notice(live, "queued-" + item["task"], "额度或重复交付保护生效，保留排队，稍后复查。")
             else:
                 break
             print(f"issue={item['number']} reserved", flush=True)
