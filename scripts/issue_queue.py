@@ -103,7 +103,7 @@ def classify(issue, transition=None):
             return None
         states.remove(transition)
         labels.remove(transition)
-    if states not in ({"agent:ready"}, {"agent:planning"}):
+    if states not in ({"agent:ready"}, {"agent:planning"}, {"agent:approved"}):
         return None
     label, = states
     priorities = [l[9:] for l in labels if l.startswith("priority:")]
@@ -113,6 +113,9 @@ def classify(issue, transition=None):
     for event in reversed(issue["timelineItems"]["nodes"]):
         if event["__typename"] not in ("LabeledEvent", "UnlabeledEvent"):
             # Reopening, transferring and renaming require a new grant.
+            return None
+        # Removing a pause must never resurrect a prior grant.
+        if event["label"]["name"] == "agent:paused":
             return None
         if event["label"]["name"] == label:
             grant = event
@@ -141,6 +144,13 @@ def require(task, mode=None, transition=None):
         if item and item["task"] == task and (not mode or item["mode"] == mode):
             return item, issue
     raise ValueError("No matching live owner grant")
+
+
+def actionable(task):
+    item, issue = require(task)
+    if item["mode"] not in ("ready", "approved"):
+        raise ValueError("No live development grant")
+    return item, issue
 
 
 def endpoint(item):
@@ -195,10 +205,10 @@ def feedback(task, kind, summary):
         move(item, "agent:blocked")
 
 
-def review(task, pr_number, head):
+def validate_draft(task, pr_number, head):
     if pr_number <= 0 or not re.fullmatch(r"[0-9a-f]{40}", head):
         raise ValueError("Invalid PR")
-    item, _ = require(task, "ready")
+    item, _ = actionable(task)
     pr = api(f"repos/{REPO}/pulls/{pr_number}")
     branch = pr["head"]["ref"]
     if (pr["state"] != "open" or pr["draft"] is not True or pr["user"]["id"] != OWNER
@@ -208,17 +218,36 @@ def review(task, pr_number, head):
                     (branch.startswith("codex/") and WEEK.fullmatch(branch[6:])))
             or f"Refs #{item['number']}" not in pr["body"].splitlines()):
         raise ValueError("Unverified draft")
-    move(item, "agent:review")
+    return item
+
+
+def progress(task, pr_number=None, head=None):
+    if pr_number is None:
+        item, _ = actionable(task)
+        stage = "started"
+        message = "已开始处理，正在核对改动范围和验证条件。"
+    else:
+        item = validate_draft(task, pr_number, head)
+        stage = "draft"
+        message = f"本地验证已通过，已创建草稿 PR #{pr_number}，请查看 CI 结果并人工审查。"
+    if not posted(item, stage):
+        actionable(task)
+        api(endpoint(item) + "/comments", method="POST",
+            payload={"body": message + "\n\n" + marker(item, stage)})
+
+
+def review(task, pr_number, head):
+    move(validate_draft(task, pr_number, head), "agent:review")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cmds = parser.add_subparsers(dest="action", required=True)
     cmds.add_parser("list")
-    for name in ("show", "check", "plan", "blocked", "review"):
+    for name in ("show", "check", "plan", "blocked", "started", "draft", "review"):
         sub = cmds.add_parser(name)
         sub.add_argument("task")
-        if name == "review":
+        if name in ("draft", "review"):
             sub.add_argument("pr", type=int)
             sub.add_argument("head")
     args = parser.parse_args()
@@ -227,9 +256,13 @@ def main():
         if args.action == "list":
             result = queue()
         elif args.action in ("show", "check"):
-            result, issue = require(args.task, "ready" if args.action == "check" else None)
+            result, issue = actionable(args.task) if args.action == "check" else require(args.task)
             if args.action == "show":
                 result["untrusted"] = {k: issue[k] for k in ("title", "body")}
+        elif args.action == "started":
+            progress(args.task)
+        elif args.action == "draft":
+            progress(args.task, args.pr, args.head)
         elif args.action == "review":
             review(args.task, args.pr, args.head)
         else:
