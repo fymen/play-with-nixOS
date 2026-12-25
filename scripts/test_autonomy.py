@@ -265,6 +265,7 @@ class Publish(unittest.TestCase):
                 return dict(sha=MERGED, merged=True)
             with (patch.object(runner, "api", side_effect=api), patch.object(runner, "recheck") as check,
                   patch.object(runner, "save"), patch.object(runner, "deployments", return_value=REFS),
+                  patch.object(runner.delivery, "prepare", return_value={}),
                   patch.object(runner, "settle", return_value=True), patch.object(runner, "active", return_value=CFG),
                   patch.object(autonomy, "evidence", return_value=dict(changed=hosts)),
                   patch.object(gate, "today", return_value=DAY), patch.object(runner, "git",
@@ -287,7 +288,8 @@ class Publish(unittest.TestCase):
             responses = [dict(workflow_runs=[run]), dict(total_count=len(jobset), jobs=jobset), dict(sha=MERGED)]
             data = dict(halt=True, pending=entry, days={DAY: dict(key=review.key(ticket()), sha=MERGED)})
             with (patch.object(runner, "api", side_effect=responses),
-                  patch.object(runner, "deployments", return_value=refs), patch.object(runner, "save")):
+                  patch.object(runner, "deployments", return_value=refs), patch.object(runner, "save"),
+                  patch.object(runner.delivery, "verify", return_value={"104-vps":"healthy"})):
                 if ok:
                     self.assertTrue(runner.settle(None, data))
                     self.assertEqual(data["days"][DAY]["verified"], 33)

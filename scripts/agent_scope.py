@@ -7,9 +7,26 @@ import unicodedata
 
 
 TIERS = {"L1", "L2", "L4"}
-BOUNDARY = 1
+BOUNDARY = 2
+# A single new data fixture, never executable prose, commands, or a skill definition.
+EXAMPLE = re.compile(r"skills/(nixos-config|deployment|troubleshooting|package-maintenance|"
+                     r"network-maintenance|emacs-config|hyprland-desktop)/examples/(config-change|diagnosis|delivery)\.json")
+SCENARIOS = {"config-change": ["impact", "syntax", "tests", "evaluation", "cost"],
+             "diagnosis": ["identity", "baseline", "services", "evidence"],
+             "delivery": ["scope", "baseline", "checks", "receipt"]}
+
+
+def example(path, old, new, body, files):
+    import json
+    sub = EXAMPLE.fullmatch(path)
+    require(sub and len(files) == 1 and old is None and new == b"100644")
+    scenario = sub[2]
+    require(scenario in SCENARIOS)
+    expected = dict(scenario=scenario, checks=SCENARIOS[scenario])
+    require(body == json.dumps(expected, indent=2) + "\n")
+
 # Policy documents and the controller's trusted inputs change who may act.
-POLICY = {"agents.org", "docs/review.org", "docs/agent-workflow.org", "docs/issue-webhook.org",
+POLICY = {"docs/deployment.org", "docs/testing.org", "agents.org", "docs/review.org", "docs/agent-workflow.org", "docs/issue-webhook.org",
           "docs/issue-intake.org", "docs/weekly-maintenance.org", "docs/continuous-improvement.org",
           "docs/honk-snapshots.org", "scripts/agent_scope.py", "scripts/inventory.py",
           "scripts/autonomy.py", "scripts/agent_release.py", "scripts/test_autonomy.py",
@@ -42,13 +59,16 @@ def require(ok):
 
 def level(path):
     """Conservative review hints. A path never grants permission to act."""
+    if EXAMPLE.fullmatch(path):
+        return 1
     if (path in POLICY or path.startswith((".github/actions/", ".codex/", ".agents/", "docs/decisions/",
                                            ".github/ISSUE_TEMPLATE/"))
             or Path(path).name in {"AGENTS.md", "SKILL.md", "CODEOWNERS"}
             or path.endswith((".gpg", ".p12", ".pfx", ".kdbx"))
             or path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py",
                  "scripts/honk_snapshot.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
-            or path.startswith(("inventory/", ".github/workflows/", "skills/", "scripts/evolution"))
+            or path.startswith(("inventory/", ".github/workflows/", "skills/", "scripts/evolution", "scripts/test_evolution",
+                                "scripts/nixos-evolution-", "scripts/nixos-issue-"))
             or path in {"scripts/pr_review.py", "scripts/review_code.py", "scripts/review_runner.py", "scripts/issue_worker.py", "scripts/maintenance_gate.py", "scripts/issue_comments.py", "scripts/issue_lifecycle.py"}
             or any(part.lower() in {"secrets", "mysecrets", ".ssh", ".gnupg", "credentials", ".env"}
                    for part in Path(path).parts)
@@ -137,6 +157,9 @@ def inspect(root, base, head):
     for path in files:
         old, a = source(base, path)
         new, b = source(head, path)
+        if EXAMPLE.fullmatch(path):
+            example(path, old, new, "\n".join(b), files)
+            require(source(base, "/".join(path.split("/")[:2]) + "/SKILL.md")[0] == b"100644")
         if path == "flake.lock":
             # Pin changes may update hashes, never transfer a dependency to a different source.
             require(old and new and source_identity(a) == source_identity(b))

@@ -112,6 +112,8 @@ def workflow(commit):
     caches = [j for j in jobs if j["name"].startswith("cache (") and j["conclusion"] == "success"]
     paths = command("git", "diff", "--name-only", "--no-renames", commit + "^1", commit, "--").splitlines()
     return {"passed": True, "run": number, "caches": len(caches),
+            "ciSeconds": sum(int((stamp(j["completed_at"]) - stamp(j["started_at"])).total_seconds())
+                             for j in jobs if j["name"] == "checks / checks" and j["conclusion"] == "success"),
             "seconds": int(sum((stamp(j["completed_at"]) - stamp(j["started_at"])).total_seconds()
                                for j in caches)),
             "maintenanceOnly": maintenance_only(paths),

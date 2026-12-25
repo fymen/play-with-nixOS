@@ -98,25 +98,28 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      statuses: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - name: Advance VPS deployment branches
         env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
           DEPLOY_HOSTS: ${{ needs.plan.outputs.deploy }}
           EXPECTED: ${{ needs.plan.outputs.previous }}
         run: |
+          if [[ -n "$EXPECTED" ]]; then
+            python3 -IB scripts/agent_release.py waves
+            exit 0
+          fi
           refs=()
           for host in $DEPLOY_HOSTS; do
             case "$host" in
               104-vps|oracle-vps|racknerd-vps) refs+=("$GITHUB_SHA:refs/heads/deploy/$host") ;;
               *) exit 1 ;;
             esac
-            if [[ -n "$EXPECTED" ]]; then
-              old=$(jq -er --arg host "$host" '.[$host]' <<< "$EXPECTED")
-              [[ "$(git ls-remote --exit-code origin "refs/heads/deploy/$host" | cut -f1)" == "$old" ]]
-            fi
           done
           (( ${#refs[@]} > 0 )) || exit 1
           master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)

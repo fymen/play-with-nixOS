@@ -26,3 +26,9 @@ desktop 用 GitHub CLI 官方扩展 [[https://github.com/cli/gh-webhook][gh-webh
 - 在仓库主目录运行 =python3 -I -B ~/.local/state/play-with-nixos/runtime/scripts/issue_worker.py report= 查询当天额度。=check= 只核对主树。=daily= 会实际处理已授权的任务，不用于试跑。
 - 服务仅保留固定状态、编号和错误类型。连接中断由 systemd 重连。若本机休眠、缺少 gh 登录、环境权限不足或主树不一致，应恢复条件后等待下一次巡检。不要关闭沙箱、修改授权或删除额度记录来重试。
 - 调用本机 codex exec 时启用自动审批审查和临时会话，每项最长 90 分钟。子进程仍受本机审批策略限制。PR 和 Issue 的实际状态以 GitHub 回读为准。
+
+* 失约与熔断
+
+本机用户单元 [[file:../scripts/nixos-evolution-watch.timer][nixos-evolution-watch.timer]] 在服务结束约两分钟后复查。核实转发进程本次启动的连接记录、待验收发布与 daily 领取状态。连接记录不能证明每条事件都已送达。转发器由原服务重连，队列由每日任务补查。保留本机私有状态和有限告警，不启动额外开发队列。
+
+启用时设定 =evolution-policy.json= 中 version 为 1、mode 为 live、firstCatchUp 为次日的北京时间日期。10:00 至 23:00 之间若当日从未领取，且未暂停、未熔断，则补领一次。已领取、中断、跨日的任务不自动重放。两个入口共用排他锁、同一日标记和配额。=review-paused= 可暂停新派发和放行。运行器只从已合入并核对过的 master 安装，策略变更另行批准。

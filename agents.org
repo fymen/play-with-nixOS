@@ -51,5 +51,6 @@
 - [[file:docs/decisions/0010-agent-review.org][0010 独立审查与限额合并]]
 - [[file:docs/decisions/0011-review-code.org][0011 新增断言与独立工具的自动合并]]
 - [[file:docs/decisions/0012-agent-autonomy.org][0012 L5 以下的委托维护与按主机发布]]
+- [[file:docs/decisions/0013-project-evolution.org][0013 以可复核的证据驱动项目改进与分批验收]]
 
 新增决策应说明背景、取舍、约束与验证方法。改变既有决策时保留历史并链接到替代记录。
