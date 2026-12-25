@@ -49,5 +49,6 @@
 - [[file:docs/decisions/0008-issue-lifecycle.org][0008 分离 Issue 意图、授权和处理状态]]
 - [[file:docs/decisions/0009-agent-continuous-improvement.org][0009 Agent 主动观察与提案边界]]
 - [[file:docs/decisions/0010-agent-review.org][0010 独立审查与限额合并]]
+- [[file:docs/decisions/0011-review-code.org][0011 新增断言与独立工具的自动合并]]
 
 新增决策应说明背景、取舍、约束与验证方法。改变既有决策时保留历史并链接到替代记录。
