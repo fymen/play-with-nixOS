@@ -48,7 +48,10 @@ def event(raw):
         high = life.priority({l["name"] for l in issue.get("labels", [])}) == "high"
         if data["action"] == "created":
             comment = data["comment"]
-            verb = comments.kind(comment, q.OWNER)
+            verb, _ = comments.parse(comment, q.OWNER)
+            if verb in comments.DIAGNOSTICS:
+                # Only the installed Maintainer route may send diagnostics.
+                return (n, ("notice", comment["id"])) if roles.active() else None
             if verb and (high or verb in comments.CONTROL):
                 return n, comment["id"]
         if high and data["action"] in ("labeled", "unlabeled"):
@@ -97,11 +100,21 @@ def reconcile(issue):
     labels = life.names(issue)
     if not q.eligible(issue):
         return
+    rows = issue.get("_comments", [])
+    if roles.active():
+        for row in rows:
+            verb, _ = comments.parse(row, q.OWNER)
+            if verb in comments.DIAGNOSTICS:
+                marker = comments.control_marker(issue["number"], row["id"])
+                if not any(roles.feedback(c["user"]) and marker in c["body"] for c in rows):
+                    control(issue["number"], row["id"], diagnostic=True)
     # A deferred command can be picked up by the daily run or a priority upgrade.
-    for row in reversed(issue.get("_comments", [])):
-        verb = comments.kind(row, q.OWNER)
+    for row in reversed(rows):
+        verb, _ = comments.parse(row, q.OWNER)
         if verb in (None, "status"):
             continue
+        if verb in comments.DIAGNOSTICS:
+            return
         if verb in ("plan", "start", "resume") and project(issue, verb, row["id"]):
             return
         break
@@ -133,8 +146,12 @@ def project(issue, verb, ident):
     if verb not in {"plan", "start", "pause", "resume", "cancel"} or "status:review" in labels:
         return False
     inputs = [c for c in issue.get("_comments", [])
-              if comments.kind(c, q.OWNER) not in (None, "status")]
+              if comments.parse(c, q.OWNER)[0] not in (None, "status")]
     if not inputs or inputs[-1]["id"] != ident:
+        return False
+    # Keep annotated commands bound to their original comment and scope.
+    # Projecting a new intent could discard context or replace a planning decision.
+    if comments.parse(inputs[-1], q.OWNER)[1] is not None:
         return False
     touched = comments.stamp(inputs[-1]["created_at"])
     if issue["lastEditedAt"] and comments.stamp(issue["lastEditedAt"]) >= touched:
@@ -174,15 +191,19 @@ def project(issue, verb, ident):
     return True
 
 
-def control(number, ident):
+def control(number, ident, *, diagnostic=False):
     """Re-read the live Issue. No agent or development reservation for controls."""
     issue = next((i for i in q.issues() if i["number"] == number), None)
     if not issue or not q.known_author(issue) or issue["state"] != "OPEN":
         return True
     rows = issue.get("_comments", [])
     row = next((c for c in rows if c["id"] == ident), None)
-    verb = comments.kind(row, q.OWNER) if row else None
-    if not verb:
+    verb = comments.parse(row, q.OWNER)[0] if row else None
+    if diagnostic:
+        if roles.active() and q.eligible(issue) and verb in comments.DIAGNOSTICS:
+            notice(issue, ident, comments.DIAGNOSTICS[verb])
+        return True
+    if not verb or verb in comments.DIAGNOSTICS:
         return True
     marker = comments.control_marker(number, ident)
     if any(roles.feedback(c["user"]) and marker in c["body"] for c in rows):
@@ -260,6 +281,11 @@ def handle(trigger=None, *, root=gate.STATE):
             except Exception as exc:
                 print("Review blocked: " + type(exc).__name__, flush=True)
             commit = baseline()
+        if trigger and isinstance(trigger[1], tuple):
+            kind, ident = trigger[1]
+            if kind == "notice" and type(ident) is int and ident > 0:
+                control(trigger[0], ident, diagnostic=True)
+            return
         if trigger and type(trigger[1]) is int and control(*trigger):
             return
         if not q.dispatchable(root):

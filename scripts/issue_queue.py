@@ -198,7 +198,7 @@ def classify(issue):
     result = comments.resolve(issue, labels, OWNER, base)
     if result:
         mode, latest, grant, context = result
-        if mode in ("paused", "cancelled"):
+        if mode in ("paused", "cancelled", "invalid"):
             return None
     elif base:
         mode, latest, grant, context = base["mode"], None, None, []

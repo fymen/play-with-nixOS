@@ -11,23 +11,42 @@ CONTROL = {"pause", "status", "cancel"}
 AGENT = re.compile(r"<!--\s*(?:daily-issue-|agent-reply-|evolution-v1:)", re.I)
 
 
-def kind(comment, owner):
-    """Never execute edited comments, bot replies or command-looking prose."""
+def parse(comment, owner):
+    """Return a trusted verb and untrusted context, or a diagnostic only."""
     body = (comment.get("body") or "").strip()
     user = comment.get("user") or {}
     if (user.get("id") != owner or user.get("type") != "User"
             or comment.get("performed_via_github_app") or not body or AGENT.search(body)
             or not comment.get("created_at") or comment["created_at"] != comment.get("updated_at")
             or type(comment.get("id")) is not int or comment["id"] <= 0):
-        return None
-    match = re.fullmatch(r"/agent (plan|start|approve|retry|pause|status|resume|cancel)", body)
-    if match:
-        return match[1]
+        return None, None
     if implementation.COMMAND.fullmatch(body):
-        return "approve-implementation"
-    if body.startswith("/") or body.startswith((">", "```", "<!--")):
-        return None
-    return "reply"
+        return "approve-implementation", None
+    if re.match(r"/agent\b", body, re.I):
+        if re.search(r"/agent\b", body[6:], re.I):
+            return "conflict", None
+        match = re.fullmatch(r"/agent (plan|start|retry)(?:[ \t\r\n]+(.+))?", body, re.S)
+        if match:
+            return match[1], match[2]
+        match = re.fullmatch(r"/agent (approve|pause|status|resume|cancel)", body)
+        if match:
+            return match[1], None
+        return "invalid", None
+    if body.startswith(("/", ">", "```", "<!--")):
+        return None, None
+    return "reply", comment["body"]
+
+
+DIAGNOSTICS = {
+    "invalid": "指令格式无效，本次未执行。请核对指令名称，批准和控制指令须单独发送且不能附加说明。",
+    "conflict": "同一评论包含多条指令，本次未执行。请每次只发送一条指令。",
+}
+
+
+def kind(comment, owner):
+    """Diagnostics are never executable commands."""
+    verb, _ = parse(comment, owner)
+    return None if verb in DIAGNOSTICS else verb
 
 
 def stamp(text):
@@ -55,6 +74,7 @@ def resolve(issue, labels, owner, base):
 
     latest, grant, plan = None, None, None
     context = []
+    invalid = None
     blocked = False
     paused = life.PAUSE in labels
     for c in issue.get("_comments", []):
@@ -75,9 +95,13 @@ def resolve(issue, labels, owner, base):
                 and re.search(r"<!-- daily-issue-%d-[0-9a-f]{24} plan -->$" % issue["number"], c["body"])):
             plan = (c["id"], c["body"])
             continue
-        verb = kind(c, owner)
+        verb, note = parse(c, owner)
         if not verb or verb == "status":
             continue
+        if verb in DIAGNOSTICS:
+            invalid, plan = c, None
+            continue
+        invalid = None
         if verb == "cancel":
             paused, mode, latest, grant, plan = False, "cancelled", c, None, None
             context = []
@@ -87,9 +111,13 @@ def resolve(issue, labels, owner, base):
             continue
         if paused or (mode == "cancelled" and verb not in ("start", "plan")):
             continue
-        if verb == "reply":
-            context.append((c["id"], c["body"]))
+        if note is not None:
+            context.append((c["id"], note))
             plan = None
+            if verb != "reply" and (mode in ("approved", "implementation") or blocked):
+                mode, grant = "planning", None
+                if verb == "start":
+                    verb = "plan"
         if verb == "pause":
             plan = None
             paused, mode, latest, grant = True, None, c, None
@@ -116,6 +144,8 @@ def resolve(issue, labels, owner, base):
             latest = c
     if paused and latest:
         return "paused", latest, None, []
+    if invalid:
+        return "invalid", invalid, None, []
     if not mode or not latest:
         return None
     return mode, latest, grant, context
