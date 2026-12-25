@@ -107,6 +107,10 @@ def eligible(issue):
             and len(life.names(issue)) == issue["labels"]["totalCount"])
 
 
+def from_agent(issue):
+    return "source:agent" in life.names(issue) or "<!-- evolution-v1:" in (issue.get("body") or "")
+
+
 def label_grant(issue):
     """Require a fresh owner event for each independent authority dimension."""
     labels = life.names(issue)
@@ -128,6 +132,9 @@ def label_grant(issue):
                 or (event.get("actor") or {}).get("databaseId") != OWNER
                 or (issue["lastEditedAt"] and comments.stamp(issue["lastEditedAt"]) >=
                     comments.stamp(event["createdAt"]))):
+            return None
+        # A proposal cannot include its own approval at creation.
+        if from_agent(issue) and comments.stamp(event["createdAt"]) <= comments.stamp(issue["createdAt"]):
             return None
         grants[label] = event["id"]
         times[label] = comments.stamp(event["createdAt"])
@@ -161,6 +168,8 @@ def classify(issue):
     item = {"number": n, "mode": mode, "task": f"daily-issue-{n}-{revision}",
             "priority": life.priority(labels),
             "hosts": sorted(l[5:] for l in labels if l in ("host:desktop", "host:laptop", "host:vps"))}
+    if from_agent(issue):
+        item["proposal"] = True
     if latest:
         item["comment"] = latest["id"]
     return item

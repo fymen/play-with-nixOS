@@ -6,7 +6,7 @@ import issue_lifecycle as life
 
 COMMANDS = {"plan": "planning", "start": "ready", "approve": "approved"}
 CONTROL = {"pause", "status", "cancel"}
-AGENT = re.compile(r"<!--\s*(?:daily-issue-|agent-reply-)", re.I)
+AGENT = re.compile(r"<!--\s*(?:daily-issue-|agent-reply-|evolution-v1:)", re.I)
 
 
 def kind(comment, owner):
