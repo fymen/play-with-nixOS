@@ -108,6 +108,28 @@ class Intake(unittest.TestCase):
             self.assertEqual(q.main(), 0)
             self.assertEqual(json.loads(out.getvalue())["untrusted"]["body"], data["body"])
 
+    def test_annotated_command_context_is_only_in_authorized_show(self):
+        from test_issue_comments import with_comments
+        issue = with_comments("/agent plan 核对范围", "/agent retry\n保留检查\n不改变授权")
+        item = q.classify(issue)
+        self.assertEqual(item["mode"], "planning")
+        self.assertNotIn("核对范围", str(item))
+        with patch.object(q, "issues", return_value=[issue]), patch.object(q.sys, "argv", ["tool", "show", item["task"]]), redirect_stdout(StringIO()) as out:
+            self.assertEqual(q.main(), 0)
+            shown = json.loads(out.getvalue())
+            self.assertEqual(shown["untrusted"]["replies"], ["核对范围", "保留检查\n不改变授权"])
+            issue["_comments"][-1]["body"] = "/agent retry\n不同要求"
+            with self.assertRaises(ValueError):
+                q.require(item["task"])
+
+    def test_invalid_input_cannot_fall_back_to_label_grant(self):
+        from test_issue_comments import with_comments
+        for body in ("/agent unknown", "/agent retry\n/agent start", "/agent approve 说明"):
+            issue = with_comments(body, mode="approved")
+            with patch.object(q, "issues", return_value=[issue]), patch.object(q, "api") as api:
+                self.assertEqual(q.queue(), {"queue": [], "ignored": [42]})
+                api.assert_not_called()
+
     def test_plan_deduplicates_only_own_marker(self):
         issue = request(7, "planning")
         item = q.classify(issue)

@@ -49,6 +49,57 @@ class Comments(unittest.TestCase):
                        dict(body="reply " + q.marker(q.classify(request()), "blocked"))]:
             self.assertIsNone(worker.event(json.dumps(event({**c, **change}))))
 
+    def test_notes_are_versioned_without_changing_authority(self):
+        for verb, expected in (("plan", "planning"), ("start", "ready"), ("retry", "ready")):
+            for separator in (" ", "\n", "\r\n"):
+                with self.subTest(verb=verb, separator=separator):
+                    prefix = "/agent " + verb + separator
+                    note = "保留失败门禁。\n核对原有范围。"
+                    issue = with_comments(prefix + note)
+                    item = q.classify(issue)
+                    self.assertEqual(item["mode"], expected)
+                    self.assertEqual(comments.resolve(issue, q.life.names(issue), q.OWNER,
+                                                      q.label_grant(issue))[3], [(1, note)])
+                    self.assertNotIn(note, str(item))
+                    self.assertNotEqual(item["task"], q.classify(with_comments(prefix + "改变要求"))["task"])
+                    self.assertEqual(q.classify(with_comments(prefix + note, mode="approved"))["mode"], "planning")
+        self.assertIsNone(q.classify(with_comments("/agent retry 说明", mode="blocked")))
+        self.assertIsNone(q.classify(with_comments("/agent start 说明", mode="paused")))
+
+    def test_strict_commands_and_conflicts_never_execute(self):
+        for verb in ("approve", "pause", "cancel", "resume", "status",
+                     "approve-implementation " + "a" * 32):
+            for extra in (" 说明", "\n说明"):
+                row = comment("/agent " + verb + extra)
+                self.assertIsNone(comments.kind(row, q.OWNER))
+                self.assertEqual(comments.parse(row, q.OWNER), ("invalid", None))
+        for body in ("/agent retry\n/agent start", "/agent plan 说明 /agent pause",
+                     "/agent start\r\n  /agent cancel", "/agent approve\n/agent retry"):
+            self.assertEqual(comments.parse(comment(body), q.OWNER), ("conflict", None))
+            self.assertIsNone(q.classify(with_comments(body, mode="approved")))
+        for body in ("/agent unknown", "/agent", "/agent approve extra"):
+            self.assertIsNone(q.classify(with_comments(body)))
+            self.assertIsNone(q.classify(with_comments(body, "/agent status")))
+            self.assertEqual(q.classify(with_comments(body, "/agent plan"))["mode"], "planning")
+
+    def test_notes_invalidate_previous_plan_and_approval(self):
+        plan = "**建议方案**\n\n原方案\n\n" + q.marker(q.classify(request()), "plan")
+        for body in ("/agent retry 新要求", "/agent retry\n保留检查", "/agent plan 新要求"):
+            for sequence in ((plan, body, "/agent approve"), (plan, "/agent approve", body)):
+                self.assertEqual(q.classify(with_comments(*sequence, mode="planning"))["mode"], "planning")
+        from test_issue_implementation import example, approve
+        with patch.object(q.roles, "active", return_value=True):
+            for body in ("/agent retry 新要求", "/agent start\n变更要求", "/agent plan 新要求"):
+                ticket = example()
+                old = approve(ticket)
+                self.assertEqual(old["mode"], "implementation")
+                ticket["_comments"].append(comment(body, 8))
+                current = q.classify(ticket)
+                self.assertEqual(current["mode"], "planning")
+                self.assertNotIn("implementation", current)
+                with patch.object(q, "issues", return_value=[ticket]), self.assertRaises(ValueError):
+                    q.actionable(old["task"])
+
     def test_commands_and_revision(self):
         for verb, mode in (("plan", "planning"), ("start", "ready"), ("retry", "ready")):
             obj = with_comments("/agent " + verb)
