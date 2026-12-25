@@ -225,6 +225,7 @@ in
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
+    (pkgs.callPackage ./browseros-neo.nix { })
     douyin-open-cli
     yxer
     strataQwen4
