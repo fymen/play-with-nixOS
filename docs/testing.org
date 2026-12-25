@@ -80,3 +80,7 @@ hostChecks 给出当前主机通过的[[file:../checks/hosts.nix][配置断言]]
 - bootstrap-lint 的 Statix 只覆盖 config/misc.nix，workflow-lint 用 actionlint 检查工作流。轻量 lint 没有替代它们。
 - =make check-desktop= 另行构建桌面集成测试，包含 Lua、PolicyKit、Emacs 主题、隔离的 emacsclient 回连和中文 PDF。=make doctor= 读取本机运行状态。
 - 开发 shell 提供 Python、requests、defusedxml、Statix、Alejandra 和 GNU Make。需要时用 =nix develop --no-update-lock-file= ，它也可能构建依赖。
+
+* 自动维护故障回放
+
+在仓库根运行 =python3 -B -m unittest discover -s scripts -p test_evolution_runtime.py -v= 。覆盖分批等待、超时、回执丢失、回退、待重启、重复调度、缺失样本、示例边界和本地知识模板。使用合成状态，不能代替实机上线验收。

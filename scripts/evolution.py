@@ -18,6 +18,10 @@ WEEK_LIMIT = 3
 COOLDOWN = timedelta(days=90)
 MARKER = re.compile(r"<!-- evolution-v1:([a-z-]+):([0-9a-f]{20}) -->")
 TITLES = {
+    "guide-links": "核对失效的维护指南链接",
+    "shared-module": "复核相同 Nix 模块的共享机会",
+    "skill-example": "补全 nixos-config 的配置变更示例",
+    "slow-checks": "定位耗时较长的主线检查步骤",
     "vps-cache": "减少仅修改维护工具或文档时触发的 VPS 缓存任务",
     "hyprland": "评估 Hyprland 稳定版对现有桌面工作流的改进",
     "test-overlap": "核对重复测试的场景覆盖与执行成本",
@@ -26,6 +30,10 @@ TITLES = {
 }
 # Broad matches defer to human review. Text from the API never enters a proposal.
 RELATED = {
+    "guide-links": r"指南链接|broken links",
+    "shared-module": r"重复模块|相同 Nix 模块|duplicate module",
+    "skill-example": r"配置变更示例|config-change.json",
+    "slow-checks": r"检查耗时|耗时较长|slow checks",
     "vps-cache": r"vps_plan|vps.{0,20}(?:构建|缓存|build|cache)|(?:构建|缓存).{0,20}vps",
     "hyprland": r"hyprland",
     "test-overlap": r"重复测试|测试去重|duplicate test",
@@ -93,6 +101,48 @@ def candidates(report):
                            "减少重复维护并保留有效覆盖。", plan,
                            "静态分析存在误判，需要人工确认，禁止自动删除。",
                            "记录逐项依据和反例，保留原有配置。任何清理另行审查并保留可恢复版本。")
+
+
+    checks = report.get("publicChecks", {})
+    for key, field, summary, plan in (
+        ("guide-links", "brokenLinks", "维护指南中不在版本控制清单中的相对链接", "核实目标是否为生成产物，修正可证实的文档链接。"),
+        ("shared-module", "duplicateModules", "正文完全相同且至少 256 字节的 Nix 模块分组",
+         "比较调用上下文与相对路径。只在六机派生相同时提取公共部分，不删除主机。"),
+        ("skill-example", "missingExample", "nixos-config 中缺少 config-change.json 的示例场景",
+         "仅按 agent_scope.SCENARIOS 新增 skills/nixos-config/examples/config-change.json，不修改技能正文。"),
+    ):
+        n = checks.get(field)
+        if type(n) is int and 0 < n < 10000:
+            yield proposal(key, "cleanup", f"对公开仓库进行静态检查，发现{summary}，数量为 {n}。",
+                           "缩短维护流程并减少重复判断。", plan,
+                           "静态检查可能误判。保留原授权范围与人工审批边界。",
+                           "用原始样本复核，六台系统派生必须相同。发现偏差即停止并撤回建议。")
+    seconds = workflow.get("ciSeconds")
+    if type(seconds) is int and 600 < seconds < 86400 and type(workflow.get("run")) is int:
+        yield proposal("slow-checks", "performance",
+                       f"[主线检查](https://github.com/{q.REPO}/actions/runs/{workflow['run']}) 耗时 {seconds} 秒。",
+                       "定位可重复的等待时间。", "核对作业各步骤耗时，先复现再优化测试准备过程。",
+                       "单次耗时可能受网络影响，禁止弱化检查或改动工作流权限。",
+                       "对照同一输入多次运行，比较中位数和覆盖范围。无改善则撤回优化。")
+
+
+# Estimated benefit, breadth, evidence, ease of validation, reversibility.
+PRIORITIES = {
+    "vps-cache": (5, 4, 5, 4, 4), "hyprland": (3, 2, 3, 2, 3),
+    "test-overlap": (3, 4, 3, 3, 4), "package-use": (2, 2, 2, 3, 3),
+    "host-history": (2, 1, 2, 2, 1), "guide-links": (2, 4, 4, 5, 5),
+    "shared-module": (3, 4, 4, 3, 4), "skill-example": (3, 4, 5, 5, 5),
+    "slow-checks": (4, 5, 3, 4, 4),
+}
+
+
+def ranked(report):
+    import evolution_metrics as metrics
+    items = list(candidates(report))
+    def priority(payload):
+        key = MARKER.search(payload["body"])[1]
+        return -metrics.score(PRIORITIES[key]), key
+    return sorted(items, key=priority)
 
 
 def identity():
@@ -298,12 +348,19 @@ def run(commit, baseline, root, *, write=False, security_only=False):
         if write and reservations:
             save(ledger, reservations)
         result["experience"] = experience(rows, now, root)
-        for payload in candidates(report):
+        import evolution_metrics as metrics
+        if write and metrics.enabled(root):
+            result["insight"] = metrics.collect(root, report, result["experience"], now, commit)
+            if baseline() != commit or gate.today() != day:
+                raise ValueError("Stale observations")
+        result["scores"] = {}
+        for payload in ranked(report):
             key = MARKER.search(payload["body"])[1]
+            result["scores"][key] = metrics.score(PRIORITIES[key])
             result["candidates"][key] = decision(payload, rows, reservations, now)
         if write:
             save(path, result)
-            for payload in candidates(report):
+            for payload in ranked(report):
                 key = MARKER.search(payload["body"])[1]
                 if result["candidates"][key] != "eligible":
                     continue

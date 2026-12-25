@@ -63,6 +63,8 @@ def evidence(s, hosts):
     require(before.keys() == after.keys() == release.CACHE | {"laptop", "desktop"})
     require(all(before[h]["checks"] == after[h]["checks"] for h in before))
     changed = sorted(h for h in before if before[h]["drv"] != after[h]["drv"])
+    if s.get("files") and any(scope.EXAMPLE.fullmatch(p) for p in scope.paths(s["files"])):
+        require(not changed)
     old, new = view(s["base"]), view(s["head"])
     for host in before:
         require(old[host]["drv"] == before[host]["drv"] and new[host]["drv"] == after[host]["drv"])
@@ -141,7 +143,8 @@ if __name__ == "__main__":
                 and not runner.git("status", "--porcelain") and
                 Path(__file__).resolve() == gate.STATE / "runtime/scripts/autonomy.py")
         paths, rows = scope.inspect(Path.cwd(), base, head)
-        checked = evidence(dict(base=base, head=head, grant=item), runner.hosts)
+        checked = evidence(dict(base=base, head=head, grant=item,
+                                files=[{"filename": p, "status": "modified"} for p in paths]), runner.hosts)
         require(q.autonomous() and q.actionable(task)[0] == item)
         print(json.dumps({"level": max(scope.level(p) for p in paths),
                           "files": len(paths), "rows": len(rows), "changed": checked["changed"], "write": False}))

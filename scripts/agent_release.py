@@ -1,4 +1,4 @@
-"""Plan and verify an explicit Comin release. No pushes or system activation here."""
+"""Plan and verify a Comin release. Only waves can fast-forward deploy refs on CI."""
 import json
 import os
 import re
@@ -86,5 +86,111 @@ def main(before):
     print("release=yes")
 
 
+
+STATIC = "system/relay-monitor/monitor.html"
+REVERSIBLE = {"104-vps", "racknerd-vps"}
+
+
+def palette(text):
+    """The only reversible delta is six-digit CSS colors in the static root palette."""
+    block, = re.findall(r"(?m)^:root\{color-scheme:dark;(?:--[a-z]+:#[a-f0-9]{6};?)+\}$", text)
+    return text.replace(block, re.sub(r"#[a-f0-9]{6}", "#COLOR", block), 1)
+
+
+def reversible(base, head, host):
+    if host not in REVERSIBLE:
+        return False
+    if git("diff", "--name-only", "--no-renames", base, head) != STATIC:
+        return False
+    if not all(git("ls-tree", rev, "--", STATIC).startswith("100644 blob ") for rev in (base, head)):
+        return False
+    before, after = (git("show", rev + ":" + STATIC) for rev in (base, head))
+    try:
+        return before != after and palette(before) == palette(after)
+    except ValueError:
+        return False
+
+
+def context(run, index):
+    require(type(run["id"]) is int and run["id"] > 0 and run["run_attempt"] == 1
+            and type(index) is int and 0 <= index < len(PUBLISH))
+    return f"comin/{run['id']}/1/{index}"
+
+
+def decision(rows, name):
+    require(isinstance(rows, list) and len(rows) < 100)
+    found = [r for r in rows if r["context"] == name]
+    if not found:
+        return None
+    record, = found
+    require(record["creator"]["id"] == 15723862 and record["state"] == "success"
+            and record["description"] in {"proceed", "recover"})
+    return record["description"]
+
+
+def remote(name):
+    value, branch = git("ls-remote", "--exit-code", "origin", name).split()
+    require(branch == name and SHA.fullmatch(value))
+    return value
+
+
+def confirm(sha, name):
+    import time
+    for _ in range(80):
+        require(remote("refs/heads/master") == sha)
+        response = subprocess.run(["gh", "api", "repos/fymen/play-with-nixOS/commits/" + sha +
+                                   "/statuses?per_page=100"], timeout=15, capture_output=True, check=True)
+        result = decision(json.loads(response.stdout), name)
+        if result:
+            return result
+        time.sleep(15)
+    raise ValueError("Confirmation unavailable")
+
+
+def waves():
+    """Runs only in the push workflow, never on the desktop."""
+    sha = os.environ["GITHUB_SHA"]
+    run = dict(id=int(os.environ["GITHUB_RUN_ID"]), run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]))
+    context(run, 0)
+    parents = git("log", "-1", "--format=%P").split()
+    env = os.environ
+    require(env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_ACTOR_ID"] == "15723862"
+            and env["GITHUB_REPOSITORY"] == "fymen/play-with-nixOS" and env["GITHUB_REF"] == "refs/heads/master"
+            and SHA.fullmatch(sha) and git("rev-parse", "HEAD") == sha and len(parents) == 2
+            and git("rev-parse", "HEAD^{tree}") == git("rev-parse", "HEAD^2^{tree}"))
+    git("merge-base", "--is-ancestor", *parents)
+    previous = json.loads(env["EXPECTED"])
+    refs = {ref(h): s for h, s in previous.items()}
+    _, hosts, _ = plan(git("log", "-1", "--format=%s"), git("log", "-1", "--format=%b"),
+                       env["BEFORE"], parents, refs)
+    require(hosts and hosts == env["DEPLOY_HOSTS"].split())
+    expected = {ref(h): previous[h] for h in PUBLISH if h in previous}
+    def guard():
+        require(remote("refs/heads/master") == sha and all(remote(k) == v for k, v in expected.items()))
+    for i, host in enumerate(hosts):
+        branch = ref(host)
+        old = previous[host]
+        git("merge-base", "--is-ancestor", old, parents[0])
+        guard()
+        git("push", "origin", sha + ":" + branch)
+        expected[branch] = sha
+        guard()
+        result = confirm(sha, context(run, i))
+        guard()
+        if result == "recover":
+            require(reversible(*parents, host))
+            # Forward-only recovery on a single deploy ref. Never change master.
+            recovery = git("-c", "user.name=Comin recovery", "-c", "user.email=actions@users.noreply.github.com",
+                           "commit-tree", old + "^{tree}", "-p", sha, "-m", "Restore verified Comin tree")
+            require(SHA.fullmatch(recovery))
+            guard()
+            git("push", "origin", recovery + ":" + branch)
+            raise ValueError("Recovery requested. Further promotion halted.")
+        require(result == "proceed")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1:] == ["waves"]:
+        waves()
+    else:
+        main(sys.argv[1])

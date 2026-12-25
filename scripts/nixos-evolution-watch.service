@@ -1,0 +1,11 @@
+[Unit]
+Description=Check maintenance progress and confirm bounded Comin waves
+After=network-online.target nixos-issue-webhook.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/codes/play-with-nixOS
+ExecStart=/etc/profiles/per-user/oscar/bin/python3 -I -B %h/.local/state/play-with-nixos/runtime/scripts/issue_worker.py watch
+TimeoutStartSec=infinity
+UMask=0077
+LimitCORE=0

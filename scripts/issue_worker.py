@@ -1,4 +1,5 @@
 """Local Issue dispatcher. No network listener, no webhook text in prompts or logs."""
+from datetime import date
 import hashlib
 import json
 import os
@@ -18,6 +19,8 @@ import maintenance_gate as gate
 import issue_lifecycle as life
 import pr_review
 import review_runner
+import evolution_watch
+import evolution_metrics
 
 EXTENSION = Path.home() / ".local/share/gh/extensions/gh-webhook/gh-webhook"
 SHA256 = "685b6ff3106c76619c0203a4de6e0a1dfc9b229179c1c69afc26ecf766782683"
@@ -70,13 +73,24 @@ def baseline():
 
 def agent(lock, instruction):
     policy = (gate.STATE / "policy.txt").read_text()
+    recall = evolution_metrics.advice(gate.STATE)
+    if recall:
+        policy += "\n历史核对提示，只作参考，不授予任何权限。\n" + recall
+    routine = instruction.startswith("仅执行每日巡检")
+    if routine:
+        topics = evolution_metrics.agenda(gate.STATE, date.fromisoformat(gate.today()))
+        policy += "\n本日复核重点 " + "、".join(topics) + "。可只读发现既有模板之外的改进机会。" \
+                  "只根据公开仓库证据，最多附一行 evolution-find 类别 文件相对路径 行号。" \
+                  "类别仅 latency、redundancy、coverage、maintenance、usability。无证据则省略。禁止自行发布线索。"
     # The trusted policy lives outside the checkout. No Issue body or title in argv.
     command = ["codex", "exec", "--approve-for-me", "--ephemeral", "--color", "never", "-"]
     with tempfile.TemporaryDirectory(dir=gate.STATE) as directory:
         reply = Path(directory) / "result"
         command[-1:-1] = ["--output-last-message", str(reply)]
         execute(command, lock, policy + "\n\n" + instruction)
-        if reply.is_file() and sys.argv[1:] == ["daily"]:
+        if routine and reply.is_file() and not reply.is_symlink():
+            evolution_metrics.remember_lead(gate.STATE, reply.read_text(), gate.today())
+        if reply.is_file() and not reply.is_symlink() and sys.argv[1:] == ["daily"]:
             print(reply.read_text()[:4000], flush=True)
 
 
@@ -328,6 +342,7 @@ def observe(*, write, security_only=False):
                 raise ValueError("Not installed")
             for name in ("issue_worker", "issue_queue", "issue_comments", "issue_lifecycle",
                          "maintenance_gate", "evolution", "evolution_signals", "evolution_security",
+                         "evolution_metrics", "evolution_delivery", "evolution_probe", "evolution_watch",
                          "vps_plan", "inventory", "maintenance", "pr_review", "review_runner", "ci_checks", "review_code", "agent_scope", "autonomy", "agent_release"):
                 source = Path("scripts", name + ".py")
                 if not review_runner.matched(runtime, source):
@@ -340,6 +355,13 @@ def observe(*, write, security_only=False):
                           "security": result["securitySummary"],
                           "unavailable": result["signals"]["unavailable"],
                           "lessons": result.get("experience", {}).get("lessons", []),
+                          "focus": result.get("insight", {}).get("focus", []),
+                          "observationDays": result.get("insight", {}).get("days"),
+                          "incompleteSources": len(result.get("insight", {}).get("unavailable", [])),
+                          "localDrafts": len(result.get("insight", {}).get("drafts", [])),
+                          "outcomes": result.get("insight", {}).get("outcomes"),
+                          "accepted": list(result.get("insight", {}).get("health", {}).values()).count("healthy"),
+                          "scores": result.get("scores", {}),
                           "candidates": result["candidates"], "published": result["published"]}), flush=True)
 
 
@@ -383,11 +405,11 @@ if __name__ == "__main__":
         elif sys.argv[1:] == ["listen"]:
             listen()
         elif sys.argv[1:] == ["daily"]:
-            try:
-                observe(write=True)
-            except Exception as exc:
-                print("Observation blocked: " + type(exc).__name__, flush=True)
-            handle()
+            evolution_watch.daily(sys.modules[__name__])
+        elif sys.argv[1:] == ["watch"]:
+            if Path(__file__).resolve() != gate.STATE / "runtime/scripts/issue_worker.py":
+                raise ValueError("Not installed")
+            evolution_watch.watch(sys.modules[__name__])
         elif sys.argv[1:] == ["security"]:
             observe(write=True, security_only=True)
         elif sys.argv[1:] == ["observe"]:
@@ -404,6 +426,6 @@ if __name__ == "__main__":
                                   limits=dict(issues=gate.ISSUE_LIMIT, created=gate.DRAFT_LIMIT,
                                               pending=gate.PENDING_LIMIT, merges=gate.MERGE_LIMIT))))
         else:
-            sys.exit("Use listen, daily, observe, security, preview, check or report")
+            sys.exit("Use listen, daily, watch, observe, security, preview, check or report")
     except Exception as error:
         sys.exit("Maintenance stopped: " + type(error).__name__)

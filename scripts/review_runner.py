@@ -1,4 +1,5 @@
 """Installed controller. Called only while holding the Issue worker's exclusive lock."""
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,8 @@ import review_code as code
 import agent_scope as scope
 import agent_release as release
 import autonomy
+import evolution_delivery as delivery
+import evolution_metrics as metrics
 from pr_review import api, ensure
 
 
@@ -294,7 +297,7 @@ def repair(root, baseline, s, report, data, day, replacement=""):
         if not replacement or report.get("risk") not in scope.TIERS or report["reason"] in ("scope", "policy", "privacy"):
             return
         file, number, old = autonomy.check(s)[report["row"]-1]
-        ensure(not scope.sensitive(file, replacement))
+        ensure(not scope.EXAMPLE.fullmatch(file) and not scope.sensitive(file, replacement))
     elif s["class"] in DOCS and report["reason"] == "text":
         file, number, old = prose(changes(s))[report["row"]-1]
         replacement = correct(old[1:])
@@ -357,9 +360,17 @@ def settle(root, data):
     entry = data["pending"]
     sha = entry["sha"]
     runs = api("actions/workflows/vps-cache.yml/runs?event=push&branch=master&head_sha=" + sha)["workflow_runs"]
-    if not runs or runs[0]["status"] != "completed":
+    if not runs:
         return False
-    run = runs[0]
+    run, = runs
+    if run["status"] != "completed":
+        if entry.get("machines") and run["status"] == "in_progress":
+            delivery.advance(root, data, run)
+        return False
+    if entry.get("machines") and run["conclusion"] == "failure":
+        if delivery.recovered(entry, deployments()):
+            save(root, data)
+        raise ValueError("Promotion stopped")
     publishing = bool(entry.get("targets"))
     ensure(run["head_sha"] == sha and run["conclusion"] == "success"
            and run["head_commit"]["message"].startswith(release.TITLE if publishing else TITLE))
@@ -372,6 +383,8 @@ def settle(root, data):
     # Only the last reservation may still be pending, including across midnight.
     receipt = review.merge_records(data, entry["day"])[-1]
     ensure(data["halt"] and receipt["sha"] == sha and "verified" not in receipt)
+    if publishing:
+        receipt["machines"] = delivery.verify(entry, run)
     receipt["verified"] = run["id"]
     del data["pending"]
     data["halt"] = False
@@ -405,12 +418,13 @@ def merge(root, baseline, s, data, day, once):
         report = data["reviews"][review.key(s)]
         verify = autonomy.evidence(s, hosts)
         ensure(all(report.get(k) == v for k, v in verify.items()))
+    refs = deployments()
+    targets = autonomy.targets(s, data["reviews"][review.key(s)], refs, hosts)
+    machines = delivery.prepare(root, s, targets, refs)
     if s["draft"]:
         recheck(root, baseline, s, day, data, merging=True, once=once)
         ready(s)
         time.sleep(3)
-    refs = deployments()
-    targets = autonomy.targets(s, data["reviews"][review.key(s)], refs, hosts)
     title, message = TITLE, "Agent-Deployment: disabled"
     if targets:
         title = release.TITLE
@@ -420,6 +434,7 @@ def merge(root, baseline, s, data, day, once):
     latest = api(f"pulls/{n}")
     ensure(latest["mergeable_state"] == "clean" and latest["base"]["sha"] == s["base"]
            and latest["head"]["sha"] == s["head"] and not latest["draft"])
+    outcome = metrics.outcome_seed(root, s, datetime.now(gate.ZONE).isoformat())
     receipt = reserve(root, data, day, s)
     cfg = active(root)
     ensure(gate.today() == day and cfg["mode"] == "live")
@@ -431,6 +446,8 @@ def merge(root, baseline, s, data, day, once):
     sha = result["sha"]
     ensure(result["merged"] is True and review.SHA.fullmatch(sha))
     receipt["sha"] = sha
+    if outcome:
+        receipt["outcome"] = outcome
     save(root, data)
     git("fetch", "--no-tags", "origin", "refs/heads/master:refs/remotes/origin/master")
     ensure(git("branch", "--show-current") == "master" and not git("status", "--porcelain")
@@ -442,7 +459,7 @@ def merge(root, baseline, s, data, day, once):
     git("merge", "--ff-only", sha)
     ensure(baseline() == sha)
     receipt["targets"] = targets
-    data["pending"] = {"day": day, "sha": sha, "refs": refs, "targets": targets}
+    data["pending"] = {"day": day, "sha": sha, "refs": refs, "targets": targets, "machines": machines}
     save(root, data)
     print(f"review={n} merged={sha} release-verification=pending", flush=True)
     for _ in range(40):

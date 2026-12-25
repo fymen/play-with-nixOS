@@ -1,0 +1,10 @@
+[Unit]
+Description=Observe the maintenance queue and check for a missed daily dispatch
+
+[Timer]
+OnStartupSec=3min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
