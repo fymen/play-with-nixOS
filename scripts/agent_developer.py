@@ -239,7 +239,7 @@ def deliver(base, day, item, paths, prepare, validate):
         validate(head)
         if proof:
             require(scope.inspect(wt, base, head, implementation_paths=proof["paths"])[0] == sorted(paths))
-            title, body = implementation.draft(item["number"], proof)
+            title, body = implementation.draft(item["number"], proof, head)
             draft = dict(title=title, body=body)
         else:
             require(scope.inspect(wt, base, head)[0] == sorted(paths))

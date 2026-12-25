@@ -175,7 +175,7 @@ class Implementation(unittest.TestCase):
 
     def test_only_an_exact_no_deploy_draft(self):
         branch = self.grant["branch"]
-        title, body = impl.draft(37, self.grant)
+        title, body = impl.draft(37, self.grant, HEAD)
         for change in ("valid", "title", "body", "base", "file", "add"):
             client = Mock()
             commit = dict(sha=HEAD, parents=[dict(sha=HEAD if change=="base" else BASE)],
@@ -194,6 +194,127 @@ class Implementation(unittest.TestCase):
                     self.assertTrue(all(c.args[0]=="GET" for c in client.api.call_args_list))
                 if change != "body":
                     verify.assert_called_once_with(client, branch, BASE)
+
+    def pull(self):
+        title, body = impl.draft(37, self.grant, HEAD)
+        user = dict(type="Bot", login=roles.login("developer"), id=roles.ROLES["developer"][1])
+        return dict(number=40, user=user, state="open", draft=True, auto_merge=None,
+                    title=title, body=body, updated_at="now", base=dict(repo=REPO, ref="master", sha=BASE),
+                    head=dict(repo=REPO, ref=self.grant["branch"], sha=HEAD))
+
+    def test_legacy_draft_and_updated_revisions_never_confer_consent(self):
+        pr = self.pull()
+        legacy = impl.draft_details(37, self.grant)[1]
+        self.assertEqual(impl.refreshed_body(dict(pr, body=legacy)), pr["body"])
+        self.assertEqual(impl.refreshed_body(pr), pr["body"])
+        command = f"/agent approve-l5 {HEAD} {BASE}"
+        self.assertEqual(pr["body"].count(command), 1)
+        self.assertFalse(broker.consent([comment(pr["body"])], HEAD, BASE))
+        self.assertTrue(broker.consent([comment(command)], HEAD, BASE))
+        pr["body"] = (pr["body"] + "\n\n保留这段人工备注。").replace("\n", "\r\n")
+        for part, sha in (("head", "c"*40), ("base", "d"*40)):
+            pr[part]["sha"] = sha
+            head, base = pr["head"]["sha"], pr["base"]["sha"]
+            expected = f"/agent approve-l5 {head} {base}"
+            self.assertFalse(broker.consent([comment(command)], head, base))
+            self.assertEqual(impl.refreshed_body(pr), pr["body"].replace(command, expected))
+            pr["body"] = impl.refreshed_body(pr)
+            self.assertTrue(pr["body"].startswith(legacy.replace("\n", "\r\n")))
+            self.assertEqual(impl.refreshed_body(pr), pr["body"])
+            command = expected
+
+    def test_reject_unmanaged_or_ambiguous_bodies(self):
+        pr = self.pull()
+        body = pr["body"]
+        for change in (dict(user=OWNER), dict(draft=False), dict(state="closed"), dict(auto_merge={}),
+                       dict(head=dict(pr["head"], ref="codex/daily-issue-37-"+"a"*24)),
+                       dict(head=dict(pr["head"], repo=dict(id=1))), dict(base=dict(pr["base"], ref="other")),
+                       dict(head=dict(pr["head"], sha=HEAD[:7])), dict(title="other"),
+                       dict(body=body.replace("disabled", "enabled")), dict(body=body.replace(FILE, "other")),
+                       dict(body=body.replace(impl.HINT_CLOSE, "")), dict(body=body.replace("本人审批", "其他")),
+                       dict(body=body + impl.approval_hint(HEAD, BASE)), dict(body=body + "\n/agent approve-l5")):
+            with self.subTest(fields=list(change)), self.assertRaises(ValueError):
+                impl.refreshed_body(dict(pr, **change))
+
+    def test_broker_rereads_and_only_patches_the_hint(self):
+        pr = self.pull()
+        pr["base"] = dict(pr["base"], sha="e"*40)
+        expected = dict(pr, body=impl.refreshed_body(pr))
+        call = dict(op="approval-hint", number=40, head=HEAD, base="e"*40)
+        client = Mock(role="developer")
+        before = [pr, dict(sha="e"*40), dict(object=dict(sha=HEAD))]
+        client.api.side_effect = before + [pr, expected, expected, dict(sha="e"*40)]
+        self.assertTrue(broker.dispatch(client, call.copy()))
+        self.assertEqual([c.args for c in client.api.call_args_list if c.args[0] != "GET"],
+                         [("PATCH", broker.ROOT+"/pulls/40", {"body":expected["body"]})])
+        client.api.reset_mock()
+        client.api.side_effect = [expected, dict(sha="e"*40)]
+        self.assertFalse(broker.dispatch(client, call.copy()))
+        self.assertTrue(all(c.args[0] == "GET" for c in client.api.call_args_list))
+        for changed in (dict(pr, body=pr["body"]+"\n备注"), dict(pr, draft=False), dict(pr, updated_at="later"),
+                        dict(pr, head=dict(pr["head"], sha=BASE))):
+            client.api.reset_mock()
+            client.api.side_effect = before + [changed]
+            with self.assertRaises(ValueError):
+                broker.dispatch(client, call.copy())
+            self.assertTrue(all(c.args[0] == "GET" for c in client.api.call_args_list))
+        client.api.side_effect = before + [pr, expected, pr, dict(sha="e"*40)]
+        with self.assertRaises(ValueError):
+            broker.dispatch(client, call.copy())
+        client.api.reset_mock()
+        with self.assertRaises(TypeError):
+            broker.dispatch(client, dict(call, body="other"))
+        for role in ("maintainer", "reviewer"):
+            client.role = role
+            with self.assertRaises(ValueError):
+                broker.dispatch(client, call.copy())
+        client.api.assert_not_called()
+
+    def test_webhook_and_daily_hint_refresh_are_metadata_only(self):
+        runner = worker.review_runner
+        pr = self.pull()
+        pr["head"]["sha"] = "c"*40
+        on_head = dict(repository=REPO, action="synchronize", pull_request=pr)
+        on_base = dict(repository=REPO, action="completed", workflow_run=dict(
+            event="push", head_branch="master", path=".github/workflows/vps-cache.yml"))
+        merged = dict(repository=REPO, action="closed", pull_request=dict(pr, merged=True))
+        self.assertEqual(worker.event(json.dumps(merged)), (None, "l5-hints"))
+        for ignored in (dict(on_head, action="edited"), dict(on_head, repository=dict(id=1)),
+                        dict(on_base, workflow_run=dict(on_base["workflow_run"], head_branch="other"))):
+            self.assertIsNone(worker.event(json.dumps(ignored)))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(runner, "installed"))
+        self.enterContext(patch.object(runner, "api", return_value=pr))
+        mode = self.enterContext(patch.object(runner.review, "policy", return_value={"mode":"live"}))
+        ledger = self.enterContext(patch.object(runner.review, "read_json", return_value={"halt":False}))
+        self.enterContext(patch.object(gate, "pages", return_value=[pr]))
+        self.enterContext(patch.object(runner, "feedback"))
+        owner = self.enterContext(patch.object(runner, "owner_check"))
+        base = self.enterContext(patch.object(worker, "baseline"))
+        agent = self.enterContext(patch.object(worker, "agent"))
+        publish = self.enterContext(patch.object(roles, "call"))
+        for data, expected in ((on_head, 40), (on_base, None)):
+            trigger = worker.event(json.dumps(data))
+            self.assertEqual(trigger, (expected, "l5-hints"))
+            worker.handle(trigger, root=root)
+            publish.assert_called_once_with("developer", "approval-hint", number=40, head="c"*40, base=BASE)
+            publish.reset_mock()
+        owner.assert_not_called()
+        base.assert_not_called()
+        agent.assert_not_called()
+        runner.run(root, base)
+        publish.assert_called_once_with("developer", "approval-hint", number=40, head="c"*40, base=BASE)
+        publish.reset_mock()
+        mode.return_value = {"mode":"shadow"}
+        worker.handle(trigger, root=root)
+        mode.return_value = {"mode":"live"}
+        ledger.return_value = {"halt":True}
+        with self.assertRaises(ValueError):
+            worker.handle(trigger, root=root)
+        ledger.return_value = {"halt":False}
+        pr["body"] = impl.refreshed_body(pr)
+        worker.handle(trigger, root=root)
+        publish.assert_not_called()
 
     def test_dedicated_branch_counts_even_if_pr_body_changes(self):
         pr = dict(number=39, head=dict(ref=self.grant["branch"]), body="", state="open",
@@ -322,6 +443,7 @@ class Implementation(unittest.TestCase):
         self.assertEqual(operations, ["push", "draft"])
         self.assertTrue(pr["draft"] and pr["title"].startswith("[agent-no-deploy] "))
         self.assertIn("Agent-Deployment: disabled", pr["body"])
+        self.assertIn(impl.approval_hint(pr["head"]["sha"], base), pr["body"])
         self.assertEqual(q.life.stage(q.life.names(issue)), "review")
         self.assertFalse(q.queue()["queue"])
         self.assertEqual(len(comment_log), 3)

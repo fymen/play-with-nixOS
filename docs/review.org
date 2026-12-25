@@ -27,6 +27,14 @@
 
 * 手动处理 PR
 
+L5 草稿正文提供「本人审批（L5）」代码块。审阅改动并核对 PR 最新提交与 master 后，在该 PR 的 Conversation 中将整行作为一条独立评论发送。不要复制代码围栏。正文、机器人回复和编辑过的评论都不能授权。版本变化后旧指令失效，需重新审阅。
+
+Developer 创建的 =codex/daily-l5-= 草稿会自动更新指令区。上方的方案基线记录最初实施授权，始终保留。通过 =make draft-pr= 手工交付的干净 L5 分支只在创建时生成指令，服务不会更改本人创建的 PR。若指令缺失或版本已变化，可在仓库目录自行生成最新指令，将 40 替换为目标 PR 编号。
+
+#+begin_src sh
+gh pr view 40 --json headRefOid,baseRefOid --jq '"/agent approve-l5 \(.headRefOid) \(.baseRefOid)"'
+#+end_src
+
 本人确认同仓库本人或 Developer 发起的 PR 后，亲自在该 PR 下发一条未编辑的评论。下方两个占位符分别替换为 PR head 与 master 的完整 40 位提交号。自动化不得代发。
 
 #+begin_example

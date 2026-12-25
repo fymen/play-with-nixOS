@@ -245,8 +245,10 @@ def matches(item, trigger):
 
 
 def handle(trigger=None, *, root=gate.STATE):
-    """None is the scheduled daily run. A webhook can only request its own ticket."""
+    """None runs the daily queue. A master wakeup only refreshes L5 draft hints."""
     with gate.exclusive(root) as lock:
+        if trigger and trigger[1] == "l5-hints":
+            return review_runner.refresh_hints(root, trigger[0])
         day, commit = gate.today(), baseline()
         if trigger and trigger[1] == "owner-review":
             return review_runner.owner_check(root, baseline, trigger[0])

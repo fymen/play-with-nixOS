@@ -103,6 +103,15 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.review("--help")
 
+    def test_only_clean_l5_preview_includes_owner_command(self):
+        self.feature()
+        self.assertNotIn("/agent approve-l5", d.draft(d.review(), "")["body"])
+        self.write("scripts/github_broker.py")
+        self.assertNotIn("/agent approve-l5", d.draft(d.review(), "")["body"])
+        self.save()
+        report = d.review()
+        self.assertIn(f"/agent approve-l5 {report['head']} {self.base}", d.draft(report, "")["body"])
+
     def test_levels_and_empty_review(self):
         self.assertEqual(d.review()["reviewLevel"], "L0")
         for path, expected in (("docs/test.org", 1), ("config/git.nix", 2),

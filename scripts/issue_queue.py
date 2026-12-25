@@ -358,7 +358,7 @@ def validate_draft(task, pr_number, head):
     if item["mode"] == "implementation":
         proof = item["implementation"]
         if (branch != proof["branch"] or pr["base"]["sha"] != proof["base"]
-                or (pr["title"], pr["body"]) != implementation.draft(item["number"], proof)):
+                or (pr["title"], pr["body"]) != implementation.draft(item["number"], proof, head)):
             raise ValueError("Unverified implementation draft")
     elif not (branch == "codex/" + task or (branch.startswith("codex/") and WEEK.fullmatch(branch[6:]))):
         raise ValueError("Unexpected draft branch")
