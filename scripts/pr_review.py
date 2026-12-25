@@ -10,6 +10,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
+import issue_implementation as implementation
 import github_roles as roles
 import maintenance_gate as gate
 import review_code as code
@@ -58,11 +59,20 @@ def event(data):
     if data.get("repository", {}).get("id") != q.REPO_ID:
         return None
     pr = data.get("pull_request")
-    if pr and data.get("action") in ("opened", "reopened", "synchronize", "ready_for_review"):
+    action = data.get("action")
+    if pr and action in ("opened", "reopened", "synchronize", "ready_for_review", "converted_to_draft"):
         n = pr.get("number")
         if type(n) is int and 0 < n < 10**10 and identity(pr, n):
-            return n, "review"
+            if pr.get("draft") and implementation.BRANCH.fullmatch(pr["head"]["ref"]):
+                return n, "l5-hints"
+            if action != "converted_to_draft":
+                return n, "review"
     run = data.get("workflow_run") or {}
+    # Master changes do not necessarily generate synchronize events for open PRs.
+    if ((action == "closed" and pr and pr.get("merged") is True and pr["base"]["ref"] == "master")
+            or (action == "completed" and run.get("event") == "push" and run.get("head_branch") == "master"
+                and run.get("path") == ".github/workflows/vps-cache.yml")):
+        return None, "l5-hints"
     if (data.get("action") == "completed" and run.get("workflow_id") == WORKFLOW
             and run.get("event") == "pull_request" and len(run.get("pull_requests", [])) == 1):
         n = run["pull_requests"][0]["number"]

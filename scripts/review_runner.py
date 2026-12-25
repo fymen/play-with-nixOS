@@ -10,6 +10,7 @@ import time
 
 import ci_checks
 import issue_queue as q
+import issue_implementation as implementation
 import github_roles as roles
 import maintenance_gate as gate
 import pr_review as review
@@ -604,6 +605,34 @@ def installed(root):
     roles.verify()
 
 
+def refresh_hint(root, pr):
+    if not (pr.get("draft") and implementation.BRANCH.fullmatch(pr["head"]["ref"])
+            and roles.bot(pr["user"], "developer") and active(root)["mode"] == "live"):
+        return
+    if implementation.refreshed_body(pr) != pr["body"]:
+        roles.call("developer", "approval-hint", number=pr["number"],
+                   head=pr["head"]["sha"], base=pr["base"]["sha"])
+
+
+def refresh_hints(root, number):
+    """Metadata only. Master may have advanced ahead of the local checkout."""
+    if not roles.active() or active(root)["mode"] != "live":
+        return
+    installed(root)
+    data = review.read_json(root / "reviews.json", None)
+    ensure(isinstance(data, dict) and not data["halt"] and "pending" not in data)
+    if number is not None:
+        ensure(type(number) is int and 0 < number < 10**10)
+        pr = api(f"pulls/{number}")
+        ensure(pr["number"] == number)
+        return refresh_hint(root, pr)
+    for pr in gate.pages("pulls?state=open&base=master"):
+        try:
+            refresh_hint(root, pr)
+        except Exception:
+            print("L5 hint refresh pending", flush=True)
+
+
 def owner_check(root, baseline, n):
     """An explicit decision can unblock a manual PR, never an automatic merge."""
     import github_broker
@@ -645,6 +674,10 @@ def run(root, baseline, n=None):
     for pr in opened:
         if roles.active() and not data["halt"] and not gate.ISSUE.fullmatch(pr["head"]["ref"]):
             if roles.human(pr["user"]) or roles.bot(pr["user"], "developer"):
+                try:
+                    refresh_hint(root, pr)
+                except Exception:
+                    print("L5 hint refresh pending", flush=True)
                 try:
                     owner_check(root, baseline, pr["number"])
                 except Exception:

@@ -245,13 +245,33 @@ def draft(client, branch, head, title, body):
     if match:
         base = client.api("GET", ROOT + "/commits/master")["sha"]
         grant = implementation_grant(client, branch, base)
-        require((title, body) == implementation.draft(int(match[1]), grant))
+        require((title, body) == implementation.draft(int(match[1]), grant, head))
         commit = client.api("GET", ROOT + "/commits/" + head)
         require(commit["sha"] == head and [p["sha"] for p in commit["parents"]] == [base])
         require(0 < len(commit["files"]) <= len(grant["paths"]) and all(
             row["status"] == "modified" and row["filename"] in grant["paths"] for row in commit["files"]))
     require(client.api("GET", ROOT+"/git/ref/heads/"+branch)["object"]["sha"] == head)
     return client.api("POST", ROOT+"/pulls", dict(title=title, base="master", head=branch, body=body, draft=True))
+
+
+def refresh_hint(client, number, head, base):
+    """The caller cannot supply a body, path, branch, comment or approval."""
+    pr = ticket(client, number, base, head)
+    body = implementation.refreshed_body(pr)
+    if body == pr["body"]:
+        return False
+    route = ROOT + f"/pulls/{number}"
+    ref = ROOT + "/git/ref/heads/" + pr["head"]["ref"]
+    require(client.api("GET", ref)["object"]["sha"] == head)
+    # A body PATCH replaces the whole text. Stop on concurrent edits and verify delivery.
+    current = client.api("GET", route)
+    require(current["number"] == number and current["body"] == pr["body"]
+            and current["updated_at"] == pr["updated_at"]
+            and implementation.refreshed_body(current) == body)
+    client.api("PATCH", route, {"body": body})
+    verified = ticket(client, number, base, head)
+    require(verified["body"] == body == implementation.refreshed_body(verified))
+    return True
 
 
 def maintain(client, path, method, payload, paginate):
@@ -326,6 +346,7 @@ def dispatch(client, data):
     if op == "identity":
         return client.authenticate()
     handler = {("developer","push"):publish, ("developer","draft"):draft,
+               ("developer","approval-hint"):refresh_hint,
                ("reviewer","check"):review_check, ("maintainer","api"):maintain}.get((client.role,op))
     require(handler)
     return handler(client, **data)

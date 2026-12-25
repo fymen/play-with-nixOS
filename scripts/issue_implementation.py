@@ -85,7 +85,26 @@ def approval(number, title, body, labels, rows, *, publishing=True):
                 comment=plan["id"], created=plan["created_at"], branch=f"codex/daily-l5-{number}-{ident}")
 
 
-def draft(number, grant):
+HINT_OPEN = "<!-- agent-l5-approval:v1 -->"
+HINT_CLOSE = "<!-- /agent-l5-approval:v1 -->"
+
+
+def approval_command(head, base):
+    require(roles.SHA.fullmatch(head) and roles.SHA.fullmatch(base))
+    return f"/agent approve-l5 {head} {base}"
+
+
+def approval_hint(head, base):
+    return (f"{HINT_OPEN}\n### 本人审批（L5）\n\n"
+            "审阅本次改动后，如同意，请复制下方整行，在本 PR 的 Conversation 中单独发表评论。"
+            "仅接受你本人发送且未经编辑的评论。\n\n"
+            f"```text\n{approval_command(head, base)}\n```\n\n"
+            "指令依次绑定当前 PR 提交和 master 提交。任一提交变化后请重新审阅。"
+            "正文不代表批准，合并和更新运行器仍须分别授权。\n"
+            f"{HINT_CLOSE}")
+
+
+def draft_details(number, grant):
     require(grant["branch"] == f"codex/daily-l5-{number}-{grant['plan']}")
     title = f"[agent-no-deploy] Issue #{number} · L5 implementation draft"
     body = (f"Refs #{number}\n\nAgent-Deployment: disabled\n\n"
@@ -93,3 +112,36 @@ def draft(number, grant):
             f"本人批准的文件范围\n\n" + "\n".join("- " + p for p in grant["paths"]) +
             "\n\n仅供人工审阅。禁止自动合并、部署或更新运行器。")
     return title, body
+
+
+def draft(number, grant, head):
+    title, body = draft_details(number, grant)
+    return title, body + "\n\n" + approval_hint(head, grant["base"])
+
+
+def refreshed_body(pr):
+    """Only migrate our exact old template or replace one intact generated block."""
+    head, base, body = pr["head"], pr["base"], pr["body"]
+    match = BRANCH.fullmatch(head["ref"])
+    require(match and roles.bot(pr["user"], "developer") and pr["state"] == "open"
+            and pr["draft"] is True and pr["auto_merge"] is None and base["ref"] == "master"
+            and all(side["repo"]["id"] == roles.REPO_ID for side in (head, base))
+            and isinstance(body, str) and 0 < len(body) <= 48000)
+    # GitHub's editor can use CRLF. Normalize only for checks, never rewrite surrounding text.
+    body = body.replace("\r\n", "\n")
+    # The implementation grant stays pinned even when master advances.
+    original = re.search(r"\n\n基线 ([0-9a-f]{40})\n\n本人批准的文件范围\n\n((?:- [^\n]+\n)+)", body)
+    require(original)
+    paths = [p[2:] for p in original[2].splitlines()]
+    require(paths == sorted(set(paths)) and set(paths) <= FILES)
+    title, description = draft_details(int(match[1]), dict(branch=head["ref"], plan=match[2],
+                                                           base=original[1], paths=paths))
+    require(pr["title"] == title and body.startswith(description))
+    if body == description:
+        return pr["body"] + "\n\n" + approval_hint(head["sha"], base["sha"])
+    require(body.count(HINT_OPEN) == body.count(HINT_CLOSE) == body.count("/agent approve-l5") == 1)
+    _, _, rest = body.partition(HINT_OPEN)
+    block, end, _ = rest.partition(HINT_CLOSE)
+    pair = re.search(r"\n/agent approve-l5 ([0-9a-f]{40}) ([0-9a-f]{40})\n", block)
+    require(pair and end and HINT_OPEN + block + end == approval_hint(*pair.groups()))
+    return pr["body"].replace(pair[0].strip(), approval_command(head["sha"], base["sha"]))

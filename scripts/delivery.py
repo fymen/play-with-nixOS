@@ -9,6 +9,7 @@ import sys
 import agent_scope as scope
 from agent_scope import level
 import issue_queue
+import issue_implementation as implementation
 import maintenance_gate
 import maintenance as m
 from vps_plan import SYSTEMS
@@ -102,6 +103,9 @@ def draft(report, publish, issue_task=""):
         raise ValueError("No changes to review")
     title = slug.replace("-", " ").capitalize()
     body = markdown(report)
+    if (not issue_task and not branch.startswith(maintenance_gate.AUTO)
+            and report["reviewLevel"] == "L5" and not report["pending"]):
+        body += "\n\n" + implementation.approval_hint(report["head"], report["base"])
     if slug.startswith("daily-issue-"):
         if issue_task and issue_task != slug:
             raise ValueError("Conflicting Issue task")
