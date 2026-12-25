@@ -26,7 +26,7 @@ See [[file:docs/deployment.org][deployment]] and [[file:docs/recovery.org][recov
 * Build and administration
 
 =make= shows help without changing the system. Local targets use the hostname
-by default, mapping =vivobook-nixos= to =laptop=. Use =make build HOST=desktop=
+by default, including =laptop=. Use =make build HOST=desktop=
 to select a host explicitly.
 
 =make eval= evaluates the selected host. =make build= builds without activation,

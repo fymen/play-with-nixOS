@@ -120,7 +120,7 @@ class HostSelectionTests(unittest.TestCase):
                     self.assertEqual(cmd, ["python3", "-B", "scripts/delivery.py", goal])
 
     def test_ci_commands_never_switch_or_build_a_system(self):
-        for goal in ("check-all", "cost-report", "scan-secrets"):
+        for goal in ("check-all", "cost-report", "cost-gate", "scan-secrets"):
             self.make(goal, "install", fails=True)
             args = self.make(goal)
             self.assertNotIn("nixos-rebuild", args)
@@ -154,7 +154,7 @@ class HostSelectionTests(unittest.TestCase):
 
     def test_doctor_only_inspects_the_local_host(self):
         self.assertEqual(self.make("doctor"), ["python3", "-I", "-B", "scripts/doctor.py", "desktop"])
-        self.assertEqual(self.make("doctor", TEST_HOSTNAME="vivobook-nixos")[-1], "laptop")
+        self.assertEqual(self.make("doctor", TEST_HOSTNAME="laptop")[-1], "laptop")
         self.make("doctor", "HOST=laptop", "ALLOW_HOST_MISMATCH=1", fails=True)
         for goal in ("install", "deploy", "clean"):
             self.make("doctor", goal, fails=True)
@@ -181,7 +181,7 @@ class HostSelectionTests(unittest.TestCase):
 
     def test_local_mapping_and_activation_guard(self):
         for goal in ("test", "install", "boot"):
-            self.assertIn(".#laptop", self.make(goal, TEST_HOSTNAME="vivobook-nixos"))
+            self.assertIn(".#laptop", self.make(goal, TEST_HOSTNAME="laptop"))
             self.assertIn(".#desktop", self.make(goal))
             self.make(goal, "HOST=laptop", fails=True)
             self.assertIn(".#laptop", self.make(goal, "HOST=laptop", "ALLOW_HOST_MISMATCH=1"))

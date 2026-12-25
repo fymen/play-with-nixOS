@@ -25,14 +25,15 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("104-vps", vps_plan.DEPLOY)
         self.assertEqual(
             {name for name, host in hosts.items() if host["useComin"]},
-            {"oracle-vps", "racknerd-vps", "104-vps"},
+            {"laptop", "oracle-vps", "racknerd-vps", "104-vps"},
         )
         self.assertNotIn("vps", vps_plan.DEPLOY)
         self.assertFalse(hosts["laptop"]["useStylix"])
 
     def test_reject_ambiguous_and_invalid_inventory(self):
         for fields in ({"aliases": ["desktop"]}, {"useAgenix": "true"},
-                       {"deployTarget": "root@desktop"}, {"useComin": True},
+                       {"deployTarget": "root@desktop"}, {"useComin": False},
+                       {"ci": "publish"}, {"ci": "cache"}, {"allowSystemSubstitutes": True},
                        {"aliases": ["unsafe$(bad)"]}):
             hosts = deepcopy(vps_plan.SYSTEMS)
             hosts["laptop"].update(fields)
@@ -50,8 +51,8 @@ class MaintenanceTests(unittest.TestCase):
             ("hosts/racknerd-vps/cloudflare.json", {"racknerd-vps", "desktop"}),
             ("hosts/laptop/media.nix", {"laptop"}),
             ("scripts/laptop-media.sh", {"laptop"}),
-            ("scripts/doctor.py", set(vps_plan.DEPLOY)),
-            ("scripts/comin_accept.py", set(vps_plan.DEPLOY)),
+            ("scripts/doctor.py", set(vps_plan.DEPLOY) | {"laptop"}),
+            ("scripts/comin_accept.py", set(vps_plan.DEPLOY) | {"laptop"}),
             ("scripts/ci_checks.py", set()),
             ("checks/themes.nix", {"desktop"}),
             ("checks/hosts.nix", set(vps_plan.SYSTEMS)),

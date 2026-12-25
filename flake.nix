@@ -62,7 +62,7 @@
       hosts = builtins.fromJSON (builtins.readFile ./inventory/hosts.json);
       mkHost = hostname: {
         system, username, useHomeManager, useStylix, useAgenix,
-        allowSystemSubstitutes, useComin, ...
+        allowSystemSubstitutes, useComin, ci, ...
       }:
         nixpkgs.lib.nixosSystem {
           inherit system;
@@ -91,7 +91,15 @@
                 remotes = [{
                   name = "origin";
                   url = "https://github.com/fymen/play-with-nixOS.git";
-                  branches.main.name = "deploy/${hostname}";
+                  branches = {
+                    main = {
+                      name = "deploy/${hostname}";
+                      operation = if ci == "boot" then "boot" else "switch";
+                    };
+                  } // nixpkgs.lib.optionalAttrs (ci == "boot") {
+                    # Never let the default testing branch activate a live session.
+                    testing.name = "";
+                  };
                 }];
               };
             }

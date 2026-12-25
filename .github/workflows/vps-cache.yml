@@ -102,3 +102,43 @@ jobs:
           if [[ "$master" == "$GITHUB_SHA" ]]; then
             git push --atomic origin "${refs[@]}"
           fi
+
+  laptop:
+    needs: checks
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/master'
+      && needs.checks.outputs.laptop_safe == 'yes'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Advance laptop boot branch after a human PR merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ needs.checks.outputs.laptop_before }}
+        run: |
+          # No Nix build, Cachix upload, SSH, activation or reboot here.
+          repo="repos/$GITHUB_REPOSITORY"
+          number=$(gh api "$repo/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.merge_commit_sha == $sha and .base.ref == "master" and .merged_at != null)] | first.number // empty')
+          if [[ ! "$number" =~ ^[0-9]+$ ]]; then
+            echo "No matching merged PR. Leaving laptop unchanged."
+            exit 0
+          fi
+          if ! gh api "$repo/pulls/$number" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            .merged and .merge_commit_sha == $sha and .base.ref == "master" and .base.repo.full_name == $repo
+            and .merged_by.type == "User" and .auto_merge == null' >/dev/null; then
+            echo "Human merge not verified. Leaving laptop unchanged."
+            exit 1
+          fi
+          master=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
+          previous=$(git ls-remote origin refs/heads/deploy/laptop | cut -f1)
+          if [[ "$master" == "$GITHUB_SHA" && "$previous" == "$BEFORE" ]]; then
+            git push origin "$GITHUB_SHA:refs/heads/deploy/laptop"
+          else
+            echo "Superseded run. Leaving laptop unchanged."
+          fi

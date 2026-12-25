@@ -160,6 +160,9 @@ def draft(report, publish, issue_task=""):
         except (honk_snapshot.Blocked, OSError, ValueError, RuntimeError, LookupError, subprocess.TimeoutExpired):
             raise ValueError("Honk snapshot verification failed") from None
     if branch.startswith(maintenance_gate.AUTO):
+        import ci_checks
+        if ci_checks.cost_report(False, base=report["base"], gate=True, emit=False):
+            raise ValueError("Incremental cost requires manual review")
         maintenance_gate.allow_publish(issue_task)
     if review() != report:
         raise ValueError("Worktree changed during preflight")

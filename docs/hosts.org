@@ -7,8 +7,8 @@
 useHomeManager、useStylix、useAgenix、useComin、allowSystemSubstitutes 是组合开关。
 desktop、criticalServices 是维护信息，verify 会检查列出的系统服务是否有定义，不查询运行状态。
 
-ci 取 none、cache、publish。后两者进入 VPS 构建矩阵，只有 publish 推进部署分支。
-是否由 Comin 自动激活由 useComin 单独决定。deployTarget 缺省时远程操作需显式传 DEPLOY_HOST。
+ci 取 none、cache、publish 或 boot。只有 cache 和 publish 进入 VPS 构建和上传矩阵，publish 还会推进 VPS 部署分支。
+boot 仅用于 laptop，读取 fymen 缓存，由独立作业推进 =deploy/laptop= 。boot 必须启用 Comin，publish 可独立决定是否启用。deployTarget 缺省时远程操作需显式传 DEPLOY_HOST。
 localName 映射本机 hostname，aliases 用于离线目标归属预检。清单不包含凭证。
 
 * 容易遗漏的依赖

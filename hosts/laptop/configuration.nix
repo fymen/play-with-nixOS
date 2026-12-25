@@ -47,7 +47,7 @@
     fileSystems = [ "/" ];
   };
 
-  networking.hostName = "vivobook-nixos";
+  networking.hostName = "laptop";
   networking.networkmanager.enable = true;
   time.timeZone = "Asia/Shanghai";
   time.hardwareClockInLocalTime = true;
@@ -96,6 +96,10 @@
     substituters = [
       "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
       "https://cache.nixos.org"
+      "https://fymen.cachix.org?priority=60"
+    ];
+    trusted-public-keys = [
+      "fymen.cachix.org-1:9wkRG9Fo1/Nohq48Duqa+NnJjuKsjAvgNhTX+/PsVnY="
     ];
     experimental-features = [ "nix-command" "flakes" ];
     trusted-users = [ "root" ];
