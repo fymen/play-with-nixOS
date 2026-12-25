@@ -190,7 +190,10 @@ class Changes(unittest.TestCase):
                 del bad["reviews"][review.key(s)][key]
                 self.assertIn("scope-or-system-evidence", review.admit(s, bad, CFG, DAY))
             self.assertIn("no-exceptions", review.admit(s, data, CFG, DAY, exception=True))
-            data["days"][DAY] = {"key": "prior"}
+            data["days"][DAY] = [dict(key=review.key(dict(s, number=i)), sha=f"{i:040x}", verified=i)
+                                 for i in range(1, 5)]
+            self.assertFalse(review.admit(s, data, CFG, DAY))
+            data["days"][DAY].append(dict(key=review.key(dict(s, number=5)), sha=HEAD, verified=5))
             self.assertIn("daily-limit", review.admit(s, data, CFG, DAY))
 
     def test_failed_scan_is_not_a_fixable_test_failure(self):
@@ -282,7 +285,7 @@ class Publish(unittest.TestCase):
         for jobset, refs, ok in ((jobs[:-1], current, False), (jobs, REFS, False),
                                  (jobs, {**current, release.ref("laptop"): MERGED}, False), (jobs, current, True)):
             responses = [dict(workflow_runs=[run]), dict(total_count=len(jobset), jobs=jobset), dict(sha=MERGED)]
-            data = dict(halt=True, pending=entry, days={DAY: {}})
+            data = dict(halt=True, pending=entry, days={DAY: dict(key=review.key(ticket()), sha=MERGED)})
             with (patch.object(runner, "api", side_effect=responses),
                   patch.object(runner, "deployments", return_value=refs), patch.object(runner, "save")):
                 if ok:

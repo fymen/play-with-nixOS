@@ -14,7 +14,7 @@ desktop 用 GitHub CLI 官方扩展 [[https://github.com/cli/gh-webhook][gh-webh
 * 并发、限额和交付
 
 [[file:../scripts/issue_worker.py][工作进程]]持有同一个用户级文件锁直到 Codex 退出。Webhook 只处理事件对应的一项，每日任务按队列顺序处理未完成项并执行例行巡检。启动前核对干净的 master、origin/master、GitHub 最新提交、所有者和当前授权版本。
-[[file:../scripts/maintenance_gate.py][额度工具]]按北京时间合并本地预约记录、GitHub 反馈标记和自动 PR，开工前先持久化。同一编号仅占一个名额，新评论或重新授权可以在当天重评。每天最多 5 个 Issue、5 个自动草稿，同时最多 5 个未关闭自动 PR。关闭或合并不返还今日新建名额。非 Issue 维护每天最多一份。
+[[file:../scripts/maintenance_gate.py][额度工具]]按北京时间合并本地预约记录、GitHub 反馈标记和自动 PR，开工前先持久化。同一编号仅占一个名额，新评论或重新授权可以在当天重评。每天最多 10 个 Issue、10 个自动草稿，同时最多 5 个未关闭自动 PR。关闭或合并不返还今日新建名额。非 Issue 维护每天最多一份。
 
 通过 make draft-pr 发布时复核额度和授权。自动任务必须在各阶段执行队列检查，不得改用直接发布命令。文件锁仅协调本机这两个入口，不能锁住人工操作或其他机器。GitHub 查询与写入不能组成原子事务，结果异常时先核对远端，禁止重复发布。
 

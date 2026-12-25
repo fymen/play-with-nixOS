@@ -196,6 +196,35 @@ def history(data, group, today):
                          and hits * 100 >= 95 * len(results)}
 
 
+def merge_records(data, day):
+    """Read the old single receipt or the new ordered reservations without rewriting history."""
+    days = data["days"]
+    ensure(isinstance(days, dict))
+    if day not in days:
+        return []
+    rows = days[day]
+    if isinstance(rows, dict):
+        rows = [rows]
+    ensure(isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows))
+    return rows
+
+
+def merge_available(data, day, number):
+    # An unverified reservation consumes its slot and prevents further merges.
+    rows = merge_records(data, day)
+    if len(rows) >= gate.MERGE_LIMIT:
+        return False
+    seen = set()
+    for row in rows:
+        key = row.get("key", "")
+        pr = key.partition("-")[0]
+        if (not pr.isdecimal() or pr == str(number) or pr in seen or not SHA.fullmatch(row.get("sha", ""))
+                or type(row.get("verified")) is not int or row["verified"] <= 0):
+            return False
+        seen.add(pr)
+    return True
+
+
 def admit(s, data, policy, day, *, exception=False):
     reasons = []
     report = data["reviews"].get(key(s))
@@ -231,7 +260,7 @@ def admit(s, data, policy, day, *, exception=False):
         reasons.append("shadow")
     if data["halt"] or "pending" in data or group in data["frozen"]:
         reasons.append("frozen")
-    if day in data["days"]:
+    if not merge_available(data, day, s["number"]):
         reasons.append("daily-limit")
     return reasons
 

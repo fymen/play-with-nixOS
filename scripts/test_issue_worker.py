@@ -71,13 +71,47 @@ class Webhook(unittest.TestCase):
         item = q.classify(request(42))
         with tempfile.TemporaryDirectory() as d, patch.object(gate, "snapshot") as snap:
             root = Path(d)
-            for stats in ((set(range(5)), 0, 0, 0, set()), (set(), 5, 0, 0, set()),
+            for stats in ((set(range(10)), 0, 0, 0, set()), (set(), 10, 0, 0, set()),
                           (set(), 0, 5, 0, set()), (set(), 0, 0, 0, {42})):
                 snap.return_value = stats
                 self.assertFalse(gate.reserve(root, gate.today(), item))
             snap.side_effect = ValueError("missing pages")
             with self.assertRaises(ValueError):
                 gate.reserve(root, gate.today(), item)
+
+    def test_tenth_issue_and_draft_allowed_with_four_open(self):
+        item = q.classify(request(42))
+        with (tempfile.TemporaryDirectory() as d, patch.object(gate, "STATE", Path(d)),
+              patch.object(q, "require", return_value=(item, {})), patch.object(gate, "snapshot") as snap):
+            snap.return_value = (set(range(1, 10)), 9, 4, 0, set())
+            self.assertTrue(gate.reserve(Path(d), gate.today(), item))
+            gate.allow_publish(item["task"])
+            for created, pending in ((10, 0), (9, 5)):
+                snap.return_value = ({42}, created, pending, 0, set())
+                with self.assertRaises(ValueError):
+                    gate.allow_publish(item["task"])
+            snap.return_value = (set(), 9, 4, 1, set())
+            with self.assertRaisesRegex(ValueError, "Routine"):
+                gate.allow_publish("")
+
+    def test_planning_does_not_require_a_draft_slot(self):
+        item = q.classify(request(42, "planning"))
+        with (tempfile.TemporaryDirectory() as d, patch.object(q, "require", return_value=(item, {})),
+              patch.object(gate, "snapshot", return_value=(set(range(9)), 10, 5, 0, set()))):
+            self.assertTrue(gate.reserve(Path(d), gate.today(), item))
+
+    def test_daily_dispatch_reaches_ten_but_not_eleven(self):
+        items = [q.classify(request(i)) for i in range(1, 12)]
+        tasks = {i["task"]: i for i in items}
+        with (tempfile.TemporaryDirectory() as d, patch.object(worker, "baseline", return_value="base"),
+              patch.object(worker, "agent") as run, patch.object(q, "issues", return_value=[]),
+              patch.object(q, "move"), patch.object(q, "queue", return_value={"queue": items}),
+              patch.object(q, "require", side_effect=lambda key: (tasks[key], {})),
+              patch.object(gate, "pages", return_value=[])):
+            worker.handle(root=Path(d))
+            self.assertEqual(set(gate.claims(Path(d), gate.today())), set(map(str, range(1, 11))))
+            self.assertEqual(run.call_count, 11)  # ten dispatched Issues plus the report-only daily pass
+            self.assertIn("只读", run.call_args.args[1])
 
     def test_beijing_midnight_closed_and_pending(self):
         pr = dict(head={"ref": "codex/daily-issue-7-" + "a"*24}, number=8, state="closed",

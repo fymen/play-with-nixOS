@@ -124,7 +124,7 @@ class Comments(unittest.TestCase):
         new = q.classify(with_comments("/agent retry"))
         day = gate.today()
         with tempfile.TemporaryDirectory() as d, patch.object(gate, "STATE", Path(d)), \
-                patch.object(gate, "snapshot", return_value=({1, 2, 3, 4, 42}, 1, 1, 0, set())), \
+                patch.object(gate, "snapshot", return_value=(set(range(1, 10)) | {42}, 1, 1, 0, set())), \
                 patch.object(q, "require", return_value=(new, {})):
             root = Path(d)
             (root / (day + ".json")).write_text(json.dumps({"42": old["task"]}))
@@ -133,7 +133,7 @@ class Comments(unittest.TestCase):
             self.assertFalse(gate.reserve(root, day, new))
             self.assertEqual(list(gate.claims(root, day)), ["42"])
             gate.allow_publish(new["task"])
-            with patch.object(gate, "snapshot", return_value=({42}, 5, 0, 0, set())):
+            with patch.object(gate, "snapshot", return_value=({42}, 10, 0, 0, set())):
                 self.assertFalse(gate.reserve(root, day, q.classify(with_comments("another reply", "/agent retry"))))
 
     def test_blocked_transition_uses_actual_label(self):

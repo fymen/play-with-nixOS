@@ -369,7 +369,10 @@ def settle(root, data):
         release.verify(entry, jobs["jobs"], deployments())
     else:
         ensure(validate_jobs(jobs["jobs"]) and deployments() == entry["refs"])
-    data["days"][entry["day"]].update(verified=run["id"])
+    # Only the last reservation may still be pending, including across midnight.
+    receipt = review.merge_records(data, entry["day"])[-1]
+    ensure(data["halt"] and receipt["sha"] == sha and "verified" not in receipt)
+    receipt["verified"] = run["id"]
     del data["pending"]
     data["halt"] = False
     save(root, data)
@@ -387,10 +390,12 @@ def ready(s):
 
 
 def reserve(root, data, day, s):
-    ensure(day not in data["days"] and not data["halt"] and "pending" not in data)
-    data["days"][day] = {"key": review.key(s)}
+    ensure(not data["halt"] and "pending" not in data and review.merge_available(data, day, s["number"]))
+    receipt = {"key": review.key(s)}
+    data["days"][day] = [*review.merge_records(data, day), receipt]
     data["halt"] = True
     save(root, data)
+    return receipt
 
 
 def merge(root, baseline, s, data, day, once):
@@ -415,7 +420,7 @@ def merge(root, baseline, s, data, day, once):
     latest = api(f"pulls/{n}")
     ensure(latest["mergeable_state"] == "clean" and latest["base"]["sha"] == s["base"]
            and latest["head"]["sha"] == s["head"] and not latest["draft"])
-    reserve(root, data, day, s)
+    receipt = reserve(root, data, day, s)
     cfg = active(root)
     ensure(gate.today() == day and cfg["mode"] == "live")
     if targets:
@@ -425,7 +430,7 @@ def merge(root, baseline, s, data, day, once):
         "commit_message": message})
     sha = result["sha"]
     ensure(result["merged"] is True and review.SHA.fullmatch(sha))
-    data["days"][day]["sha"] = sha
+    receipt["sha"] = sha
     save(root, data)
     git("fetch", "--no-tags", "origin", "refs/heads/master:refs/remotes/origin/master")
     ensure(git("branch", "--show-current") == "master" and not git("status", "--porcelain")
@@ -436,7 +441,7 @@ def merge(root, baseline, s, data, day, once):
            and git("rev-parse", sha + "^{tree}") == git("rev-parse", s["head"] + "^{tree}"))
     git("merge", "--ff-only", sha)
     ensure(baseline() == sha)
-    data["days"][day]["targets"] = targets
+    receipt["targets"] = targets
     data["pending"] = {"day": day, "sha": sha, "refs": refs, "targets": targets}
     save(root, data)
     print(f"review={n} merged={sha} release-verification=pending", flush=True)
@@ -450,7 +455,7 @@ def merge(root, baseline, s, data, day, once):
 
 def feedback(root, data):
     """Observe explicit owner decisions on the exact reviewed revision only."""
-    automatic = {r["key"] for r in data["days"].values()}
+    automatic = {r["key"] for day in data["days"] for r in review.merge_records(data, day)}
     for key, r in list(data["reviews"].items()):
         if r["class"] not in review.CATEGORIES or key in automatic or "human" in r or r.get("closed"):
             continue
@@ -510,7 +515,7 @@ def process(root, baseline, n, data, *, once=None):
     day = gate.today()
     s = review.snapshot(n, baseline())
     if (s["ci"] == "stale" and s["grant"] and s["class"] in scope.TIERS and cfg["mode"] == "live"
-            and day not in data["days"] and s["clear"]):
+            and review.merge_available(data, day, s["number"]) and s["clear"]):
         return refresh(root, baseline, s, data, day)
     if s["ci"] not in ("passed", "failed") or not s["grant"] or data["halt"] or s["class"] in data["frozen"]:
         return

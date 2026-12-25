@@ -121,6 +121,51 @@ class Gates(unittest.TestCase):
                 runner.reserve(root, ledger, "2026-12-26", s)
             self.assertEqual(r.policy(root)["mode"], "off")
 
+    def test_five_serial_merges_preserve_old_receipt_and_survive_restart(self):
+        first = dict(key=r.key(sample()), sha=HEAD, verified=12)
+        data = dict(r.empty(), days={DAY: dict(first)})
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertFalse(r.merge_available(data, DAY, 7))
+            for n in range(8, 12):
+                s = dict(sample(), number=n)
+                self.assertTrue(r.merge_available(data, DAY, n))
+                receipt = runner.reserve(root, data, DAY, s)
+                self.assertEqual(len(r.merge_records(data, DAY)), n - 6)
+                self.assertEqual(data["days"][DAY][0], first)
+                with self.assertRaises(ValueError):
+                    runner.reserve(root, data, DAY, dict(s, number=88))
+                receipt["sha"] = f"{n:040x}"
+                data["pending"] = dict(day=DAY, sha=receipt["sha"], refs={}, targets=[])
+                run = dict(status="completed", head_sha=receipt["sha"], conclusion="success", id=100+n,
+                           head_commit=dict(message=runner.TITLE + f"PR #{n}"))
+                with (patch.object(runner, "api", side_effect=[dict(workflow_runs=[run]),
+                      dict(total_count=0, jobs=[]), dict(sha=receipt["sha"])]),
+                      patch.object(runner, "validate_jobs", return_value=True),
+                      patch.object(runner, "deployments", return_value={})):
+                    self.assertTrue(runner.settle(root, data))
+                data = r.read_json(root / "reviews.json", None)
+                self.assertFalse(data["halt"])
+                self.assertNotIn("pending", data)
+            self.assertEqual([row["verified"] for row in data["days"][DAY]], [12, 108, 109, 110, 111])
+            self.assertFalse(r.merge_available(data, DAY, 12))
+            with self.assertRaises(ValueError):
+                runner.reserve(root, data, DAY, dict(sample(), number=12))
+            self.assertTrue(r.merge_available(data, "2026-12-26", 12))
+            data["reviews"] = {row["key"]: dict(number=7+i, **{"class": "L2"})
+                               for i, row in enumerate(data["days"][DAY])}
+            with patch.object(runner, "api") as api:
+                runner.feedback(root, data)
+                api.assert_not_called()
+
+    def test_incomplete_or_duplicate_day_never_unlocks_another_slot(self):
+        prior = dict(key=r.key(sample()), sha=HEAD, verified=12)
+        for rows in ([prior, prior], [prior, dict(key="9", sha=BASE)], dict(key="9", verified=12)):
+            self.assertFalse(r.merge_available(dict(days={DAY: rows}), DAY, 42))
+        for rows in (None, [], "invalid", [None]):
+            with self.assertRaises(ValueError):
+                r.merge_records(dict(days={DAY: rows}), DAY)
+
     def test_private_comments_and_unresolved_threads_block(self):
         with patch.object(runner, "api", return_value=[{"id":3}]):
             self.assertFalse(runner.clear(sample(), r.empty()))
