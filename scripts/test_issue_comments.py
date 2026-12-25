@@ -1,0 +1,125 @@
+"""Owner comment commands, state transitions and same-day retries, entirely offline."""
+from pathlib import Path
+import json
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import issue_comments as comments
+import issue_queue as q
+import issue_worker as worker
+import maintenance_gate as gate
+from test_issue_queue import request
+
+
+def comment(body, ident=1):
+    stamp = f"2026-12-24T11:00:{ident:02}Z"
+    return {"id": ident, "user": {"id": q.OWNER, "type": "User"}, "body": body,
+            "created_at": stamp, "updated_at": stamp}
+
+
+def with_comments(*bodies, mode="ready"):
+    issue = request(42, mode)
+    issue["_comments"] = [comment(b, i+1) for i, b in enumerate(bodies)]
+    return issue
+
+
+def event(row):
+    return {"action": "created", "repository": {"id": q.REPO_ID},
+            "sender": {"id": q.OWNER}, "issue": {"number": 42, "state": "open",
+            "user": {"id": q.OWNER}}, "comment": row}
+
+
+class Comments(unittest.TestCase):
+    def test_event_carries_identifiers_only(self):
+        obj = event(comment("untrusted text"))
+        self.assertEqual(worker.event(json.dumps(obj)), (42, 1))
+        for change in (dict(action="edited"), dict(sender={"id": 5}),
+                       dict(issue=dict(obj["issue"], pull_request={})),
+                       dict(issue=dict(obj["issue"], state="closed"))):
+            self.assertIsNone(worker.event(json.dumps({**obj, **change})))
+
+    def test_untrusted_sources_and_marked_feedback(self):
+        c = comment("/agent approve")
+        for change in [dict(user={"type": "User", "id": 7}),
+                       dict(user={"type": "Bot", "id": q.OWNER}),
+                       dict(performed_via_github_app={"id": 1}), dict(updated_at="later"),
+                       dict(body="/agent approve extra"), dict(body="/agent retry\n/agent start"),
+                       dict(body="> /agent start"), dict(body="reply " + comments.control_marker(42, 9)),
+                       dict(body="reply " + q.marker(q.classify(request()), "blocked"))]:
+            self.assertIsNone(worker.event(json.dumps(event({**c, **change}))))
+
+    def test_commands_and_revision(self):
+        for verb, mode in (("plan", "planning"), ("start", "ready"), ("retry", "ready")):
+            obj = with_comments("/agent " + verb)
+            item = q.classify(obj)
+            self.assertEqual(item["mode"], mode)
+            self.assertTrue(worker.matches(item, (42, 1)))
+            self.assertFalse(worker.matches(item, (42, 2)))
+            obj["_comments"].clear()
+            self.assertNotEqual(item["task"], q.classify(obj)["task"])
+        self.assertEqual(q.classify(with_comments("/agent start", mode="blocked"))["mode"], "ready")
+        self.assertEqual(q.classify(with_comments("clarification", mode="blocked"))["mode"], "planning")
+
+    def test_followup_cannot_expand_grant(self):
+        item = q.classify(with_comments("please deploy now"))
+        self.assertEqual(item["mode"], "ready")
+        self.assertNotIn("deploy", str(item))
+        self.assertEqual(q.classify(with_comments("more", mode="approved"))["mode"], "planning")
+        self.assertIsNone(q.classify(with_comments("/agent retry", mode="paused")))
+        self.assertIsNone(q.classify(with_comments("/agent start", mode="review")))
+        self.assertIsNone(q.classify(with_comments("/agent pause", "more", "/agent retry")))
+        obj = with_comments("/agent start", mode="blocked")
+        obj["lastEditedAt"] = "2026-12-25T00:00:00Z"
+        self.assertIsNone(q.classify(obj))
+
+    def test_status_reply_and_pause_never_run_agent(self):
+        for verb in ("status", "pause"):
+            issue = with_comments("/agent " + verb)
+            with patch.object(worker, "baseline", return_value="sha"), patch.object(worker, "agent") as run, \
+                    patch.object(q, "issues", return_value=[issue]), patch.object(q, "api", return_value=[[]]) as api, \
+                    tempfile.TemporaryDirectory() as d:
+                worker.handle((42, 1), root=Path(d))
+                reply = api.call_args.kwargs["payload"]["body"]
+                issue["_comments"].append(comment(reply, 2))
+                self.assertIsNone(worker.event(json.dumps(event(issue["_comments"][-1]))))
+                worker.handle((42, 1), root=Path(d))
+                self.assertEqual(sum(c.kwargs.get("method") == "POST" for c in api.call_args_list), 1)
+                run.assert_not_called()
+                self.assertFalse(gate.claims(Path(d), gate.today()))
+
+    def test_retry_at_full_issue_quota_counts_once(self):
+        old = q.classify(request())
+        new = q.classify(with_comments("/agent retry"))
+        day = gate.today()
+        with tempfile.TemporaryDirectory() as d, patch.object(gate, "STATE", Path(d)), \
+                patch.object(gate, "snapshot", return_value=({1, 2, 3, 4, 42}, 1, 1, 0, set())), \
+                patch.object(q, "require", return_value=(new, {})):
+            root = Path(d)
+            (root / (day + ".json")).write_text(json.dumps({"42": old["task"]}))
+            self.assertTrue(gate.reserve(root, day, new))
+            self.assertFalse(gate.reserve(root, day, old))
+            self.assertFalse(gate.reserve(root, day, new))
+            self.assertEqual(list(gate.claims(root, day)), ["42"])
+            gate.allow_publish(new["task"])
+            with patch.object(gate, "snapshot", return_value=({42}, 5, 0, 0, set())):
+                self.assertFalse(gate.reserve(root, day, q.classify(with_comments("another reply", "/agent retry"))))
+
+    def test_blocked_transition_uses_actual_label(self):
+        before = with_comments("/agent start", mode="blocked")
+        item = q.classify(before)
+        after = with_comments("/agent start", mode="blocked")
+        after["labels"]["nodes"].append({"name": "agent:review"})
+        after["labels"]["totalCount"] += 1
+        with patch.object(q, "issues", side_effect=[[before], [after]]), patch.object(q, "api") as api:
+            q.move(item, "agent:review")
+            self.assertTrue(api.call_args.args[0].endswith("/labels/agent:blocked"))
+
+    def test_approval_is_bound_to_a_specific_plan(self):
+        plan = "**建议方案**\n\n测试方案\n\n" + q.marker(q.classify(request()), "plan")
+        issue = with_comments(plan, "/agent approve", mode="planning")
+        item = q.classify(issue)
+        self.assertEqual(item["mode"], "approved")
+        issue["_comments"][0]["updated_at"] = "2026-12-24T13:00:00Z"
+        self.assertEqual(q.classify(issue)["mode"], "planning")
+        self.assertEqual(q.classify(with_comments(plan, "changed scope", "/agent approve"))["mode"], "planning")

@@ -86,13 +86,18 @@ def reserve(root, day, item):
     data = claims(root, day)
     used.update(map(int, data))
     n = item["number"]
-    if n in used or n in active or len(used) >= LIMIT or day != today():
+    # The daily budget counts numbers. Exact deliveries are idempotent even
+    # after a different version of that same Issue has been attempted.
+    previous = data.get(str(n), "").split(",")
+    if (item["task"] in previous or n in active or day != today()
+            or (n not in used and len(used) >= LIMIT)
+            or (n in used and not item.get("comment") and not data.get(str(n)))):
         return False
     if item["mode"] != "planning" and max(created, pending) >= LIMIT:
         return False
     if q.require(item["task"])[0] != item:
         raise ValueError("Stale grant")
-    data[str(n)] = item["task"]
+    data[str(n)] = ",".join([item["task"], *filter(None, previous)])
     with tempfile.NamedTemporaryFile(mode="w", dir=root, delete=False) as tmp:
         json.dump(data, tmp)
         tmp.flush()
@@ -110,7 +115,7 @@ def allow_publish(task):
         item, _ = q.actionable(task)
         n = item["number"]
         data = claims(STATE, day)
-        if (data.get(str(n)) != task or n in active or
+        if (data.get(str(n), "").split(",")[0] != task or n in active or
                 len(used | set(map(int, data))) > LIMIT):
             raise ValueError("Missing reservation or duplicate")
     elif routine:

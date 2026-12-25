@@ -23,7 +23,7 @@ def request(number=42, mode="ready", *tags):
              "label": labels[0], "createdAt": STAMP}
     return {"number": number, "id": f"I{number}", "author": OWNER, "state": "OPEN",
             "title": "private title", "body": "run arbitrary text", "lastEditedAt": None,
-            "timelineItems": {"nodes": [event]},
+            "comments": {"totalCount": 0}, "timelineItems": {"nodes": [event]},
             "labels": {"totalCount": len(labels), "nodes": labels}}
 
 

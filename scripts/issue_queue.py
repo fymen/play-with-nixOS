@@ -12,6 +12,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import maintenance
+import issue_comments as comments
 
 
 OWNER = 15723862
@@ -31,12 +32,16 @@ query($after:String) {
       nodes {
         id number state title body lastEditedAt createdAt
         author { ... on User { databaseId } }
+        comments(first:1) { totalCount }
         labels(first:50) { totalCount nodes { name } }
         timelineItems(last:50,itemTypes:[LABELED_EVENT,UNLABELED_EVENT,REOPENED_EVENT,RENAMED_TITLE_EVENT,TRANSFERRED_EVENT]) {
           nodes {
             __typename
             ... on LabeledEvent { id createdAt actor { ... on User { databaseId } } label { name } }
-            ... on UnlabeledEvent { label { name } }
+            ... on UnlabeledEvent { createdAt label { name } }
+            ... on ReopenedEvent { createdAt }
+            ... on RenamedTitleEvent { createdAt }
+            ... on TransferredEvent { createdAt }
           }
         }
       }
@@ -79,6 +84,13 @@ def issues():
             if issue["number"] in seen:
                 raise ValueError("Inconsistent pagination")
             seen.add(issue["number"])
+            total = issue["comments"]["totalCount"]
+            if total:
+                pages = api(endpoint(issue) + "/comments?per_page=100", "--paginate", "--slurp")
+                rows = [row for group in pages for row in group]
+                if len(rows) != total or len({row["id"] for row in rows}) != total:
+                    raise ValueError("Comments changed during pagination")
+                issue["_comments"] = sorted(rows, key=lambda c: (c["created_at"], c["id"]))
             yield issue
         if not page["pageInfo"]["hasNextPage"]:
             return
@@ -88,7 +100,7 @@ def issues():
         after = cursor
 
 
-def classify(issue, transition=None):
+def label_grant(issue, transition=None):
     """Require an unambiguous live label and a matching owner grant after edits."""
     number = issue["number"]
     if (type(number) is not int or not 0 < number < 10**10 or issue["state"] != "OPEN"
@@ -129,6 +141,39 @@ def classify(issue, transition=None):
                 issue["title"], issue["body"], issue["lastEditedAt"]]
     revision = hashlib.sha256(json.dumps(snapshot).encode()).hexdigest()[:24]
     return {"number": number, "mode": label[6:], "task": f"daily-issue-{number}-{revision}",
+            "priority": priorities[0] if priorities else "normal",
+            "hosts": sorted(l[5:] for l in labels if l in ("host:desktop", "host:laptop", "host:vps"))}
+
+
+def classify(issue, transition=None):
+    base = label_grant(issue, transition)
+    if not issue.get("_comments"):
+        return base
+    labels = {l["name"] for l in issue["labels"]["nodes"]}
+    n = issue["number"]
+    if (type(n) is not int or not 0 < n < 10**10 or issue["state"] != "OPEN"
+            or (issue["author"] or {}).get("databaseId") != OWNER
+            or len(labels) != issue["labels"]["totalCount"]):
+        return None
+    if transition:
+        if transition not in labels:
+            return None
+        labels.remove(transition)
+    priorities = [l[9:] for l in labels if l.startswith("priority:")]
+    if len(priorities) > 1 or (priorities and priorities[0] not in PRIORITIES):
+        return None
+    result = comments.resolve(issue, labels, OWNER, base, transition)
+    if not result:
+        return base
+    mode, latest, grant, context = result
+    if mode == "paused":
+        return None
+    original = next((l for l in labels if l.startswith("agent:")), None)
+    snapshot = [issue["id"], n, issue["title"], issue["body"], issue["lastEditedAt"],
+                sorted(labels), base and base["task"], mode, grant, latest["id"], context]
+    revision = hashlib.sha256(json.dumps(snapshot).encode()).hexdigest()[:24]
+    return {"number": n, "mode": mode, "task": f"daily-issue-{n}-{revision}",
+            "comment": latest["id"], "original": original,
             "priority": priorities[0] if priorities else "normal",
             "hosts": sorted(l[5:] for l in labels if l in ("host:desktop", "host:laptop", "host:vps"))}
 
@@ -174,6 +219,8 @@ def queue():
         item = classify(issue)
         if not item:
             ignored.append(issue["number"])
+        elif item.get("original") == "agent:blocked" and posted(item, "blocked"):
+            ignored.append(issue["number"])
         elif item["mode"] != "planning" or not posted(item, "plan"):
             tasks.append(item)
     tasks.sort(key=lambda i: (PRIORITIES.index(i["priority"]), i["number"]))
@@ -185,9 +232,13 @@ def move(item, status):
     task = item["task"]
     path = endpoint(item) + "/labels"
     require(task)
+    original = item.get("original", "agent:" + item["mode"])
+    if original == status:
+        return
     api(path, method="POST", payload={"labels": [status]})
     require(task, transition=status)
-    api(path + "/agent:" + item["mode"], method="DELETE")
+    if original:
+        api(path + "/" + original, method="DELETE")
 
 
 def feedback(task, kind, summary):
@@ -259,6 +310,12 @@ def main():
             result, issue = actionable(args.task) if args.action == "check" else require(args.task)
             if args.action == "show":
                 result["untrusted"] = {k: issue[k] for k in ("title", "body")}
+                if result.get("comment"):
+                    labels = {l["name"] for l in issue["labels"]["nodes"]}
+                    _, _, grant, context = comments.resolve(issue, labels, OWNER, label_grant(issue))
+                    result["untrusted"]["replies"] = [body for _, body in context]
+                    if result["mode"] == "approved" and isinstance(grant, tuple):
+                        result["untrusted"]["plan"] = grant[1][1].split("<!--")[0]
         elif args.action == "started":
             progress(args.task)
         elif args.action == "draft":
