@@ -6,6 +6,11 @@ import subprocess
 import sys
 
 
+if __name__ == "__main__":
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import github_roles as roles
+
 TITLE = "[agent-reviewed] "
 PREFIX = "Agent-Targets: "
 PUBLISH = {"104-vps", "oracle-vps", "racknerd-vps"}
@@ -66,7 +71,7 @@ def git(*args):
 
 
 def main(before):
-    require(os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_ACTOR_ID"] == "15723862"
+    require(os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_ACTOR_ID"] == str(roles.ROLES["maintainer"][1])
             and os.environ["GITHUB_REPOSITORY"] == "fymen/play-with-nixOS"
             and os.environ["GITHUB_REF"] == "refs/heads/master"
             and git("rev-parse", "HEAD") == os.environ["GITHUB_SHA"])
@@ -123,7 +128,7 @@ def decision(rows, name):
     if not found:
         return None
     record, = found
-    require(record["creator"]["id"] == 15723862 and record["state"] == "success"
+    require(roles.bot(record["creator"], "maintainer") and record["state"] == "success"
             and record["description"] in {"proceed", "recover"})
     return record["description"]
 
@@ -154,7 +159,7 @@ def waves():
     context(run, 0)
     parents = git("log", "-1", "--format=%P").split()
     env = os.environ
-    require(env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_ACTOR_ID"] == "15723862"
+    require(env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_ACTOR_ID"] == str(roles.ROLES["maintainer"][1])
             and env["GITHUB_REPOSITORY"] == "fymen/play-with-nixOS" and env["GITHUB_REF"] == "refs/heads/master"
             and SHA.fullmatch(sha) and git("rev-parse", "HEAD") == sha and len(parents) == 2
             and git("rev-parse", "HEAD^{tree}") == git("rev-parse", "HEAD^2^{tree}"))

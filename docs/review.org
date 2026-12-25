@@ -20,10 +20,20 @@
 
 * 独立审查
 
-- =pull_request= 与 PR 的 =workflow_run= 完成事件只传编号。每天随 daily 补扫。共用 worker.lock。仅处理本人同仓库、目标为 master 的自动 Issue PR，重新核对原任务版本、交付回执和 =status:review= 。暂停、撤销、需求变化或缺少交付记录时不写入。
+- =pull_request= 与 PR 的 =workflow_run= 完成事件只传编号。每天随 daily 补扫。共用 worker.lock。仅处理 Developer App 创建的同仓库、目标为 master 的自动 Issue PR，重新核对原任务版本、交付回执和 =status:review= 。暂停、撤销、需求变化或缺少交付记录时不写入。
 - 以 PR 编号、master、head 和 CI 运行绑定审查。只信任指定 CI 工作流与 GitHub Actions 的 checks，检查缺失、更新到旧基线或还有未完成作业时等待。原生自动合并、额外标签、待审人员及人工讨论都保留给人处理。
 - 普通文字及准入代码使用独立临时只读会话，输入限需求与变动行，关闭 shell、应用、插件与搜索。审查结果限定为风险、结论、理由和行号。需要修复时可另给一行替换内容，仅在本地使用。公开评论不含原始模型输出、正文、命令、日志或凭证。高权限变更交人工，禁止执行 PR 中的代码来进行审查。
-- 开发与控制器仍共用同一 GitHub 账号，隔离依赖已安装程序、受限模型接口和本机权限。审查评论不计作 GitHub 独立账号批准。
+- 按 [[file:decisions/0014-agent-identities.org][ADR 0014]]，Reviewer App 写入 =agent-review=，Maintainer 发送脱敏回执。检查绑定当前基线与候选提交。主线保留原 checks，额外要求 Reviewer App 来源。评论、同名状态或其他 App 的结果不能代替检查。
+
+* 手动处理 PR
+
+本人确认同仓库本人或 Developer 发起的 PR 后，亲自在该 PR 下发一条未编辑的评论。下方两个占位符分别替换为 PR head 与 master 的完整 40 位提交号。自动化不得代发。
+
+#+begin_example
+/agent approve-l5 HEAD_SHA BASE_SHA
+#+end_example
+
+CI 通过后，运行器回读评论作者、内容、时间、基线与候选，再由 Reviewer 写入单独的 owner 检查。该检查仅允许继续人工处理，不能用于自动合并、自动发布或扩展长期权限。提交变化需要本人重新确认。缺少事件时每日任务补查，也可人工核对已安装服务和原评论。禁止移除检查来排障。另行决定合并方式和是否发布。
 
 * 证据与修复
 

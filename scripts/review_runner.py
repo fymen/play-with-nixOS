@@ -10,6 +10,7 @@ import time
 
 import ci_checks
 import issue_queue as q
+import github_roles as roles
 import maintenance_gate as gate
 import pr_review as review
 import review_code as code
@@ -258,7 +259,7 @@ def clear(s, data):
     n = s["number"]
     comments = api(f"issues/{n}/comments?per_page=100")
     known = {r.get("comment") for r in data["reviews"].values() if r["number"] == n}
-    return (len(comments) < 100 and all(c["id"] in known and c["user"]["id"] == q.OWNER
+    return (len(comments) < 100 and all(c["id"] in known and roles.coordinator(c["user"])
             and c["created_at"] == c["updated_at"] and MARKER.search(c["body"]) for c in comments)
             and not api(f"pulls/{n}/reviews") and not api(f"pulls/{n}/comments"))
 
@@ -323,7 +324,7 @@ def repair(root, baseline, s, report, data, day, replacement=""):
     save(root, data)
     path.write_text("".join(lines))
     local("diff", "--check")
-    local("commit", "-m", "fix: address scoped review feedback", "--", file)
+    local(*roles.author_args(), "commit", "-m", "fix: address scoped review feedback", "--", file)
     new = local("rev-parse", "HEAD")
     ensure(local("rev-parse", "HEAD^") == s["head"] and not local("status", "--porcelain")
            and local("diff", "--name-only", s["head"], new) == file)
@@ -337,7 +338,10 @@ def repair(root, baseline, s, report, data, day, replacement=""):
     else:
         ensure(hosts(s["base"]) == hosts(new))
     recheck(root, baseline, s, day, data)
-    local("push", "origin", new + ":refs/heads/" + s["branch"])
+    if roles.active():
+        roles.push(wt, s["branch"], s["head"], new, s["base"])
+    else:
+        local("push", "origin", new + ":refs/heads/" + s["branch"])
 
 
 def deployments():
@@ -434,6 +438,8 @@ def merge(root, baseline, s, data, day, once):
     latest = api(f"pulls/{n}")
     ensure(latest["mergeable_state"] == "clean" and latest["base"]["sha"] == s["base"]
            and latest["head"]["sha"] == s["head"] and not latest["draft"])
+    if roles.active():
+        roles.require_pass(s)
     outcome = metrics.outcome_seed(root, s, datetime.now(gate.ZONE).isoformat())
     receipt = reserve(root, data, day, s)
     cfg = active(root)
@@ -449,7 +455,7 @@ def merge(root, baseline, s, data, day, once):
     if outcome:
         receipt["outcome"] = outcome
     save(root, data)
-    git("fetch", "--no-tags", "origin", "refs/heads/master:refs/remotes/origin/master")
+    git("fetch", "--no-tags", "https://github.com/" + q.REPO + ".git", "refs/heads/master:refs/remotes/origin/master")
     ensure(git("branch", "--show-current") == "master" and not git("status", "--porcelain")
            and git("rev-parse", "HEAD") == s["base"] and git("rev-parse", "origin/master") == sha
            and git("log", "-1", "--format=%b", sha) == message
@@ -480,7 +486,7 @@ def feedback(root, data):
         if pr["state"] != "closed":
             continue
         r["closed"] = True
-        if key.split("-")[2] == pr["head"]["sha"] and pr["user"]["id"] == q.OWNER:
+        if key.split("-")[2] == pr["head"]["sha"] and roles.author(pr["user"]):
             if pr["merged"] and pr["merged_by"]["id"] == q.OWNER and not pr["auto_merge"]:
                 r["human"] = "merge"
             elif not pr["merged"]:
@@ -512,7 +518,7 @@ def refresh(root, baseline, s, data, day):
     recheck(root, baseline, s, day, data)
     tree = local("merge-tree", "--write-tree", head, base)
     ensure(review.SHA.fullmatch(tree))
-    commit = local("commit-tree", tree, "-p", head, "-p", base, "-m", "chore: refresh reviewed baseline")
+    commit = local(*roles.author_args(), "commit-tree", tree, "-p", head, "-p", base, "-m", "chore: refresh reviewed baseline")
     autonomy.check(dict(s, head=commit))
     autonomy.evidence(dict(s, head=commit), hosts)
     recheck(root, baseline, s, day, data)
@@ -524,7 +530,10 @@ def refresh(root, baseline, s, data, day):
     scanner = command("nix", "eval", "--offline", "--no-update-lock-file", "--raw", ".#gitleaks.outPath")
     ensure(ci_checks.scan(base, root=wt, executable=scanner + "/bin/gitleaks") == 0)
     recheck(root, baseline, s, day, data)
-    local("push", "origin", commit + ":refs/heads/" + s["branch"])
+    if roles.active():
+        roles.push(wt, s["branch"], head, commit, base)
+    else:
+        local("push", "origin", commit + ":refs/heads/" + s["branch"])
 
 
 def process(root, baseline, n, data, *, once=None):
@@ -551,13 +560,20 @@ def process(root, baseline, n, data, *, once=None):
     print(f"review={n} verdict={report['verdict']}", flush=True)
     if cfg["mode"] == "shadow":
         return
+    if roles.active() and "check" not in report:
+        ensure(active(root) == cfg and review.snapshot(n, baseline()) == s and clear(s, data))
+        ensure(not report.get("checking"))
+        report["checking"] = True
+        save(root, data)
+        report["check"] = roles.check_run(s, report)
+        save(root, data)
     if "comment" not in report:
         ensure(active(root) == cfg and review.snapshot(n, baseline()) == s and clear(s, data))
         ensure(not report.get("posting"))
         report["posting"] = True
         save(root, data)
         comment = api(f"issues/{n}/comments", method="POST", payload={"body": body(s, report)})
-        ensure(comment["user"]["id"] == q.OWNER and comment["body"] == body(s, report))
+        ensure(roles.coordinator(comment["user"]) and comment["body"] == body(s, report))
         report["comment"] = comment["id"]
         save(root, data)
     if report["verdict"] == "CHANGES_REQUESTED" and s["class"] in DOCS | scope.TIERS:
@@ -584,7 +600,29 @@ def installed(root):
     ensure(root == gate.STATE and Path(__file__).resolve() == runtime / "scripts/review_runner.py")
     for file in [*Path(runtime / "scripts").glob("*.py"), runtime / "inventory/hosts.json"]:
         ensure(file.is_file() and not file.is_symlink() and matched(runtime, file.relative_to(runtime)))
-    ensure(q.api("user")["id"] == q.OWNER)
+    ensure(roles.active())
+    roles.verify()
+
+
+def owner_check(root, baseline, n):
+    """An explicit decision can unblock a manual PR, never an automatic merge."""
+    import github_broker
+    if not roles.active() or active(root)["mode"] != "live":
+        return
+    installed(root)
+    pr = api(f"pulls/{n}")
+    head, base = pr["head"]["sha"], pr["base"]["sha"]
+    ensure(pr["state"] == "open" and pr["base"]["ref"] == "master" and base == baseline()
+           and pr["head"]["repo"]["id"] == pr["base"]["repo"]["id"] == q.REPO_ID
+           and (roles.human(pr["user"]) or roles.bot(pr["user"], "developer")))
+    if not github_broker.consent(api(f"issues/{n}/comments?per_page=100"), head, base):
+        return
+    ensure(review.workflow(n,head,base,pr["head"]["ref"])[1] == "passed")
+    existing = api(f"commits/{head}/check-runs?check_name={roles.CHECK}&per_page=100")
+    ensure(existing["total_count"] == len(existing["check_runs"]) < 100)
+    if not any(roles.passed(row,n,base,head,"owner") for row in existing["check_runs"]):
+        ensure(baseline() == base)
+        roles.check_run(dict(number=n,head=head,base=base), dict(verdict="PASS",reason="clear"), "owner")
 
 
 def run(root, baseline, n=None):
@@ -597,10 +635,21 @@ def run(root, baseline, n=None):
         settle(root, data)
     ensure(not data["halt"])
     if n:
+        if roles.active():
+            pr = api(f"pulls/{n}")
+            if not review.identity(pr,n) or not gate.ISSUE.fullmatch(pr["head"]["ref"]):
+                return owner_check(root, baseline, n)
         return process(root, baseline, n, data)
     feedback(root, data)
     opened = gate.pages("pulls?state=open&base=master")
     for pr in opened:
+        if roles.active() and not data["halt"] and not gate.ISSUE.fullmatch(pr["head"]["ref"]):
+            if roles.human(pr["user"]) or roles.bot(pr["user"], "developer"):
+                try:
+                    owner_check(root, baseline, pr["number"])
+                except Exception:
+                    print("manual review pending", flush=True)
+            continue
         if not data["halt"] and review.identity(pr, pr["number"]) and gate.ISSUE.fullmatch(pr["head"]["ref"]):
             try:
                 process(root, baseline, pr["number"], data)

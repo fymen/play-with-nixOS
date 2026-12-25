@@ -3,6 +3,7 @@ from datetime import datetime
 import re
 
 import issue_lifecycle as life
+import github_roles as roles
 
 COMMANDS = {"plan": "planning", "start": "ready", "approve": "approved"}
 CONTROL = {"pause", "status", "cancel"}
@@ -38,6 +39,9 @@ def resolve(issue, labels, owner, base):
     cutoff = stamp(issue["lastEditedAt"]) if issue["lastEditedAt"] else None
     for e in reversed(issue["timelineItems"]["nodes"]):
         if e["__typename"] in ("LabeledEvent", "UnlabeledEvent"):
+            if roles.issue_bot(e.get("actor")):
+                # An App projection records a command but cannot itself authorize it.
+                continue
             label = e["label"]["name"]
             if not label.startswith(("task:", "auth:", "control:", "host:", "agent:")):
                 continue
@@ -55,13 +59,15 @@ def resolve(issue, labels, owner, base):
             continue
         # Progress labels rotate. Only a marked reply records that a particular
         # attempt was blocked, even after the next attempt moves to working.
-        if ((c.get("user") or {}).get("id") == owner
+        if (roles.feedback(c.get("user"))
                 and re.search(r"<!-- daily-issue-%d-[0-9a-f]{24} blocked -->$" % issue["number"], c["body"])):
             blocked, plan = True, None
             continue
         # Bind approval to the last unedited plan from this Issue version.
-        if ((c.get("user") or {}).get("id") == owner and c["user"].get("type") == "User"
-                and not c.get("performed_via_github_app") and c["created_at"] == c.get("updated_at")
+        if (((roles.human(c.get("user")) and c["user"].get("type") == "User"
+                  and not c.get("performed_via_github_app")) or
+                 (roles.active() and roles.bot(c.get("user"), "maintainer")))
+                and c["created_at"] == c.get("updated_at")
                 and c["body"].startswith("**建议方案**")
                 and re.search(r"<!-- daily-issue-%d-[0-9a-f]{24} plan -->$" % issue["number"], c["body"])):
             plan = (c["id"], c["body"])

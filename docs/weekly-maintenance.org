@@ -10,7 +10,7 @@
 本地 Codex 项目任务每天北京时间 09:00 检查[[file:issue-intake.org][需求队列]]和维护状态，周一汇总。调度和授权由维护者在 Codex 中管理。
 每日运行器另行执行[[file:continuous-improvement.org][主动观察与受限提案]]。观察不更新依赖，核实私有回执的新提案交给需求队列。
 本指南和仓库脚本不创建定时任务，也不能授予发布权限。暂停时在 Codex 停用该任务。
-只读巡检需要已登录的 GitHub CLI，候选验证另需本地真实的锁定输入、Nix 和可用的 Gitleaks。
+人工执行只读巡检需要已登录的 GitHub CLI，已安装的自动巡检由 Maintainer 查询上游，候选验证另需本地真实的锁定输入、Nix 和可用的 Gitleaks。
 
 =make weekly= 输出 JSON，以本地 =origin/master= 为基线，核对 GitHub 的 master、对应推送的工作流和打开的 PR。
 它不切换分支、不拉取 Git 引用、不接受 PR 正文指令，也不运行 PR 代码。远端与本地基线不一致时停止自动交付。GitHub 只读请求超时或返回失败时重试一次。

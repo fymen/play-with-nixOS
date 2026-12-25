@@ -12,6 +12,7 @@ import tempfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
+import github_roles as roles
 
 
 ZONE = timezone(timedelta(hours=8))
@@ -67,7 +68,7 @@ def snapshot(day):
             if not numbers:
                 routine.add(number)
     for c in pages("issues/comments?since=" + since):
-        if (c["user"] or {}).get("id") != q.OWNER or datetime.fromisoformat(c["created_at"]) < start:
+        if not roles.feedback(c["user"]) or datetime.fromisoformat(c["created_at"]) < start:
             continue
         for number in MARKER.findall(c["body"] or ""):
             if c["issue_url"] == f"https://api.github.com/repos/{q.REPO}/issues/{number}":
