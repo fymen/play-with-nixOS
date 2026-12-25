@@ -18,6 +18,12 @@ LOCAL_DIRS = (
     "docs/", "skills/", "hosts/desktop/", "hosts/laptop/", "checks/",
     "config/emacs/", "config/honk/", "config/themes/", "config/wallpapers/", "config/wlogout/",
 )
+# Only the offline test derivation copies these tools. Keep them separate
+# from LOCAL_FILES, which maintenance.affected also uses for desktop inputs.
+MAINTENANCE_FILES = {
+    "scripts/evolution.py", "scripts/evolution_signals.py", "scripts/issue_comments.py",
+    "scripts/issue_queue.py", "scripts/issue_worker.py", "scripts/maintenance_gate.py",
+}
 LOCAL_FILES = {
     "AGENTS.md", "Readme.org", "agents.org", "scripts/ci_checks.py",
     "scripts/delivery.py", ".github/pull_request_template.md", "scripts/rollout.py", "scripts/rollout-worker.sh",
@@ -35,7 +41,7 @@ LOCAL_FILES = {
 def affects(path, host):
     if path in COMIN_FILES:
         return SYSTEMS[host]["useComin"]
-    if path in LOCAL_FILES or path.startswith(LOCAL_DIRS):
+    if path in MAINTENANCE_FILES or path in LOCAL_FILES or path.startswith(LOCAL_DIRS):
         return False
     if path.startswith("scripts/test_") and path.endswith(".py"):
         return False
