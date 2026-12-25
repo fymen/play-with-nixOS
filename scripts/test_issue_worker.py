@@ -24,6 +24,106 @@ class Webhook(unittest.TestCase):
             self.assertIsNone(worker.event(json.dumps({**data, **change})))
         self.assertIsNone(worker.event(b"not-json"))
 
+    def test_invalid_event_and_daily_reconcile_share_verified_feedback(self):
+        from test_issue_comments import comment, event
+        roles = worker.roles
+        bot = dict(type="Bot", login=roles.login("maintainer"), id=roles.ROLES["maintainer"][1])
+        for body, reason in (("/agent unknown 私人说明", "invalid"),
+                             ("/agent retry 私人说明\n/agent start", "conflict")):
+            for daily_first in (False, True):
+                with self.subTest(reason=reason, daily_first=daily_first), tempfile.TemporaryDirectory() as d:
+                    root = Path(d)
+                    live = request(36, "approved")
+                    rows = live["_comments"] = [comment(body)]
+                    data = event(rows[0])
+                    data["issue"].update(number=36, labels=live["labels"]["nodes"])
+                    writes = []
+                    def remote(role, op, **fields):
+                        self.assertEqual((role, op), ("maintainer", "api"))
+                        self.assertEqual(fields["path"], q.endpoint(live) + "/comments")
+                        self.assertEqual(fields["method"], "POST")
+                        message = fields["payload"]["body"]
+                        writes.append(message)
+                        rows.append(dict(comment(message, len(rows) + 1), user=bot))
+                    with (patch.object(roles, "active", return_value=True),
+                          patch.object(roles, "call", side_effect=remote),
+                          patch.object(worker, "baseline", return_value="base"),
+                          patch.object(q, "issues", return_value=[live]),
+                          patch.object(gate, "snapshot", return_value=(set(), 0, 0, 0, set())),
+                          patch.object(gate, "reserve") as reserve, patch.object(worker, "agent") as run):
+                        trigger = worker.event(json.dumps(data))
+                        self.assertEqual(trigger, (36, ("notice", 1)))
+                        if daily_first:
+                            worker.handle(root=root)
+                        worker.handle(trigger, root=root)
+                        worker.handle(trigger, root=root)
+                        worker.handle(root=root)
+                        marker = worker.comments.control_marker(36, 1)
+                        self.assertEqual(writes, [q.reply_body(worker.comments.DIAGNOSTICS[reason], marker)])
+                        self.assertNotIn("私人说明", writes[0])
+                        self.assertIsNone(worker.event(json.dumps(dict(data, comment=rows[-1]))))
+                        reserve.assert_not_called()
+                        self.assertFalse(gate.claims(root, gate.today()))
+                        self.assertEqual(run.call_count, 2 if daily_first else 1)
+                        self.assertTrue(all("不处理 Issue" in call.args[1] for call in run.call_args_list))
+
+    def test_diagnostic_rechecks_owner_and_cannot_become_a_command(self):
+        from test_issue_comments import comment, event
+        roles = worker.roles
+        row = comment("/agent unknown")
+        data = event(row)
+        live = request(42, "ready", "priority:high")
+        with (tempfile.TemporaryDirectory() as d, patch.object(roles, "active", return_value=True),
+              patch.object(worker, "baseline", return_value="base"), patch.object(q, "issues", return_value=[live]),
+              patch.object(q, "api") as api, patch.object(gate, "reserve") as reserve,
+              patch.object(worker, "agent") as run):
+            trigger = worker.event(json.dumps(data))
+            self.assertEqual(trigger, (42, ("notice", 1)))
+            for role in roles.ROLES:
+                bot = dict(type="Bot", login=roles.login(role), id=roles.ROLES[role][1])
+                self.assertIsNone(worker.event(json.dumps(dict(data, comment=dict(row, user=bot)))))
+            for change in (dict(user={"type": "User", "id": 7}), dict(updated_at="later"),
+                           dict(performed_via_github_app={"id": 1}), dict(id=2),
+                           dict(body="/agent start"), dict(body="/agent pause")):
+                live["_comments"] = [dict(row, **change)]
+                worker.handle(trigger, root=Path(d))
+            live["_comments"] = [row]
+            for change in (dict(author=None), dict(state="CLOSED")):
+                with patch.dict(live, change):
+                    worker.handle(trigger, root=Path(d))
+            api.assert_not_called()
+            reserve.assert_not_called()
+            run.assert_not_called()
+
+    def test_annotated_retry_reuses_daily_slot_and_lock(self):
+        from test_issue_comments import comment, event
+        live = request(36, "ready", "priority:high")
+        old = q.classify(live)
+        row = comment("/agent retry\n保留原有失败门禁。")
+        live["_comments"] = [row]
+        data = event(row)
+        data["issue"]["number"] = 36
+        trigger = worker.event(json.dumps(data))
+        self.assertEqual(trigger, (36, 1))
+        current = q.classify(live)
+        self.assertNotEqual(old["task"], current["task"])
+        with (tempfile.TemporaryDirectory() as d, patch.object(worker, "baseline", return_value="base"),
+              patch.object(q, "issues", return_value=[live]), patch.object(q, "move") as move,
+              patch.object(gate, "snapshot", return_value=(set(range(1, 10)) | {36}, 0, 0, 0, set())),
+              patch.object(worker, "agent") as run):
+            root = Path(d)
+            day = gate.today()
+            (root / (day + ".json")).write_text(json.dumps({"36": old["task"]}))
+            worker.handle(trigger, root=root)
+            worker.handle(trigger, root=root)
+            worker.handle(root=root)
+            move.assert_called_once_with(current, "working")
+            self.assertEqual(run.call_count, 2)
+            self.assertIn(current["task"], run.call_args_list[0].args[1])
+            self.assertIn("不处理 Issue", run.call_args_list[1].args[1])
+            self.assertEqual(set(gate.claims(root, day)), {"36"})
+            self.assertEqual(set(gate.claims(root, day)["36"].split(",")), {old["task"], current["task"]})
+
     def test_pause_removal_needs_a_new_grant(self):
         issue = request(7, "approved")
         task = q.classify(issue)["task"]
