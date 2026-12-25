@@ -7,6 +7,8 @@
 
 由仓库所有者设置处理意图或使用评论指令。普通 Issue 不自动开工。表单不预选授权。
 
+=source:agent= 和 =evolution:*= 仅标记[[file:continuous-improvement.org][主动提案]]。接受提案时本人另加意图或发送指令。新建时不授予开发权限。
+
 | 维度 | 标签 | 规则 |
 |------+------|------|
 | 意图 | =task:plan= 或 =task:implement= | 只选一个，分别表示仅规划和低风险实施 |

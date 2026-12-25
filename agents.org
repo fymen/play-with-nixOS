@@ -17,6 +17,7 @@
 | 如何提交需求、排队和查看处理状态 | [[file:docs/issue-intake.org][GitHub Issues 需求管理]] |
 | 如何接收 Issue 事件和共用额度 | [[file:docs/issue-webhook.org][Webhook 与每日任务]] |
 | 如何巡检 CI、PR 和依赖，哪些补丁可以交付 | [[file:docs/weekly-maintenance.org][每周巡检与补丁交付]] |
+| 如何主动发现改进机会、发布提案和记录本地经验 | [[file:docs/continuous-improvement.org][持续改进]] |
 | 如何只检查 Honk 规则、核对隐私并交付草稿 | [[file:docs/honk-snapshots.org][Honk 每日快照]] |
 | 凭证、权限和对外操作 | [[file:docs/security.org][安全边界]] |
 | 本机健康报告与分阶段预检 | [[file:docs/testing.org][只读检查]] 与 [[file:docs/deployment.org][试运行]] |
@@ -45,5 +46,6 @@
 - [[file:docs/decisions/0006-comin-deployment.org][0006 Comin 自动部署、缓存发布与部署后验收]]
 - [[file:docs/decisions/0007-ci-private-inputs.org][0007 公开 CI 与私有输入的安全隔离]]
 - [[file:docs/decisions/0008-issue-lifecycle.org][0008 分离 Issue 意图、授权和处理状态]]
+- [[file:docs/decisions/0009-agent-continuous-improvement.org][0009 Agent 主动观察与提案边界]]
 
 新增决策应说明背景、取舍、约束与验证方法。改变既有决策时保留历史并链接到替代记录。

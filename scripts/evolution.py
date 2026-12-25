@@ -1,0 +1,292 @@
+"""Daily observations, private experience summaries and constrained public proposals."""
+from collections import Counter
+from datetime import datetime, timedelta
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+import evolution_signals as signals
+import issue_queue as q
+import maintenance_gate as gate
+
+WEEK_LIMIT = 3
+COOLDOWN = timedelta(days=90)
+MARKER = re.compile(r"<!-- evolution-v1:([a-z-]+):([0-9a-f]{20}) -->")
+TITLES = {
+    "vps-cache": "减少仅修改维护工具或文档时触发的 VPS 缓存任务",
+    "hyprland": "评估 Hyprland 稳定版对现有桌面工作流的改进",
+    "test-overlap": "核对重复测试的场景覆盖与执行成本",
+    "package-use": "复核缺少直接引用的本地软件包",
+    "host-history": "复核长期没有目录改动的主机是否仍需维护",
+}
+# Broad matches defer to human review. Text from the API never enters a proposal.
+RELATED = {
+    "vps-cache": r"vps_plan|vps.{0,20}(?:构建|缓存|build|cache)|(?:构建|缓存).{0,20}vps",
+    "hyprland": r"hyprland",
+    "test-overlap": r"重复测试|测试去重|duplicate test",
+    "package-use": r"未引用|缺少直接引用|unused package",
+    "host-history": r"闲置主机|主机归档|旧主机|inactive host",
+}
+
+
+def proposal(key, category, evidence, benefit, plan, risk, acceptance):
+    signature = hashlib.sha256(evidence.encode()).hexdigest()[:20]
+    return {
+        "title": "[改进提案] " + TITLES[key],
+        "labels": ["source:agent", "evolution:" + category],
+        "body": (f"## 观察依据\n\n{evidence}\n\n## 预期收益\n\n{benefit}\n\n"
+                 f"## 建议范围\n\n{plan}\n\n## 成本与风险\n\n{risk}\n\n"
+                 f"## 验收与恢复\n\n{acceptance}\n\n"
+                 "由维护 Agent 提议，尚未授权开发。请维护者决定是否采纳。\n\n"
+                 f"<!-- evolution-v1:{key}:{signature} -->"),
+    }
+
+
+def candidates(report):
+    """Only reviewed prose, bounded integers, versions and known upstream topics are public."""
+    workflow = report["workflow"] or {}
+    if not workflow.get("passed"):
+        return
+    if (workflow.get("maintenanceOnly") and workflow["caches"] >= 2 and workflow["selected"] >= 2
+            and all(type(workflow[k]) is int and 0 < workflow[k] < 10**14
+                    for k in ("run", "caches", "selected", "seconds"))):
+        run = workflow["run"]
+        yield proposal("vps-cache", "performance",
+                       f"[主分支工作流](https://github.com/{q.REPO}/actions/runs/{run}) 的首父差异仅含维护工具、"
+                       f"文档或模板。该次仍运行了 {workflow['caches']} 个 VPS 缓存作业，"
+                       f"作业耗时合计 {workflow['seconds']} 秒（含准备和上传，不能据此推断重新编译）。",
+                       "减少与主机无关的 CI 工作，缩短维护变更等待时间。",
+                       "检查 scripts/vps_plan.py 与实际引用，只对已证明不进入系统闭包的路径做精确排除。",
+                       "需要对照六台主机的派生并补充选择器测试。过宽的排除可能漏掉共享变更。",
+                       "回放上述变更，验证仅排除无关路径。系统脚本、未知路径和未发布的历史差异仍须触发检查。"
+                       "如有漏选，撤回新增的排除规则。")
+    release = report["releases"].get("hyprland")
+    if release and release["newer"] and signals.VERSION.fullmatch(release["latest"]):
+        topics = [name for name in signals.TOPICS if name in release["topics"]]
+        if topics and signals.VERSION.fullmatch(release["locked"]):
+            version = release["latest"]
+            yield proposal("hyprland", "upstream",
+                           f"[Hyprland {version}](https://github.com/hyprwm/Hyprland/releases/tag/v{version}) "
+                           f"比当前求值版本 {release['locked']} 更新。发行说明与配置都提到 {', '.join(topics)}。",
+                           "确认现有配置是否可简化或存在兼容性变化。关键词匹配仅为复核线索。",
+                           "对照 config/hyprland.nix 逐项核对相关变化，先给出采用或暂缓的理由。",
+                           "检查依赖和缓存成本，避免为单个桌面功能批量升级。",
+                           "保留现有行为和回退路径。未经单独批准不切换系统或重启会话。")
+    debt = report["debt"] or {}
+    for key, field, summary, plan in (
+        ("test-overlap", "duplicateGroups", "存在至少三条语句且语法树相同的测试体分组",
+         "核对依赖、夹具、行为和历史回归场景。仅在覆盖等价且实测耗时有收益时考虑参数化。"),
+        ("package-use", "unreferenced", "其他受跟踪 Nix 文件未直接提及文件名的包定义",
+         "核实动态导入、独立输出和外部使用者，先列出保留与归档选项。"),
+        ("host-history", "quietHostDirs", "目录超过两年没有直接提交的主机",
+         "核对共享模块、实际用途和维护者意愿，不能据此推断主机已闲置。"),
+    ):
+        n = debt.get(field)
+        if type(n) is int and 0 < n < 100000:
+            yield proposal(key, "cleanup" if key != "test-overlap" else "performance",
+                           f"在仓库静态检查中发现{summary}，数量为 {n}。",
+                           "减少重复维护并保留有效覆盖。", plan,
+                           "静态分析存在误判，需要人工确认，禁止自动删除。",
+                           "记录逐项依据和反例，保留原有配置。任何清理另行审查并保留可恢复版本。")
+
+
+def identity():
+    if (q.api("user")["id"] != q.OWNER or q.api(signals.REPO)["id"] != q.REPO_ID):
+        raise ValueError("Unexpected identity")
+
+
+def history():
+    rows = gate.pages("issues?state=all")
+    seen = set()
+    for row in rows:
+        if (row["number"] in seen or type(row["number"]) is not int or row["number"] <= 0
+                or row["state"] not in ("open", "closed")):
+            raise ValueError("Bad issue list")
+        seen.add(row["number"])
+    return rows
+
+
+def owned(row):
+    return (row["user"] or {}).get("id") == q.OWNER
+
+
+def agent_proposal(row):
+    return ("pull_request" not in row and owned(row) and
+            (any(l["name"] == "source:agent" for l in row["labels"]) or MARKER.search(row["body"] or "")))
+
+
+def week(day):
+    return day.strftime("%G-W%V")
+
+
+def decision(payload, rows, reservations, now):
+    key, digest = MARKER.search(payload["body"]).groups()
+    current = week(now)
+    numbers = set()
+    for row in rows:
+        text = row["title"] + "\n" + (row["body"] or "")
+        marker = MARKER.search(text)
+        if agent_proposal(row) and week(signals.stamp(row["created_at"])) == current:
+            numbers.add(row["number"])
+        if marker and marker[1] == key and marker[2] == digest:
+            return "same-evidence"
+        if ((marker and marker[1] == key) or TITLES[key] in text or re.search(RELATED[key], text, re.I)):
+            if row["state"] == "open":
+                return "open-conflict"
+            if "pull_request" not in row and signals.stamp(row["closed_at"]) + COOLDOWN > now:
+                return "cooldown"
+    for attempt in reservations:
+        if not attempt.get("number"):
+            return "uncertain-write"
+        if attempt["key"] == key and (attempt["digest"] == digest or
+                                     signals.stamp(attempt["time"]) + COOLDOWN > now):
+            return "reserved"
+        if week(signals.stamp(attempt["time"])) == current:
+            numbers.add(attempt["number"])
+    if len(numbers) >= WEEK_LIMIT:
+        return "weekly-limit"
+    if any(signals.stamp(a["time"]).date() == now.date() for a in reservations):
+        return "daily-limit"
+    return "eligible"
+
+
+def save(path, data):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        json.dump(data, out, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+
+
+def reconcile(rows, reservations):
+    """Only a unique owner-created receipt can resolve a previous lost response."""
+    for attempt in reservations:
+        if attempt.get("number"):
+            continue
+        matches = [r for r in rows if agent_proposal(r)
+                   and (m := MARKER.search(r["body"] or "")) and m.groups() == (attempt["key"], attempt["digest"])
+                   and signals.stamp(r["created_at"]) >= signals.stamp(attempt["time"]) - timedelta(minutes=1)]
+        if len(matches) == 1:
+            attempt["number"] = matches[0]["number"]
+
+
+def publish(payload, folder, reservations, now, commit, baseline, report):
+    """Under the worker lock. A lost response blocks further writes pending reconciliation."""
+    if payload not in candidates(report):
+        raise ValueError("Unexpected proposal content")
+    key, digest = MARKER.search(payload["body"]).groups()
+    identity()
+    labels = {l["name"] for l in gate.pages("labels?page=1")}
+    if not set(payload["labels"]) <= labels:
+        return "missing-labels"
+    rows = history()
+    reason = decision(payload, rows, reservations, now)
+    if reason != "eligible":
+        return reason
+    if (baseline() != commit or gate.today() != now.date().isoformat()
+            or signals.workflow(commit) != report["workflow"]):
+        return "stale"
+    entry = {"key": key, "digest": digest, "time": now.isoformat()}
+    reservations.append(entry)
+    save(folder / "proposals.json", reservations)
+    row = q.api(signals.REPO + "/issues", method="POST", payload=payload)
+    number = row["number"]
+    if type(number) is not int or number <= 0:
+        raise ValueError("Bad receipt")
+    live = q.api(signals.REPO + "/issues/" + str(number))
+    if (not owned(live) or "pull_request" in live or live["number"] != number or live["state"] != "open"
+            or live["title"] != payload["title"] or live["body"].replace("\r\n", "\n") != payload["body"]
+            or {l["name"] for l in live["labels"]} != set(payload["labels"])):
+        raise ValueError("Unverified proposal")
+    entry["number"] = number
+    save(folder / "proposals.json", reservations)
+    return number
+
+
+def experience(rows, now, root):
+    """Small allowlisted facts for retrospective analysis. Never persist free text."""
+    recent = {}
+    for r in rows:
+        if not owned(r) or signals.stamp(r["updated_at"]) < now - timedelta(days=30):
+            continue
+        pull = r.get("pull_request")
+        kind = "pr" if pull else "proposal" if agent_proposal(r) else "issue"
+        state = "merged" if pull and pull.get("merged_at") else r["state"]
+        if state not in {"open", "closed", "merged"}:
+            raise ValueError("invalid state")
+        progress = sorted(l["name"] for l in r["labels"] if l["name"] in q.life.STATUS)
+        recent[str(r["number"])] = {"kind": kind, "state": state, "progress": progress,
+                                    "updated": signals.stamp(r["updated_at"]).date().isoformat()}
+    attempts = Counter()
+    for offset in range(7):
+        day = (now.date() - timedelta(days=offset)).isoformat()
+        for number, value in gate.claims(root, day).items():
+            attempts[number] += len(value.split(","))
+    lessons = []
+    if any(count > 1 for count in attempts.values()):
+        lessons.append("review-repeated-attempts")
+    if any("status:blocked" in item["progress"] for item in recent.values() if item["state"] == "open"):
+        lessons.append("review-blocked-tasks")
+    if any(i["kind"] == "proposal" and i["state"] == "closed" for i in recent.values()):
+        lessons.append("review-proposal-outcomes")
+    for number, item in recent.items():
+        if item["kind"] == "pr" and item["state"] == "open" and item["updated"] < (now.date() - timedelta(days=7)).isoformat():
+            lessons.append("review-stale-pr")
+            break
+    return {"recent": recent, "attempts7d": dict(attempts), "lessons": lessons}
+
+
+def findings(report):
+    return [ident for items in report["security"].values() for ident, info in (items or {}).items()
+            if info["severity"] in {"critical", "high"} and info["fix"] != "in-pin"]
+
+
+def run(commit, baseline, root, *, write=False):
+    """Call only under the maintenance lock for writes. Observation has no code delivery path."""
+    now = datetime.now(gate.ZONE)
+    folder = root / "evolution"
+    ledger = folder / "proposals.json"
+    if folder.is_symlink() or ledger.is_symlink():
+        raise ValueError("Unexpected state paths")
+    if write:
+        folder.mkdir(mode=0o700, exist_ok=True)
+        if folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077:
+            raise PermissionError("Private state required")
+    reservations = json.loads(ledger.read_text()) if ledger.exists() else []
+    if not isinstance(reservations, list):
+        raise ValueError("Corrupt ledger")
+    report = signals.observe(commit, now)
+    result = {"day": now.date().isoformat(), "commit": commit, "attention": findings(report),
+              "signals": report, "candidates": {}, "published": None}
+    path = folder / (result["day"] + ".json")
+    try:
+        identity()
+        rows = history()
+        reconcile(rows, reservations)
+        if write and reservations:
+            save(ledger, reservations)
+        result["experience"] = experience(rows, now, root)
+        for payload in candidates(report):
+            key = MARKER.search(payload["body"])[1]
+            result["candidates"][key] = decision(payload, rows, reservations, now)
+        if write:
+            save(path, result)
+            for payload in candidates(report):
+                key = MARKER.search(payload["body"])[1]
+                if result["candidates"][key] != "eligible":
+                    continue
+                receipt = publish(payload, folder, reservations, now, commit, baseline, report)
+                if type(receipt) is int:
+                    result["published"] = receipt
+                    result["candidates"][key] = "created"
+                else:
+                    result["candidates"][key] = receipt
+                break
+    except signals.ERRORS:
+        report["unavailable"].append("proposal-or-history")
+    if write:
+        save(path, result)
+    return result

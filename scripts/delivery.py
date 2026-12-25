@@ -53,7 +53,8 @@ def level(path):
     """Conservative review hints. A path never grants permission to act."""
     if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py",
                  "scripts/honk_snapshot.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
-            or path.startswith(("inventory/", ".github/workflows/", "skills/"))
+            or path.startswith(("inventory/", ".github/workflows/", "skills/", "scripts/evolution"))
+            or path in {"scripts/issue_worker.py", "scripts/maintenance_gate.py", "scripts/issue_comments.py", "scripts/issue_lifecycle.py"}
             or "secrets" in Path(path).parts
             or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
             or path in {"hosts/laptop/media.nix", "scripts/laptop-media.sh"}):

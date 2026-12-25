@@ -80,6 +80,26 @@ def claims(root, day):
     return data
 
 
+def proposal_limit(day):
+    """Count all automatic PRs for proposed Issues, including merged and closed PRs."""
+    week = datetime.fromisoformat(day).isocalendar()[:2]
+    proposals = {row["number"] for row in pages("issues?state=all") if "pull_request" not in row
+                 and ("<!-- evolution-v1:" in (row["body"] or "") or
+                      any(label["name"] == "source:agent" for label in row["labels"]))}
+    count = 0
+    for pr in pages("pulls?state=all"):
+        name = pr["head"]["ref"]
+        if not name.startswith(AUTO) or datetime.fromisoformat(pr["created_at"]).astimezone(ZONE).isocalendar()[:2] != week:
+            continue
+        ticket = ISSUE.fullmatch(name)
+        refs = {int(n) for n in re.findall(r"^Refs #([1-9][0-9]*)$", pr["body"] or "", re.M)}
+        if ticket:
+            refs.add(int(ticket[1]))
+        if proposals & refs:
+            count += 1
+    return count >= 2
+
+
 def reserve(root, day, item):
     # Caller owns the worker lock for the entire run, including the agent process.
     used, created, pending, _, active = snapshot(day)
@@ -94,6 +114,8 @@ def reserve(root, day, item):
             or (n in used and not item.get("comment") and not data.get(str(n)))):
         return False
     if item["mode"] != "planning" and max(created, pending) >= LIMIT:
+        return False
+    if item.get("proposal") and item["mode"] != "planning" and proposal_limit(day):
         return False
     if q.require(item["task"])[0] != item:
         raise ValueError("Stale grant")
@@ -113,6 +135,8 @@ def allow_publish(task):
         raise ValueError("PR limit")
     if task:
         item, _ = q.actionable(task)
+        if item.get("proposal") and proposal_limit(day):
+            raise ValueError("Weekly proposal PR limit")
         n = item["number"]
         data = claims(STATE, day)
         if (data.get(str(n), "").split(",")[0] != task or n in active or
