@@ -42,8 +42,25 @@ FAILURES = (KeyError, IndexError, TypeError, ValueError, OSError, RuntimeError,
             http.client.HTTPException, subprocess.TimeoutExpired)
 
 
+def stylix_head():
+    # The locked danth/stylix name redirects to nix-community/stylix. Resolve
+    # its immutable public repository ID without sending any installation token.
+    conn = http.client.HTTPSConnection("api.github.com", timeout=20)
+    try:
+        conn.request("GET", "/repositories/323381043/commits/HEAD", headers={
+            "User-Agent": "play-with-nixos", "Accept": "application/vnd.github.sha"})
+        result = conn.getresponse()
+        if result.status != 200:
+            raise ValueError("Cannot verify public Stylix HEAD")
+        return sha(result.read(41).decode("ascii"))
+    finally:
+        conn.close()
+
+
 def api(path):
     if roles.active():
+        if path == "repos/danth/stylix/commits/HEAD":
+            return {"sha": stylix_head()}
         return roles.api(path)
     cmd = ["gh", "api", "--hostname", "github.com", "--method", "GET", path]
 

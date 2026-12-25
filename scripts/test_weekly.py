@@ -26,6 +26,38 @@ def release():
     return {"tag_name": "v1.52.1", "prerelease": False, "draft": False, "assets": [asset]}
 
 
+class PublicStylix(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(w.roles, "active", return_value=True))
+        self.app = self.enterContext(patch.object(w.roles, "api"))
+        self.https = self.enterContext(patch.object(w.http.client, "HTTPSConnection"))
+        self.conn = self.https.return_value
+        self.response = self.conn.getresponse.return_value
+        self.response.status = 200
+        self.response.read.return_value = HEAD.encode()
+
+    def test_immutable_id_without_app_or_redirect(self):
+        self.assertEqual(w.api("repos/danth/stylix/commits/HEAD"), {"sha": HEAD})
+        self.https.assert_called_once_with("api.github.com", timeout=20)
+        self.conn.request.assert_called_once_with("GET", "/repositories/323381043/commits/HEAD",
+            headers={"User-Agent": "play-with-nixos", "Accept": "application/vnd.github.sha"})
+        self.response.read.assert_called_once_with(41)
+        self.conn.close.assert_called_once()
+        self.app.assert_not_called()
+        w.api("repos/NixOS/nixpkgs/commits/nixos-26.11")
+        self.app.assert_called_once_with("repos/NixOS/nixpkgs/commits/nixos-26.11")
+
+    def test_redirect_error_and_invalid_revision_fail_closed(self):
+        for status, body in [(301, HEAD), (403, HEAD), (200, "short"), (200, HEAD+"x")]:
+            self.response.status = status
+            self.response.read.return_value = body.encode()
+            with self.assertRaises(ValueError):
+                w.api("repos/danth/stylix/commits/HEAD")
+        self.assertEqual(self.conn.request.call_count, 4)
+        self.assertEqual(self.conn.close.call_count, 4)
+        self.app.assert_not_called()
+
+
 class WeeklyReport(unittest.TestCase):
     def setUp(self):
         self.root = {"inputs": {"mysecrets": "unreadable"}}
