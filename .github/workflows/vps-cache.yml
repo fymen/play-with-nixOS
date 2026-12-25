@@ -29,6 +29,7 @@ jobs:
     outputs:
       hosts: ${{ steps.plan.outputs.hosts }}
       deploy: ${{ steps.plan.outputs.deploy }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -38,11 +39,20 @@ jobs:
         id: plan
         env:
           BEFORE: ${{ github.event.before }}
-        run: python3 scripts/vps_plan.py "$BEFORE" >> "$GITHUB_OUTPUT"
+        run: |
+          title=$(git log -1 --format=%s "$GITHUB_SHA")
+          message=$(git log -1 --format=%B "$GITHUB_SHA")
+          if [[ "$title" == "[agent-no-deploy] "* || "$message" == *"Agent-Deployment: disabled"* ]]; then
+            printf 'release=no\nhosts=[]\ndeploy=\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ -n "$title" ]]
+          python3 scripts/vps_plan.py "$BEFORE" >> "$GITHUB_OUTPUT"
+          echo "release=yes" >> "$GITHUB_OUTPUT"
 
   cache:
     needs: [checks, plan]
-    if: needs.plan.outputs.hosts != '[]'
+    if: needs.plan.outputs.release == 'yes' && needs.plan.outputs.hosts != '[]'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -78,7 +88,7 @@ jobs:
 
   promote:
     needs: [checks, plan, cache]
-    if: needs.plan.outputs.deploy != ''
+    if: needs.plan.outputs.release == 'yes' && needs.plan.outputs.deploy != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -104,8 +114,9 @@ jobs:
           fi
 
   laptop:
-    needs: checks
+    needs: [checks, plan]
     if: >-
+      needs.plan.outputs.release == 'yes' &&
       github.event_name == 'push' && github.ref == 'refs/heads/master'
       && needs.checks.outputs.laptop_safe == 'yes'
     runs-on: ubuntu-24.04
