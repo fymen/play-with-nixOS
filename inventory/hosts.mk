@@ -2,7 +2,7 @@
 HOSTS := desktop laptop vps oracle-vps racknerd-vps 104-vps
 default.laptop := oscar@192.168.1.7
 elevation.laptop := --ask-sudo-password
-aliases.laptop := vivobook-nixos mylaptop 192.168.1.7 100.85.105.99
+aliases.laptop := mylaptop 192.168.1.7
 aliases.vps := 47.79.20.252
 default.oracle-vps := root@oracle-vps
 aliases.oracle-vps := 130.162.149.210

@@ -23,7 +23,7 @@
     "ci": "boot",
     "deployTarget": "oscar@192.168.1.7",
     "askSudoPassword": true,
-    "aliases": ["vivobook-nixos", "mylaptop", "192.168.1.7", "100.85.105.99"],
+    "aliases": ["mylaptop", "192.168.1.7"],
     "criticalServices": ["tailscaled", "tailscale-exit-failover"]
   },
   "vps": {

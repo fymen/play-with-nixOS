@@ -173,7 +173,9 @@ class HostSelectionTests(unittest.TestCase):
                      "root@130.162.149.210", "-oProxyCommand", "foo' test", "foo bar"):
             with self.subTest(dest=dest):
                 self.make("deploy", "HOST=laptop", DEPLOY_HOST=dest, fails=True)
-        self.make("test_deploy", "DEPLOY_HOST=oscar@mylaptop", HOST="oracle-vps", fails=True)
+        for laptop in ("laptop", "mylaptop", "192.168.1.7"):
+            self.make("test_deploy", "DEPLOY_HOST=oscar@" + laptop, HOST="oracle-vps", fails=True)
+            self.assertIn("oscar@" + laptop, self.make("plan", "DEPLOY_HOST=oscar@" + laptop, HOST="laptop"))
         for jump in ("104-vps-oscar", "oscar@100.81.103.90"):
             with self.subTest(jump=jump):
                 self.make("plan", HOST="racknerd-vps", DEPLOY_HOST=jump, fails=True)

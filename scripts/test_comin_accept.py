@@ -94,6 +94,20 @@ class AcceptanceTests(unittest.TestCase):
                                 (state, {"defaultPath": "/other"}), (commands, {"systemctl": ""})):
                 with patch.dict(obj, change):
                     self.assertEqual(a.accept("laptop", 2), 1)
+            # Comin was just installed with switch. Only the persisted live
+            # generation is eligible before the very first reboot.
+            with patch.dict(state, bootedPath="/nix/store/initial", systemPath="/nix/store/old"):
+                self.assertEqual(a.accept("laptop", 2), 0)
+                for obj, change in ((state, {"systemPath": None}), (state, {"bootedPath": None}),
+                                    (state, {"currentPath": "/nix/store/test"}),
+                                    (state, {"defaultSource": "system"}),
+                                    (state, {"defaultPath": "/nix/store/other"}),
+                                    (payload["deployer"], {"is_suspended": True}),
+                                    (deployment, {"operation": "switch"}),
+                                    (deployment, {"generation": {"out_path": "/other"}}),
+                                    (fetch, {"selected_commit_id": "b"*40})):
+                    with patch.dict(obj, change):
+                        self.assertEqual(a.accept("laptop", 2), 1)
             state.update(currentPath="/nix/store/new", bootedPath="/nix/store/new")
             self.assertEqual(a.accept("laptop", 2), 0)
             self.assertIn("accepted host=laptop", self.output.getvalue())

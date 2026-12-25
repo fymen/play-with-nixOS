@@ -252,8 +252,14 @@ def comin_target(host, current):
         target = deployment.get("generation")
         deployed = (deployed and deployment.get("operation") == "boot"
                     and isinstance(target, dict) and target.get("out_path") == generation["out_path"])
+        # A first persistent switch can start Comin before the next reboot.
+        # In that window the traditional system profile anchors the live
+        # generation. A temporary test matches neither stable path.
+        booted = state.get("bootedPath")
+        stable = bool(current and booted and state.get("currentPath") == str(current)
+                      and str(current) in (booted, state.get("systemPath")))
         pending = bool(deployed and built and latest and branch_ok and not suspended
-                       and not matches and current and state.get("bootedPath") == str(current)
+                       and not matches and stable
                        and state.get("defaultSource") == "comin" and state.get("defaultPath")
                        and state["defaultPath"] == generation["out_path"])
         if pending:
