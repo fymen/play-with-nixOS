@@ -1,6 +1,6 @@
 #+TITLE: Personal NixOS configuration
 
-Try to keep it straight and simple.
+This flake manages a Hyprland desktop, a Plasma laptop and four VPS hosts.
 
 * Maintenance quick start
 
@@ -170,36 +170,9 @@ previous LAN access setting. See [[file:docs/security.org][the laptop media poli
 
 * Desktop environments
 
-Desktop uses Hyprland, greetd, Waybar, Rofi, Hyprlock and a custom Emacs package.
-Laptop uses Plasma 6, SDDM and emacs-nox. Check =make inspect= before changing shared modules.
-
-I use Emacs as my primarily text Editor. I have used it for many years, and have developed my own personalized style for it. I find it difficult to switch to other text editors such as doom Emacs, Neovim or Vscode because I feel most comfortable with my vanilla Emacs.
-
-I manage my Emacs configuration by [[https://github.com/nix-community/emacs-overlay][Emacs overlay]] now, it is not bad for now. The literal configure file is [[file:config/emacs/emacs.org][emacs.org]]. There are also [[https://fengmao.netlify.app/build-extra-emacs-packages-by-nix/][some tips]] on moving Emacs configuration to Nix.
-
-Emacs is a handy tool that you can do almost everything in it. So I don't invest too much on other tools, although some of them are really cool.
-
-Other useful tools (personal notes, availability varies by host)
-| Tools        | Specification                                        |
-|--------------+------------------------------------------------------|
-| mpv          | Media player                                         |
-| ani-cli      | Watch animation from command line                    |
-| qrencode     | Qrcode generate                                      |
-| calibre      | E-book manager                                       |
-| lazygit      | Git wrapper in command line, like magit in Emacs     |
-| [[https://github.com/charmbracelet/glow][glow]]         | Markdown viewer in command line                      |
-| grc          | Colorize command output                              |
-| font-manager | As name                                              |
-| distrobox    | Run bunch of Linux distributions on your host        |
-| [[https://github.com/gokcehan/lf][lf]]           | File manager in command line, recommended for server |
-| [[https://github.com/sxyazi/yazi][yazi]]         | Some as lf, but with richer feature and prettier.    |
-| bat          | cat alternative                                      |
-| btop         | top alternative                                      |
-| du-dust      | Modernized du                                        |
-| eza          | Modernized ls                                        |
-| fd           | find alternative                                     |
-| [[https://github.com/Syllo/nvtop][nvtop]]        | Monitor GPU process                                  |
-| [[https://github.com/rakshasa/rtorrent][rtorrent]]     | Torrent tool in command line, useful on server       |
+- [[file:hosts/desktop/home.nix][Desktop]] uses Hyprland, greetd, Waybar, Rofi and Hyprlock. The [[file:config/emacs/package.nix][Emacs package]]
+  builds its configuration from [[file:config/emacs/emacs.org][emacs.org]].
+- [[file:hosts/laptop/home.nix][Laptop]] uses Plasma 6, SDDM and =emacs-nox=.
 
 * Codex Desktop
 The =desktop= host enables =programs.codexDesktopLinux= through the
@@ -210,26 +183,9 @@ The source revision is pinned in =flake.nix= to a direct archive URL to avoid
 GitHub API rate limits. To upgrade, change that revision, run
 =nix flake update codex-desktop-linux=, then build and install the desktop host.
 
-* Emacs on Hyprland
-#+attr_html: :width 800
-[[file:samples/emacs-hyprland.png]]
-
-* Todo
-Support MacOS and standalone home-manager on other distribution.
-
-* References
-https://github.com/ryan4yin/nix-config
-
-https://github.com/hlissner/dotfiles
-
-https://github.com/shaunsingh/nix-darwin-dotfiles
-
-https://github.com/HirschBerge/Public-dots
-
 * VPS installation
 
 For existing systems, follow the [[file:docs/deployment.org][deployment guide]].
 For a new or replacement machine, first review the target-specific disk plan,
 backup, rescue access and pinned installer source. See [[file:docs/recovery.org][recovery]] and
-the [[file:hosts/104-vps/README.md][104 VPS installation notes]]. The old nixos-infect
-bootstrap procedure for the 25.05 channel is historical.
+the [[file:hosts/104-vps/README.md][104 VPS installation notes]].
