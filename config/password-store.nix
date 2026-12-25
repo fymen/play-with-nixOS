@@ -12,20 +12,12 @@
     # Read from stdin only. Keep clipboard ownership for at most 45 seconds.
     exec ${pkgs.coreutils}/bin/timeout 45 ${pkgs.wl-clipboard}/bin/wl-copy --foreground --sensitive
   '';
-  menuCopy = pkgs.writeShellScript "wofi-pass-copy" ''
-    ${lib.getExe copyPassword}
-    status=$?
-    if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
-      exit "$status"
-    fi
-  '';
 in {
   home.packages = [ wofiPass ];
   # Keep password input independent of project-specific PATH entries in Emacs.
   home.file.".local/libexec/pass-copy-sensitive".source = lib.getExe copyPassword;
   xdg.configFile."wofi-pass/config".text = ''
     PASS_FIELD_USERNAME="login"
-    CMD_COPY="${menuCopy}"
   '';
 
   programs.password-store = {
