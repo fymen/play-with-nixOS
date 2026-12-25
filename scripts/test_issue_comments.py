@@ -73,6 +73,32 @@ class Comments(unittest.TestCase):
         obj["lastEditedAt"] = "2026-12-25T00:00:00Z"
         self.assertIsNone(q.classify(obj))
 
+    def test_feedback_identifies_agent_without_breaking_plan_approval(self):
+        issue = request(42, "planning")
+        item = q.classify(issue)
+        for stage, heading in (("plan", "建议方案"), ("blocked", "需要确认")):
+            with self.subTest(stage=stage), patch.object(q, "issues", return_value=[issue]), \
+                    patch.object(q, "api", return_value=[[]]) as api, patch.object(q, "move"):
+                q.feedback(item["task"], stage, "示例说明")
+                body = api.call_args.kwargs["payload"]["body"]
+                self.assertEqual(body.splitlines()[0], f"**{heading}** · **Agent 自动回复**")
+                self.assertTrue(body.endswith("示例说明\n\n" + q.marker(item, stage)))
+                self.assertIsNone(comments.kind(comment(body), q.OWNER))
+                if stage == "plan":
+                    approved = with_comments(body, "/agent approve", mode="planning")
+                    self.assertEqual(q.classify(approved)["mode"], "approved")
+
+    def test_progress_identifies_agent_and_keeps_stage_marker(self):
+        item = q.classify(request())
+        for stage, args in (("started", ()), ("draft", (9, "a" * 40))):
+            with self.subTest(stage=stage), patch.object(q, "actionable", return_value=(item, {})), \
+                    patch.object(q, "validate_draft", return_value=item), patch.object(q, "api", return_value=[[]]) as api:
+                q.progress(item["task"], *args)
+                body = api.call_args.kwargs["payload"]["body"]
+                self.assertEqual(body.splitlines()[0], "**Agent 自动回复**")
+                self.assertTrue(body.endswith(q.marker(item, stage)))
+                self.assertIsNone(comments.kind(comment(body), q.OWNER))
+
     def test_status_reply_and_pause_never_run_agent(self):
         for verb in ("status", "pause"):
             issue = with_comments("/agent " + verb)
@@ -81,6 +107,8 @@ class Comments(unittest.TestCase):
                     tempfile.TemporaryDirectory() as d:
                 worker.handle((42, 1), root=Path(d))
                 reply = api.call_args.kwargs["payload"]["body"]
+                self.assertEqual(reply.splitlines()[0], "**Agent 自动回复**")
+                self.assertTrue(reply.endswith(comments.control_marker(42, 1)))
                 issue["_comments"].append(comment(reply, 2))
                 self.assertIsNone(worker.event(json.dumps(event(issue["_comments"][-1]))))
                 worker.handle((42, 1), root=Path(d))
