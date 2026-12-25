@@ -37,7 +37,7 @@ def baseline():
     return "" if base == "0" * 40 else base
 
 
-def scan(base):
+def scan(base, *, root=None, executable="gitleaks"):
     # Use the pinned rules, no inline suppressions, no report files or raw
     # process output. A leak and an unavailable scanner both block the job.
     with tempfile.TemporaryDirectory() as directory:
@@ -50,10 +50,10 @@ def scan(base):
             runs.append(("git", "--log-opts=" + base + "..HEAD", "."))
         for args in runs:
             result = subprocess.run(
-                ["gitleaks", *args, "--no-banner", "--no-color", "--redact=100",
+                [executable, *args, "--no-banner", "--no-color", "--redact=100",
                  "--config", str(config), "--gitleaks-ignore-path", str(ignore),
                  "--ignore-gitleaks-allow", "--exit-code=23"],
-                cwd=maintenance.ROOT, stdin=subprocess.DEVNULL,
+                cwd=root or maintenance.ROOT, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180,
             )
             if result.returncode == 23:

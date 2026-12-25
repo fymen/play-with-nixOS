@@ -50,7 +50,8 @@ def worktree(task, create):
 
 def level(path):
     """Conservative review hints. A path never grants permission to act."""
-    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
+    if (path in {"AGENTS.md", "docs/security.org", "scripts/delivery.py", "scripts/issue_queue.py",
+                 "scripts/honk_snapshot.py", "scripts/relay_users.py", "scripts/ci_checks.py"}
             or path.startswith(("inventory/", ".github/workflows/", "skills/"))
             or "secrets" in Path(path).parts
             or path.endswith((".age", ".pem", ".key", "hardware-configuration.nix", "configuration.nix"))
@@ -150,6 +151,12 @@ def draft(report, publish, issue_task=""):
             issue_queue.require(issue_task, "ready")
         except (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, subprocess.TimeoutExpired):
             raise ValueError("Cannot confirm current Issue authorization") from None
+    if slug.startswith("daily-honk-"):
+        import honk_snapshot
+        try:
+            honk_snapshot.run("verify", publish)
+        except (honk_snapshot.Blocked, OSError, ValueError, RuntimeError, LookupError, subprocess.TimeoutExpired):
+            raise ValueError("Honk snapshot verification failed") from None
     if review() != report:
         raise ValueError("Worktree changed during preflight")
     response = subprocess.run(

@@ -1,0 +1,40 @@
+#+TITLE: Honk 每日快照检查
+
+* 任务边界
+
+本地 Codex 每天在 desktop 上执行一次[[file:../scripts/honk_snapshot.py][快照检查]]。[[file:decisions/0003-network-routing.org][实时策略]]仍由 Doona 管理。
+自动化只允许通过已安装的 honk-rules 调用 check、diff 和 export。禁止自动恢复、迁移、保存、重载或重启服务。
+GitHub Actions 只运行模拟测试，不需要桌面的令牌或在线规则。快照合并也不会触发当前 NixOS 代导入规则。
+
+* 本地检查
+
+#+begin_src sh
+python3 -I -B scripts/honk_snapshot.py inspect
+#+end_src
+
+检查以已核实的 =origin/master= 为公开基线，不使用未提交的快照作为隐私许可。
+工具将基线复制到临时目录，执行 check 与 diff。仅当 diff 返回 1 时，才将当前脱敏候选导出到私有临时目录。
+再次校验候选、运行锁定且已缓存的 Gitleaks、核对公开值并复查实时状态。程序退出时清理临时副本。
+命令隐藏 Honk 输出，只报告状态、固定原因代码及通过检查的文件名。
+
+- =unchanged= 表示无需交付。
+- =eligible= 表示有差异且本次检查通过。实际发布还需核对远端、额度及提交。
+- =blocked= 表示不可发布。=unpublished_value= 包括新的域名、地址、分类、进程、出口名或未知语法。=private_text= 包括注释变化或未知文本。
+  只在本机查看详情，不要粘贴原始 diff。需要公开新值时另行人工审查，日常任务不得通过改基线或删除规则规避检查。
+
+DNS 和路由分别比对。只允许复用同一文件中同一种条件已公开的完整参数和已有出口，允许重新组合受支持的条件。
+保留节点和中继占位符，保护两边的 direct(must) 例外及优先级。凭证扫描、来源限制和已知值检查不能判断所有规则组合的意图，仍需人工审查草稿。
+
+* 授权后的单向交付
+
+每日先检查快照，再按[[file:issue-intake.org][需求队列]]和[[file:weekly-maintenance.org][维护额度]]选择交付。有授权需求时优先处理需求。
+已存在快照草稿、同路径 PR、同日任务或基线过期时不创建重复任务。快照与其他维护共享每天一份新草稿和两份待审上限。
+
+1. 按[[file:agent-workflow.org][交付指南]]在已核对的基线建立独立 =codex/daily-honk-YYYY-MM-DD= 工作树，使用北京时间。主工作树只检查。
+2. 在新工作树运行 =python3 -I -B scripts/honk_snapshot.py prepare <完整基线提交号>= 重新核验。
+   仅通过检查后才写入任务树的 =config/honk/dns.dae= 和 =config/honk/routing.dae= 。不得直接向仓库导出。
+3. 仅提交这两个路径的实际变更，提交说明固定为 =chore: refresh sanitized Honk snapshots= 。执行常规离线检查、六台主机派生比对、凭证扫描及提交范围复核。
+   推送前运行 =python3 -I -B scripts/honk_snapshot.py verify <完整提交号>= ，确认 verifiedHead、远端基线和日期。
+   验证只接受干净任务树中的单个直接子提交，并重新导出以核对两个 Git 对象与当前脱敏快照逐字节相同。
+4. 仅推送核对过的提交。通过 =make draft-pr PUBLISH=<完整提交号>= 创建草稿，入口会再次执行快照验证。
+   校验和远端写入之间仍可能发生并发变化，结果不明确时停止并核对现有分支与草稿。禁止自动合并或向 Issue 发布规则内容。

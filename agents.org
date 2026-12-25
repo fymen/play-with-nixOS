@@ -16,6 +16,7 @@
 | 如何建立独立工作树、审查变更、提交草稿 PR | [[file:docs/agent-workflow.org][Agent 交付与分级授权]] |
 | 如何提交需求、排队和查看处理状态 | [[file:docs/issue-intake.org][GitHub Issues 需求管理]] |
 | 如何巡检 CI、PR 和依赖，哪些补丁可以交付 | [[file:docs/weekly-maintenance.org][每周巡检与补丁交付]] |
+| 如何只检查 Honk 规则、核对隐私并交付草稿 | [[file:docs/honk-snapshots.org][Honk 每日快照]] |
 | 凭证、权限和对外操作 | [[file:docs/security.org][安全边界]] |
 | 本机健康报告与分阶段预检 | [[file:docs/testing.org][只读检查]] 与 [[file:docs/deployment.org][试运行]] |
 | 分支发布、远程目标、实际激活 | [[file:docs/deployment.org][部署流程]] |
