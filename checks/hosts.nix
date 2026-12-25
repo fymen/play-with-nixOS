@@ -55,6 +55,11 @@ let
       && builtins.elem home.programs.emacs.package home.home.packages;
     exit-node = !home.modules.desktop.hyprland.suspendOnIdle
       && builtins.elem "--advertise-exit-node" c.services.tailscale.extraSetFlags;
+    laptop-ssh = let remote = home.programs.ssh.settings."laptop mylaptop".data; in
+      remote.hostname == "laptop" && remote.user == "oscar"
+      && lib.hasSuffix "/bin/tailscale nc laptop %p" remote.proxyCommand
+      && remote.hostKeyAlias == "192.168.1.7" && remote.strictHostKeyChecking == "yes"
+      && !remote.updateHostKeys;
     theme = import ./themes.nix { inherit lib; };
     data-mounts = let
       bind = target: source:

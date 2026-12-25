@@ -405,8 +405,14 @@ in
       enableDefaultConfig = false;
       settings = {
         "laptop mylaptop" = {
-          hostname = "100.85.105.99";
+          # Resolve the tailnet name even with --accept-dns=false on desktop.
+          hostname = "laptop";
           user = "oscar";
+          proxyCommand = "${pkgs.tailscale}/bin/tailscale nc laptop %p";
+          # Require the same host key already verified on the home LAN.
+          hostKeyAlias = "192.168.1.7";
+          strictHostKeyChecking = "yes";
+          updateHostKeys = false;
         };
         "oracle-vps" = {
           hostname = "130.162.149.210";
