@@ -20,6 +20,16 @@
 例如文档修正仍需单独的推送授权，普通模块若修改 sudo 权限也应按 L5 处理。
 改动风险高于路径提示时按实际影响判断。外部仓库规则、令牌权限与部署环境保护由维护者独立管理。
 
+* 日常流程的持续授权
+
+只有已安装的[[file:review.org][日常运行器与独立控制器]]适用 [[file:decisions/0012-agent-autonomy.org][0012]]。在规定来源、角色、任务范围和限额内，无需逐次确认 L5 以下的交付动作。开发者在任务树内完成测试、扫描和六机检查后，推送前还须执行受信副本，参数为完整主线、候选 SHA 与原任务标识。
+
+#+begin_src sh
+python3 -IB "$HOME/.local/state/play-with-nixos/runtime/scripts/autonomy.py" "$base" "$head" "$task"
+#+end_src
+
+失败时停止，禁止改用任务分支上的脚本。L5、范围未知、越过运行器的写入和直接操作主机仍须单独审批。
+
 * 建立工作树
 
 先核对 =git status --short --branch= 、=git worktree list= 和本地 =origin/master= 的版本。
@@ -70,5 +80,5 @@ JSON 的 committed 和 pending 允许同一路径同时出现。Markdown 仅列�
 
 PR 工作流检查凭证、生成变更摘要、运行脚本测试与静态检查、执行六台主机的配置断言并报告预计构建成本。
 四台 VPS 和 laptop 在公开 CI 求值到系统派生。desktop 仅执行断言，合并前用 =make check-all= 在本地核对真实私有输入。
-=make cost-report= 可在本地补齐 desktop 预览，详情见[[file:testing.org][验证说明]]。日常开发者只交付草稿。[[file:review.org][独立控制器]]的自动合并隔离全部发布。人工合并到 master 后沿用[[file:deployment.org][现有缓存和分支发布流程]]。
+=make cost-report= 可在本地补齐 desktop 预览，详情见[[file:testing.org][验证说明]]。日常开发者只交付草稿。[[file:review.org][独立控制器]]仅对有发布目标的变更生成发布清单。人工合并到 master 后沿用[[file:deployment.org][现有缓存和分支发布流程]]。
 交付时附上工作树、分支、提交、PR、验证证据和未执行操作。保留工作树，清理时另行确认范围。

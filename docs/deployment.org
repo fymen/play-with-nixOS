@@ -63,9 +63,10 @@ make rollout-plan HOST=desktop FORMAT=json
 
 * CI 路径
 
-[[file:agent-workflow.org][任务分支]]的 PR 使用只读权限，按 PR 基线生成摘要并执行公开检查。合并和部署各自需要授权。[[file:review.org][控制器]]合并的提交带 =[agent-no-deploy]= 标识，仅执行检查并验证发布隔离。
+[[file:agent-workflow.org][任务分支]]的 PR 使用只读权限，按 PR 基线生成摘要并执行公开检查。合并和部署各自需要授权。[[file:review.org][控制器]]没有发布目标时使用 =[agent-no-deploy]= 隔离发布。有目标时使用 =[agent-reviewed]= 和 =Agent-Targets= 清单。[[file:../scripts/agent_release.py][发布检查]]校验操作者、仓库、主线、合并父提交和树、旧分支与目标。失败时不得退回普通路径。
+自动发布只为实际变化的 VPS 创建缓存任务，其中 vps 仅缓存。仅推进已选中的托管 VPS 和 laptop。desktop 不自动激活。
 [[file:../.github/workflows/ci.yml][公开检查]]由 master 推送触发的 [[file:../.github/workflows/vps-cache.yml][VPS 工作流]]复用。
-[[file:../scripts/vps_plan.py][计划脚本]]依据清单选择矩阵。cache 比较上一次 master 修订，publish 比较各自 deploy/<host>。
+普通人工发布仍由[[file:../scripts/vps_plan.py][计划脚本]]依据清单选择矩阵。cache 比较上一次 master 修订，publish 比较各自 deploy/<host>。
 手动运行或缺少比较基线可能构建全部 VPS。缓存验证和分支推进均不能证明系统已切换。
 Oracle、RackNerd 和 104 均由 Comin 跟踪各自的 =deploy/<host>= 分支。首次接入需单独授权并执行一次正式切换。
 后续发布应核对 Comin 选择的提交、切换结果和 =/run/current-system= ，避免并行手动切换。详见 [[file:decisions/0001-host-architecture.org][决策记录]]。
@@ -96,7 +97,7 @@ journalctl -u comin-acceptance.service --no-pager -n 30
 
 ** laptop 只准备下次启动
 
-人工合并 PR 后，独立作业在公开检查通过、laptop 增量成本可接受、master 与上次发布分支仍符合预期时快进 =deploy/laptop= 。直接推送、手动重跑入口和 Agent 都没有推进这一分支的日常授权。首次启用需单独批准一次安装。旧机器可能仍叫 vivobook-nixos，先核对身份。新配置的系统名、Flake 和 Comin 名统一为 laptop。desktop 新配置保留 mylaptop 作为 SSH 兼容别名。
+人工合并 PR 或独立控制器明确选择 laptop 后，独立作业在公开检查通过、laptop 增量成本可接受、master 与上次发布分支仍符合预期时快进 =deploy/laptop= 。直接推送、手动重跑入口和开发 Agent 均不得推进该分支。首次启用需单独批准一次安装。旧机器可能仍叫 vivobook-nixos，先核对身份。新配置的系统名、Flake 和 Comin 名统一为 laptop。desktop 新配置保留 mylaptop 作为 SSH 兼容别名。
 
 laptop 只读取已有的签名缓存，无上传令牌，不在公共系统闭包上传矩阵内。缓存未命中时仍可能在本机下载或构建。首次安装后只跟踪主分支并执行 boot，不跟踪测试分支，不立即切换，不自动重启。实际何时重启由使用者决定。
 

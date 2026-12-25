@@ -11,6 +11,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import maintenance
+import agent_scope as scope
 import issue_lifecycle as life
 import issue_comments as comments
 
@@ -111,6 +112,37 @@ def from_agent(issue):
     return "source:agent" in life.names(issue) or "<!-- evolution-v1:" in (issue.get("body") or "")
 
 
+def autonomous(*, proposals=False):
+    # Import lazily: the review API uses this module for live Issue identity.
+    import maintenance_gate as gate
+    import pr_review
+    cfg = pr_review.policy(gate.STATE)
+    if (cfg["mode"] != "live" or set(cfg["categories"]) != scope.TIERS
+            or (gate.STATE / "review-paused").exists() or (proposals and not cfg["proposals"])):
+        return False
+    ledger = pr_review.read_json(gate.STATE / "reviews.json", {})
+    return ledger.get("halt") is False and "pending" not in ledger
+
+
+def dispatchable(root):
+    """Health of the controller gates development, even when only a webhook wakes us."""
+    import maintenance_gate as gate
+    import pr_review
+    cfg = pr_review.policy(root)
+    if set(cfg["categories"]) == scope.TIERS:
+        return root == gate.STATE and autonomous()
+    return not (root / "review-paused").exists()
+
+
+def proposal_grant(issue, labels):
+    if not from_agent(issue) or labels & life.WAKE or not autonomous(proposals=True):
+        return None
+    import maintenance_gate as gate
+    import pr_review
+    receipts = pr_review.read_json(gate.STATE / "evolution/proposals.json", [])
+    return scope.proposal(issue, labels, receipts)
+
+
 def label_grant(issue):
     """Require a fresh owner event for each independent authority dimension."""
     labels = life.names(issue)
@@ -150,7 +182,9 @@ def classify(issue):
     labels = life.names(issue)
     if not eligible(issue) or life.PAUSE in labels or life.conflict(labels) or "status:review" in labels:
         return None
-    base = label_grant(issue)
+    if any(l.startswith("host:") and l not in {"host:desktop", "host:laptop", "host:vps"} for l in labels):
+        return None
+    base = label_grant(issue) or proposal_grant(issue, labels)
     result = comments.resolve(issue, labels, OWNER, base)
     if result:
         mode, latest, grant, context = result
@@ -295,7 +329,7 @@ def progress(task, pr_number=None, head=None):
     else:
         item = validate_draft(task, pr_number, head)
         stage = "draft"
-        message = f"本地验证已通过，已创建草稿 PR #{pr_number}，请查看 CI 结果并人工审查。"
+        message = f"本地验证已通过，已创建草稿 PR #{pr_number}，等待 CI 和独立审查。"
     if not posted(item, stage):
         actionable(task)
         api(endpoint(item) + "/comments", method="POST",
@@ -327,7 +361,8 @@ def main():
                 result["untrusted"] = {k: issue[k] for k in ("title", "body")}
                 if result.get("comment"):
                     labels = {l["name"] for l in issue["labels"]["nodes"]}
-                    _, _, grant, context = comments.resolve(issue, labels, OWNER, label_grant(issue))
+                    _, _, grant, context = comments.resolve(
+                        issue, labels, OWNER, label_grant(issue) or proposal_grant(issue, labels))
                     result["untrusted"]["replies"] = [body for _, body in context]
                     if result["mode"] == "approved" and isinstance(grant, tuple):
                         result["untrusted"]["plan"] = grant[1][1].split("<!--")[0]

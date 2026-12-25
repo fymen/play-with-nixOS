@@ -11,7 +11,7 @@
 python3 -I -B scripts/issue_worker.py preview
 #+end_src
 
-已授权单次真实巡检时可调用固定入口 =python3 -I -B "$HOME/.local/state/play-with-nixos/runtime/scripts/issue_worker.py" observe= 。它可写本地记录并最多创建一个公开提案，不调用开发 Agent、不处理其他需求。不要以 =daily= 代替单独验证。仅已安装且与 master 的工具和清单一致时允许写入。
+已授权单次真实巡检时可调用固定入口 =python3 -I -B "$HOME/.local/state/play-with-nixos/runtime/scripts/issue_worker.py" observe= 。它可写本地记录并最多创建一个公开提案，不调用开发 Agent、不处理其他需求。不要以 =daily= 代替单独验证。仅已安装且受信版本核对通过时允许写入。
 
 * 观察范围与证据强度
 
@@ -23,7 +23,7 @@ python3 -I -B scripts/issue_worker.py preview
 * 安全公告的本地判断
 
 每日任务在现有共享锁内运行一次，不追加调度、自动 SSH、修改输入、合并或部署。只在取得对应授权后人工检查实机。
-只有已核对的干净 master 及与它逐文件一致的运行器可以写入记录。单独验证入口只读上游和离线配置，更新本地安全历史，不处理需求、发布提案或占用额度。
+只有已核对的干净 master 及通过版本核对的运行器（maintenance 和 vps_plan 固定为安装版本，其余模块和清单逐文件核对 master）可以写入记录。单独验证入口只读上游和离线配置，更新本地安全历史，不处理需求、发布提案或占用额度。
 
 #+begin_src sh
 python3 -I -B "$HOME/.local/state/play-with-nixos/runtime/scripts/issue_worker.py" security
@@ -60,7 +60,7 @@ python3 -I -B "$HOME/.local/state/play-with-nixos/runtime/scripts/issue_worker.p
 2. 发布内容只允许预审中文模板、受限整数、版本号、固定主题和已核验的公开工作流链接。禁止传入任意正文、上游原文、目录清单、会话或日志。不会向已有 Issue 或 PR 追加发现。
 3. 每天最多 1 项，北京时间 ISO 周最多 3 项，包括已关闭提案。按主题和证据指纹去重。相同证据不再提，相关开放 Issue 或 PR 阻止重复，关闭后至少 90 天冷却。保守的关键词匹配可能推迟有价值的提案。
 4. 发帖前在私有目录预留，发帖后回读编号、作者、正文、状态和标签。失败时下次先按唯一标记核实。回执不明时停止新发帖，人工核对，禁止直接删除账本或重试。
-5. 只打 =source:agent= 和一个 =evolution:performance=、=evolution:cleanup= 或 =evolution:upstream= 。=source:owner= 可供本人标识来源。其余类别保留，不自动发布安全、治理或 Skill 变更。来源和分类都不授权开发。只有本人后续明确添加有效意图或发送指令才进入[[file:issue-intake.org][现有需求流程]]。自动提案关联的自动 PR 每周最多 2 份，仍受原每日上限约束。禁止自动合并、部署和修改自身权限。
+5. 只打 =source:agent= 和一个 =evolution:performance=、=evolution:cleanup= 或 =evolution:upstream= 。=source:owner= 可供本人标识来源。其余类别保留，不自动发布安全、治理或 Skill 变更。仅有标签不能授权开发。新提案成功回读后在本机记录节点 ID、创建时间及标题、正文与分类的摘要。[[file:issue-intake.org][需求流程]]重新核实原始回执及当前状态后可直接排队。补查的回执只用于去重。自动提案关联的自动 PR 每周最多 2 份，仍受原每日上限约束。观察器禁止合并、部署和修改自身权限，后续交付由独立控制器核验。
 
 * 第十阶段的收集边界
 

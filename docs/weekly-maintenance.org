@@ -3,12 +3,12 @@
 * 自动交付的成本约束
 
 每日巡检、Webhook、Issue、快照和周更交付在推送前必须对已核实的 origin/master 执行 =make cost-gate= 。自动草稿入口再以复核时的基线检查。新增重型编译、未知构建或预览失败时，仅报告并转人工复核，禁止绕过。下载量和普通源码数量是提醒，周更原有的包级限制仍有效。
-巡检与开发 Agent 不使用[[file:review.org][独立审查控制器]]的权限，不合并、不部署、不推送 deploy/* 或 master。人工合并后的 CI 和主机端 Comin 独立运行，详见[[file:deployment.org][部署流程]]。
+巡检与开发 Agent 不使用[[file:review.org][独立审查控制器]]的权限，不合并、不部署、不推送 deploy/* 或 master。人工合并或控制器签发目标后由 CI 和主机端 Comin 独立运行，详见[[file:deployment.org][部署流程]]。
 
 * 运行范围
 
 本地 Codex 项目任务每天北京时间 09:00 检查[[file:issue-intake.org][需求队列]]和维护状态，周一汇总。调度和授权由维护者在 Codex 中管理。
-每日运行器另行执行[[file:continuous-improvement.org][主动观察与受限提案]]。观察不更新依赖，不授予实施权限。
+每日运行器另行执行[[file:continuous-improvement.org][主动观察与受限提案]]。观察不更新依赖，核实私有回执的新提案交给需求队列。
 本指南和仓库脚本不创建定时任务，也不能授予发布权限。暂停时在 Codex 停用该任务。
 只读巡检需要已登录的 GitHub CLI，候选验证另需本地真实的锁定输入、Nix 和可用的 Gitleaks。
 

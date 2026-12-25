@@ -13,6 +13,7 @@
 ## 验证和交付
 
 - 独立任务按 [交付流程](docs/agent-workflow.org) 处理。用 `make worktree TASK=<slug>` 预览，`make review FORMAT=json` 核对已提交和未提交的差异，`make draft-pr` 预览草稿。分别确认建树、提交、推送、创建 PR 和合并权限。路径等级仅提示复核范围。
+- [ADR 0012](docs/decisions/0012-agent-autonomy.org) 的持续授权仅适用于本机已安装的日常流程。本人明确实施的 Issue 和本机已核实的主动提案可在 L5 以下按分工交付。仅规划、暂停、撤销和原始范围优先。L5、无法判断的风险及规则自身的改动始终交本人审批。普通交互任务不能借用持续授权。
 - 日常开发与观察不具备合并权限。仅已安装的[独立控制器](docs/review.org)可在本机授权范围内审查、修复及合并。用 `make merge-plan PR=编号` 只读预检，不得手工模拟控制器写入。
 - 先运行相关单测。选定主机后用 `make verify HOST=desktop FORMAT=json` 做语法、离线单测和系统求值，按实际范围替换主机名。共享变更逐台核对。构建前用 `make cost HOST=desktop` 查看离线预览。
 - 本机只读诊断使用 `make doctor HOST=desktop FORMAT=json`。分阶段预检使用 `make rollout-plan HOST=desktop FORMAT=json`。仅在本机临时激活与指定路径回退均获授权后才可执行 `rollout-test`，详见[部署说明](docs/deployment.org)。禁止将预检通过视为授权。
