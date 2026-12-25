@@ -3,6 +3,7 @@ from datetime import datetime
 import re
 
 import issue_lifecycle as life
+import issue_implementation as implementation
 import github_roles as roles
 
 COMMANDS = {"plan": "planning", "start": "ready", "approve": "approved"}
@@ -22,6 +23,8 @@ def kind(comment, owner):
     match = re.fullmatch(r"/agent (plan|start|approve|retry|pause|status|resume|cancel)", body)
     if match:
         return match[1]
+    if implementation.COMMAND.fullmatch(body):
+        return "approve-implementation"
     if body.startswith("/") or body.startswith((">", "```", "<!--")):
         return None
     return "reply"
@@ -90,18 +93,25 @@ def resolve(issue, labels, owner, base):
         if verb == "pause":
             plan = None
             paused, mode, latest, grant = True, None, c, None
+        elif verb == "approve-implementation":
+            # The queue must still bind the exact plan, source, original owner and current context.
+            mode, latest, grant = "planning", c, None
+            if plan and roles.active():
+                mode, grant = "implementation", (c["id"], plan)
+            plan, blocked = None, False
         elif verb in COMMANDS:
             blocked = False
             paused, mode, latest, grant = False, COMMANDS[verb], c, c["id"]
             if verb == "approve":
-                if plan is None:
+                if plan is None or "L5 方案基线 " in plan[1]:
                     mode = "planning"
                 else:
                     grant = (c["id"], plan)
             plan = None
         elif not paused and mode and verb in ("reply", "retry"):
             # Clarification never extends an approved scope to new instructions.
-            if blocked or (mode == "approved" and verb == "reply"):
+            if blocked or mode == "implementation" or (mode == "approved" and verb == "reply"):
+                grant = None
                 mode = "planning"
             latest = c
     if paused and latest:

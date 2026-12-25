@@ -15,6 +15,7 @@ import github_roles as roles
 import agent_scope as scope
 import issue_lifecycle as life
 import issue_comments as comments
+import issue_implementation as implementation
 
 
 OWNER = 15723862
@@ -204,6 +205,20 @@ def classify(issue):
     else:
         return None
     n = issue["number"]
+    implementation_grant = None
+    if mode == "implementation":
+        try:
+            if (not roles.active() or from_agent(issue) or issue["author"].get("databaseId") != OWNER
+                    or len(issue["timelineItems"]["nodes"]) >= 50):
+                return None
+            proof = implementation.approval(n, issue["title"], issue["body"], labels,
+                                            issue["_comments"], publishing=False)
+            if proof["command"] != latest["id"] or proof["comment"] != grant[1][0]:
+                return None
+            implementation_grant = proof
+        except (KeyError, TypeError, ValueError, IndexError):
+            # A stale or inapplicable command never becomes ordinary development.
+            mode, grant = "planning", None
     snapshot = [issue["id"], n, issue["title"], issue["body"], issue["lastEditedAt"],
                 sorted(s for s in labels if s.startswith(("task:", "auth:", "host:"))),
                 base, mode, grant, latest and latest["id"], context]
@@ -213,6 +228,8 @@ def classify(issue):
             "hosts": sorted(l[5:] for l in labels if l in ("host:desktop", "host:laptop", "host:vps"))}
     if from_agent(issue):
         item["proposal"] = True
+    if implementation_grant:
+        item["implementation"] = implementation_grant
     if latest:
         item["comment"] = latest["id"]
     return item
@@ -233,7 +250,7 @@ def require(task, mode=None):
 
 def actionable(task):
     item, issue = require(task)
-    if item["mode"] not in ("ready", "approved"):
+    if item["mode"] not in ("ready", "approved", "implementation"):
         raise ValueError("No live development grant")
     return item, issue
 
@@ -300,18 +317,36 @@ def reply_body(message, hidden_marker, heading=None):
     return f"{title}\n\n{message}\n\n{hidden_marker}"
 
 
-def feedback(task, kind, summary):
-    item, _ = require(task, "planning" if kind == "plan" else None)
+def feedback(task, kind, summary, *, offer=None):
+    item, ticket = require(task, "planning" if kind == "plan" and not offer else None)
     if (kind not in ("plan", "blocked") or not summary.strip() or len(summary) > 400 or not summary.isprintable()
             or re.search(r"(?i)password|token|secret|bearer|密钥|密码|令牌|\d+\.\d+\.\d+\.\d+|[a-z0-9-]+\.[a-z]{2,}", summary)
             or re.search(r"[@<>#\x60/\\\[\]{}]|[a-zA-Z0-9_+=.-]{24,}|://", summary)):
         raise ValueError("Review public summary")
     if not posted(item, kind):
         heading = "建议方案" if kind == "plan" else "需要确认"
+        message = reply_body(summary, marker(item, kind), heading)
+        if offer:
+            if (not roles.active() or kind != "plan" or from_agent(ticket)
+                    or ticket["author"].get("databaseId") != OWNER):
+                raise ValueError("Cannot propose controller implementation")
+            base, paths = offer
+            state = implementation.snapshot(item["number"], ticket["title"], ticket["body"],
+                                            life.names(ticket), ticket.get("_comments", []))
+            message = implementation.proposal(state, task, base, summary, paths)
         require(task)
-        api(endpoint(item) + "/comments", method="POST",
-            payload={"body": reply_body(summary, marker(item, kind), heading)})
+        api(endpoint(item) + "/comments", method="POST", payload={"body": message})
     move(item, "blocked" if kind == "blocked" else "waiting")
+
+
+def wait_for_plan(task):
+    item, _ = require(task)
+    if not posted(item, "plan"):
+        require(task)
+        message = "需要在最新主线上重新核实 L5 实施范围。请单独回复 `/agent plan`，等待带编号的方案。"
+        api(endpoint(item) + "/comments", method="POST",
+            payload={"body": reply_body(message, marker(item, "plan"), "等待确认")})
+    move(item, "waiting")
 
 
 def validate_draft(task, pr_number, head):
@@ -320,11 +355,16 @@ def validate_draft(task, pr_number, head):
     item, _ = actionable(task)
     pr = api(f"repos/{REPO}/pulls/{pr_number}")
     branch = pr["head"]["ref"]
+    if item["mode"] == "implementation":
+        proof = item["implementation"]
+        if (branch != proof["branch"] or pr["base"]["sha"] != proof["base"]
+                or (pr["title"], pr["body"]) != implementation.draft(item["number"], proof)):
+            raise ValueError("Unverified implementation draft")
+    elif not (branch == "codex/" + task or (branch.startswith("codex/") and WEEK.fullmatch(branch[6:]))):
+        raise ValueError("Unexpected draft branch")
     if (pr["state"] != "open" or pr["draft"] is not True or not roles.author(pr["user"])
             or pr["base"]["repo"]["id"] != REPO_ID or pr["base"]["ref"] != "master"
             or pr["head"]["repo"]["id"] != REPO_ID or pr["head"]["sha"] != head
-            or not (branch == "codex/" + task or
-                    (branch.startswith("codex/") and WEEK.fullmatch(branch[6:])))
             or f"Refs #{item['number']}" not in pr["body"].splitlines()):
         raise ValueError("Unverified draft")
     return item
@@ -339,6 +379,8 @@ def progress(task, pr_number=None, head=None):
         item = validate_draft(task, pr_number, head)
         stage = "draft"
         message = f"本地验证已通过，已创建草稿 PR #{pr_number}，等待 CI 和独立审查。"
+        if item.get("mode") == "implementation":
+            message = f"已创建禁止部署的草稿 PR #{pr_number}，等待 CI 和本人审查。合并和更新运行器仍须分别审批。"
     if not posted(item, stage):
         actionable(task)
         api(endpoint(item) + "/comments", method="POST",

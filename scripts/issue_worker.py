@@ -217,7 +217,7 @@ def control(number, ident):
         progress = {"queued": "排队中", "working": "正在处理", "blocked": "遇到阻塞",
                     "waiting": "等待确认"}.get(stage, "尚未排队")
         mode = {"ready": "已提交实施需求", "approved": "已确认特定方案",
-                "planning": "仅规划"}.get(item and item["mode"], "无有效授权")
+                "implementation": "仅批准指定方案至草稿", "planning": "仅规划"}.get(item and item["mode"], "无有效授权")
         status = f"{progress}，{mode}"
     if verb == "status":
         if item and not stage and item["priority"] != "high":

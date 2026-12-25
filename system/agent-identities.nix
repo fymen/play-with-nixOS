@@ -7,6 +7,7 @@ let
     path = ../scripts;
     name = "maintenance-app-brokers";
     filter = path: type: type == "regular" && builtins.elem (builtins.baseNameOf path) [
+      "issue_implementation.py"
       "github_broker.py" "github_roles.py" "agent_scope.py" "agent_release.py" "issue_lifecycle.py"
     ];
   };

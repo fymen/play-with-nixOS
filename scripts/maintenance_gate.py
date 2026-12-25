@@ -13,6 +13,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_queue as q
 import github_roles as roles
+import issue_implementation as implementation
 
 
 ZONE = timezone(timedelta(hours=8))
@@ -56,7 +57,7 @@ def snapshot(day):
         if not name.startswith(AUTO):
             continue
         number = pr["number"]
-        ticket = ISSUE.fullmatch(name)
+        ticket = ISSUE.fullmatch(name) or implementation.BRANCH.fullmatch(name)
         refs = re.findall(r"^Refs #([1-9][0-9]*)$", pr["body"] or "", re.M)
         numbers = {int(ticket[1])} if ticket else {int(n) for n in refs}
         if pr["state"] == "open":

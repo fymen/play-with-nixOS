@@ -26,7 +26,8 @@ def example(path, old, new, body, files):
     require(body == json.dumps(expected, indent=2) + "\n")
 
 # Policy documents and the controller's trusted inputs change who may act.
-POLICY = {"scripts/github_roles.py", "scripts/github_broker.py", "scripts/agent_developer.py",
+POLICY = {"scripts/issue_implementation.py", "scripts/test_issue_implementation.py",
+          "scripts/github_roles.py", "scripts/github_broker.py", "scripts/agent_developer.py",
           "scripts/test_agent_identities.py", "system/agent-identities.nix", "scripts/weekly.py",
           "scripts/honk_rules.py", "scripts/honk_dns.py",
           "docs/deployment.org", "docs/testing.org", "agents.org", "docs/review.org", "docs/agent-workflow.org", "docs/issue-webhook.org",
@@ -131,10 +132,10 @@ def source_identity(lines):
     return value
 
 
-def inspect(root, base, head):
+def inspect(root, base, head, *, implementation_paths=()):
     """Read exact Git blobs, including both sides of renames, never a GitHub patch fragment."""
     def git(*args, allowed=(0,)):
-        p = subprocess.run(["git", "--no-optional-locks", *args], cwd=root, capture_output=True,
+        p = subprocess.run(["git", "--no-replace-objects", "--no-optional-locks", *args], cwd=root, capture_output=True,
                            stdin=subprocess.DEVNULL, timeout=30)
         require(p.returncode in allowed)
         return p.stdout
@@ -143,7 +144,13 @@ def inspect(root, base, head):
     git("diff", "--check", "--no-ext-diff", "--no-textconv", base, head)
     files = git("diff", "--name-only", "--no-ext-diff", "--no-textconv", "--no-renames",
                 "-z", base, head).decode().rstrip("\0").split("\0")
-    require(0 < len(files) <= 100 and classify([{"filename": p, "status": "modified"} for p in files]) in TIERS)
+    require(0 < len(files) <= 100)
+    if implementation_paths:
+        import issue_implementation as implementation
+        require(set(files) <= set(implementation_paths) <= implementation.FILES)
+        require(all(level(path) == 5 for path in files))
+    else:
+        require(classify([{"filename": p, "status": "modified"} for p in files]) in TIERS)
     def source(ref, path):
         record = git("ls-tree", "-z", ref, "--", ":(literal)" + path)
         if not record:
@@ -160,6 +167,8 @@ def inspect(root, base, head):
     for path in files:
         old, a = source(base, path)
         new, b = source(head, path)
+        if implementation_paths:
+            require(old == new == b"100644" and any(line.strip() for line in b))
         if EXAMPLE.fullmatch(path):
             example(path, old, new, "\n".join(b), files)
             require(source(base, "/".join(path.split("/")[:2]) + "/SKILL.md")[0] == b"100644")
