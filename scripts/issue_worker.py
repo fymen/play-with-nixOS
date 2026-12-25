@@ -128,7 +128,7 @@ def control(number, ident):
         status = "等待补充信息"
     else:
         status = "没有有效授权"
-    body = f"当前状态为{status}。本次查询没有启动开发、合并或部署。\n\n{marker}"
+    body = q.reply_body(f"当前状态为{status}。本次查询没有启动开发、合并或部署。", marker)
     q.api(q.endpoint(issue) + "/comments", method="POST", payload={"body": body})
     print(f"issue={number} control={verb}", flush=True)
     return True

@@ -241,6 +241,14 @@ def move(item, status):
         api(path + "/" + original, method="DELETE")
 
 
+def reply_body(message, hidden_marker, heading=None):
+    # Keep the plan heading first for existing approval readers.
+    title = "**Agent 自动回复**"
+    if heading:
+        title = f"**{heading}** · {title}"
+    return f"{title}\n\n{message}\n\n{hidden_marker}"
+
+
 def feedback(task, kind, summary):
     item, _ = require(task, "planning" if kind == "plan" else None)
     if (kind not in ("plan", "blocked") or not summary.strip() or len(summary) > 400 or not summary.isprintable()
@@ -251,7 +259,7 @@ def feedback(task, kind, summary):
         heading = "建议方案" if kind == "plan" else "需要确认"
         require(task)
         api(endpoint(item) + "/comments", method="POST",
-            payload={"body": f"**{heading}**\n\n{summary}\n\n{marker(item, kind)}"})
+            payload={"body": reply_body(summary, marker(item, kind), heading)})
     if kind == "blocked":
         move(item, "agent:blocked")
 
@@ -284,7 +292,7 @@ def progress(task, pr_number=None, head=None):
     if not posted(item, stage):
         actionable(task)
         api(endpoint(item) + "/comments", method="POST",
-            payload={"body": message + "\n\n" + marker(item, stage)})
+            payload={"body": reply_body(message, marker(item, stage))})
 
 
 def review(task, pr_number, head):
